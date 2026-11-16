@@ -3,7 +3,7 @@
 Plan: ../docs/superpowers/plans/2026-11-16-book-turn-prototype.md
 
 - Source: complete filtered clone; V3.1.0 = 4c43fe2ca68abc74a03143e46b999a3558c1cf62; working branch feature/find-n5-book-turn; GitLab upstream preserved.
-- User hosting correction: GitHub, account discovered through Git Credential Manager as TachyonAgnes. Target find-n5-reader does not exist; default private import until the user chooses publication.
+- User hosting correction: GitHub, account discovered through Git Credential Manager as TachyonAgnes. Created private repository TachyonAgnes/find-n5-reader; preserve the full official GitLab source history because its GitHub mirror contains only README and LICENSE.
 - Ruling: implement the first accepted milestone as a separate native prototype using platform PdfRenderer — avoids coupling gesture validation to the missing PDFium build environment; full upstream integration remains unverified and subsequent.
 - Ruling: existing dedicated clone provides isolation; no second worktree is needed.
 - Environment: JDK 17 and SDK/build-tools 35 available; no adb-connected phone; WSL distribution unavailable. Upstream baseline Gradle failed with `java.io.IOException: Unable to establish loopback connection`, including a retry with IPv4 preference and no persistent daemon.

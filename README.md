@@ -1,3 +1,15 @@
+# Find N5 Reader — 翻书原型
+
+这是基于 MJ PDF `V3.1.0` 完整源码与 Git 历史的独立开发仓库。官方完整源码位于 GitLab，因此这里是导入仓库，不具有 GitHub 原生 fork 关系。来源与许可见 [FORK.md](FORK.md)。
+
+当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、左右双页和围绕中缝翻动的真实正反面纸张，例如 2–3 翻到 4–5。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
+
+下载：[v0.1.0-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.0-prototype)。核心测试、编译及签名验证已通过；Android 实际运行和 Find N5 真机手感尚未验证，详见 [验证记录](book-prototype/VALIDATION.md)。
+
+以下保留上游 MJ PDF 的介绍，其功能和下载链接属于上游产品。
+
+---
+
 <div align="center">
 
 <img src="assets/logo/logo.webp" width="110" alt="MJ PDF logo"/>
