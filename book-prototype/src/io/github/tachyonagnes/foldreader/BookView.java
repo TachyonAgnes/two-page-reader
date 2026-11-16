@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.animation.DecelerateInterpolator;
+import java.util.Collections;
+import java.util.Map;
+
+public final class BookView extends View {
+    public interface Listener { void onSpreadChanged(); void onBookSizeChanged(); }
+    private static final int COLS = 48, ROWS = 8;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF left = new RectF(), right = new RectF();
+    private final int slop;
+    private SpreadState state;
+    private Map<Integer, Bitmap> pages = Collections.emptyMap();
+    private Bitmap blank;
+    private Listener listener;
+    private ValueAnimator animator;
+    private VelocityTracker velocity;
+    private boolean busy = true, tracking, dragged, cancelAnimation;
+    private float downX, downY;
+    private float leafWidth, leafHeight, spine, top;
+
+    public BookView(Context context) {
+        super(context);
+        setFocusable(true); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        slop = ViewConfiguration.get(context).getScaledTouchSlop();
+    }
+    public void setListener(Listener value) { listener = value; }
+    public void setState(SpreadState value) { interrupt(); state = value; invalidate(); }
+    public void setBusy(boolean value) { busy = value; }
+    public boolean isBusy() { return busy; }
+    public void setPages(Map<Integer, Bitmap> value) {
+        Map<Integer, Bitmap> old = pages; pages = value;
+        for (Bitmap image : old.values()) if (!value.containsValue(image)) image.recycle();
+        invalidate();
+    }
+    public void release() {
+        interrupt(); setPages(Collections.emptyMap());
+        if (blank != null) { blank.recycle(); blank = null; }
+    }
+    private void layoutBook() {
+        boolean single = state != null && state.isSinglePage();
+        float pad = 12 * getResources().getDisplayMetrics().density;
+        float maxWidth = Math.max(1, getWidth() - pad * 2) / (single ? 1 : 2);
+        float maxHeight = Math.max(1, getHeight() - pad * 2) * (single ? 1 : .84f);
+        leafWidth = Math.min(maxWidth, maxHeight / 1.4142f);
+        leafHeight = leafWidth * 1.4142f;
+        spine = getWidth() * .5f; top = (getHeight() - leafHeight) * .5f;
+        left.set(spine - leafWidth, top, spine, top + leafHeight);
+        right.set(spine, top, spine + leafWidth, top + leafHeight);
+        if (single) left.set(spine - leafWidth / 2, top, spine + leafWidth / 2, top + leafHeight);
+    }
+    public int rasterWidth() { layoutBook(); return Math.max(1, Math.min(1200, Math.round(leafWidth))); }
+    public int rasterHeight() { return Math.round(rasterWidth() * 1.4142f); }
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        interrupt(); layoutBook();
+        if (listener != null && w > 0 && h > 0) listener.onBookSizeChanged();
+    }
+    public void interrupt() {
+        tracking = false;
+        if (velocity != null) { velocity.recycle(); velocity = null; }
+        if (animator != null) {
+            cancelAnimation = true; animator.cancel(); animator = null; cancelAnimation = false;
+        }
+        if (state != null) state.cancel();
+        invalidate();
+    }
+    private Bitmap image(int page) {
+        Bitmap result = pages.get(page);
+        if (result != null) return result;
+        if (blank == null) { blank = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888); blank.eraseColor(Color.WHITE); }
+        return blank;
+    }
+    private void drawPage(Canvas canvas, int page, RectF area) {
+        paint.setShader(null); paint.setColor(Color.WHITE); paint.setAlpha(page < 0 ? 85 : 255);
+        if (page < 0) canvas.drawRect(area, paint);
+        else canvas.drawBitmap(image(page), null, area, paint);
+        paint.setAlpha(255);
+    }
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (state == null || getWidth() == 0) return;
+        layoutBook();
+        if (state.isSinglePage()) {
+            drawPage(canvas, state.leftPage(), left);
+            return;
+        }
+        if (!state.turning) {
+            drawPage(canvas, state.leftPage(), left); drawPage(canvas, state.rightPage(), right);
+            drawSpine(canvas); return;
+        }
+        drawPage(canvas, state.underLeftPage(), left); drawPage(canvas, state.underRightPage(), right);
+        drawSpine(canvas);
+        float[] vertices = TurnGeometry.mesh(state.progress, state.direction, leafWidth, leafHeight, COLS, ROWS);
+        boolean back = TurnGeometry.backVisible(state.progress);
+        boolean reverseTexture = (state.direction > 0) == back;
+        if (reverseTexture) {
+            for (int row = 0; row <= ROWS; row++) {
+                for (int column = 0; column < (COLS + 1) / 2; column++) {
+                    int a = (row * (COLS + 1) + column) * 2;
+                    int b = (row * (COLS + 1) + COLS - column) * 2;
+                    float x = vertices[a], y = vertices[a + 1];
+                    vertices[a] = vertices[b]; vertices[a + 1] = vertices[b + 1]; vertices[b] = x; vertices[b + 1] = y;
+                }
+            }
+        }
+        Path outline = new Path();
+        for (int column = 0; column <= COLS; column++) {
+            int i = column * 2;
+            if (column == 0) outline.moveTo(vertices[i], vertices[i + 1]); else outline.lineTo(vertices[i], vertices[i + 1]);
+        }
+        for (int column = COLS; column >= 0; column--) {
+            int i = (ROWS * (COLS + 1) + column) * 2;
+            outline.lineTo(vertices[i], vertices[i + 1]);
+        }
+        outline.close();
+        canvas.save(); canvas.translate(spine, top);
+        float lift = (float) Math.sin(state.progress * Math.PI);
+        canvas.save(); canvas.translate(-state.direction * leafWidth * .025f * lift, leafHeight * .012f * lift);
+        paint.setColor(Color.argb((int) (38 * lift), 0, 0, 0)); paint.setStyle(Paint.Style.FILL);
+        canvas.drawPath(outline, paint); canvas.restore();
+        paint.setColor(Color.WHITE); paint.setAlpha(255);
+        canvas.drawBitmapMesh(image(back ? state.backPage() : state.frontPage()), COLS, ROWS, vertices, 0, null, 0, paint);
+        paint.setColor(Color.argb((int) (40 * lift), 30, 27, 20)); canvas.drawPath(outline, paint);
+        paint.setColor(Color.argb(90, 80, 75, 65)); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(.6f);
+        canvas.drawPath(outline, paint); paint.setStyle(Paint.Style.FILL); canvas.restore();
+    }
+    private void drawSpine(Canvas canvas) {
+        float shade = Math.max(3, leafWidth * .025f);
+        paint.setShader(new LinearGradient(spine - shade, 0, spine + shade, 0,
+                new int[] {0x00000000, 0x20000000, 0x00000000}, new float[] {0, .5f, 1}, Shader.TileMode.CLAMP));
+        canvas.drawRect(spine - shade, top, spine + shade, top + leafHeight, paint); paint.setShader(null);
+    }
+    private boolean begin(int direction) {
+        if (busy || state == null || !state.begin(direction)) return false;
+        int[] needed = {state.frontPage(), state.backPage(), state.underLeftPage(), state.underRightPage()};
+        for (int page : needed) if (page >= 0 && !pages.containsKey(page)) { state.cancel(); return false; }
+        return true;
+    }
+    public void turn(int direction) {
+        if (animator == null && begin(direction)) animateTo(true);
+    }
+    private void animateTo(boolean complete) {
+        if (state == null || !state.turning) return;
+        if (state.isSinglePage() || !ValueAnimator.areAnimatorsEnabled()) {
+            state.settle(complete); invalidate(); if (listener != null) listener.onSpreadChanged(); return;
+        }
+        final float target = complete ? 1 : 0;
+        animator = ValueAnimator.ofFloat(state.progress, target);
+        animator.setDuration(Math.max(140, (int) (440 * Math.abs(target - state.progress))));
+        animator.setInterpolator(new DecelerateInterpolator(1.3f));
+        animator.addUpdateListener(value -> { state.setProgress((float) value.getAnimatedValue()); invalidate(); });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (cancelAnimation) return;
+                animator = null; state.settle(complete); invalidate();
+                if (listener != null) listener.onSpreadChanged();
+            }
+        });
+        animator.start();
+    }
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (busy || state == null || animator != null) return true;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = event.getX(); downY = event.getY(); dragged = false;
+                tracking = begin(downX >= getWidth() / 2f ? 1 : -1);
+                velocity = VelocityTracker.obtain(); velocity.addMovement(event); return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+            case MotionEvent.ACTION_CANCEL:
+                interrupt(); return true;
+            case MotionEvent.ACTION_MOVE:
+                if (!tracking) return true;
+                velocity.addMovement(event);
+                float dx = event.getX() - downX, dy = event.getY() - downY;
+                if (!dragged && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) { interrupt(); return true; }
+                if (Math.abs(dx) > slop) dragged = true;
+                if (dragged) { state.setProgress(-state.direction * dx / Math.max(1, leafWidth * 2)); invalidate(); }
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (tracking) {
+                    velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
+                    boolean complete = !dragged || state.progress > .28f ||
+                            (state.progress > .06f && -state.direction * velocity.getXVelocity() > 900 * getResources().getDisplayMetrics().density);
+                    tracking = false; animateTo(complete); performClick();
+                }
+                if (velocity != null) { velocity.recycle(); velocity = null; }
+                return true;
+            default: return true;
+        }
+    }
+    @Override public boolean performClick() { super.performClick(); return true; }
+    @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info); info.setClassName("android.widget.ScrollView");
+        if (state != null) {
+            info.setScrollable(true);
+            if (state.canTurn(1)) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+            if (state.canTurn(-1)) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+        }
+    }
+    @Override public boolean performAccessibilityAction(int action, android.os.Bundle args) {
+        if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) { turn(1); return true; }
+        if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) { turn(-1); return true; }
+        return super.performAccessibilityAction(action, args);
+    }
+}

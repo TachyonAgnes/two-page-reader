@@ -1,0 +1,16 @@
+# Prototype execution ledger
+
+Plan: ../docs/superpowers/plans/2026-11-16-book-turn-prototype.md
+
+- Source: complete filtered clone; V3.1.0 = 4c43fe2ca68abc74a03143e46b999a3558c1cf62; working branch feature/find-n5-book-turn; GitLab upstream preserved.
+- User hosting correction: GitHub, account discovered through Git Credential Manager as TachyonAgnes. Target find-n5-reader does not exist; default private import until the user chooses publication.
+- Ruling: implement the first accepted milestone as a separate native prototype using platform PdfRenderer — avoids coupling gesture validation to the missing PDFium build environment; full upstream integration remains unverified and subsequent.
+- Ruling: existing dedicated clone provides isolation; no second worktree is needed.
+- Environment: JDK 17 and SDK/build-tools 35 available; no adb-connected phone; WSL distribution unavailable. Upstream baseline Gradle failed with `java.io.IOException: Unable to establish loopback connection`, including a retry with IPv4 preference and no persistent daemon.
+- Pre-flight: State produces page identities for View and loader; Geometry only produces vertices for View. Both share zero-based indexes and -1 blank sentinel.
+- Task 1: complete — RED observed for cover/page state; GREEN with 47 state assertions before geometry.
+- Task 2: complete — RED observed for missing spatial coordinates; GREEN with 1,982 combined state/geometry assertions.
+- Task 3: implemented — native PDF picker, original generated eight-page PDF, mesh-based front/back turn, completion/cancel, reverse, navigation, layout controls, state restore, APK packaging and signing.
+- Review: fresh code reviewer found a shared-cache race across Activity recreation. Fixed with per-open temporary files owned by PdfSession. RED reproduced overlapping copies, then GREEN including cancellation and I/O failure cleanup (1,988 combined assertions).
+- Runtime limitation: official Android emulator 37.2.13 and API 35 image installed in ignored local tools directory. QEMU startup reaches suspended threads and never registers with adb; no native screenshots or device gesture claims can be made. Do not bypass host controls to force it to run.
+- Final integration remains subsequent: platform-rendered interaction prototype is delivered before MJ PDF reader integration; user should evaluate its motion on Find N5.

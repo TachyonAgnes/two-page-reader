@@ -1,0 +1,26 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+android
+
+## Users
+
+An OPPO Find N5 owner reading PDFs across the unfolded inner display.
+
+## Product Purpose
+
+Evaluate paper-like two-page reading: turn the right-hand sheet around the middle spine to expose the next spread. The user explicitly rejected scrolling two pages vertically and selected physical sheet turning.
+
+## Capabilities and Constraints
+
+This is a native interaction prototype in a derivative of MJ PDF V3.1.0. It opens local PDFs, uses the actual following page as the back of a sheet, supports drag/cancel/reverse and the cover-pairing choice. Full MJ PDF integration follows user evaluation. No document edits, telemetry or network permission.
+
+## Product Principles
+
+- The paper motion is the primary interface; chrome stays quiet.
+- Preserve the real PDF layout and page order.
+- Commit navigation only after a completed gesture.
+- State testing evidence separately from device performance claims.
