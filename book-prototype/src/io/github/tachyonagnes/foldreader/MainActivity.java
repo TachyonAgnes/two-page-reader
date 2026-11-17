@@ -51,6 +51,8 @@ public final class MainActivity extends Activity {
     private BookView book;
     private TextView title, status;
     private Button previous, next, position;
+    private Button cropSettings;
+    private CropDialog cropDialog;
     private ScrollView controls;
     private ProgressBar loading;
     private SharedPreferences preferences;
@@ -75,7 +77,10 @@ public final class MainActivity extends Activity {
         book = new BookView(this);
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
-            @Override public void onBookSizeChanged() { renderCurrent(); }
+            @Override public void onBookSizeChanged() {
+                if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
+                renderCurrent();
+            }
             @Override public void onToggleControls() { setControlsVisible(!controlsVisible); }
         });
         root.addView(book, new FrameLayout.LayoutParams(-1, -1));
@@ -132,6 +137,7 @@ public final class MainActivity extends Activity {
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
         direction.addView(orientation, new LinearLayout.LayoutParams(0, -2, 1)); panel.addView(direction);
+        cropSettings = button("裁边与页面比例"); cropSettings.setOnClickListener(view -> showCropSettings()); panel.addView(cropSettings);
         status = new TextView(this); status.setTextSize(14); status.setTextColor(ink); status.setGravity(Gravity.CENTER); status.setPadding(dp(8), dp(4), dp(8), dp(4));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); panel.addView(status);
         LinearLayout footer = row();
@@ -269,6 +275,8 @@ public final class MainActivity extends Activity {
         book.interrupt();
         boolean single = mode == 1 || (mode == 0 && book.getWidth() / getResources().getDisplayMetrics().density < 600);
         if (single != state.isSinglePage()) state.setSinglePage(single);
+        final PageLayout.Settings pageSettings = loadPageSettings(pageProfile());
+        book.setPageRatio(pageSettings.ratio);
         final int width = book.rasterWidth(), height = book.rasterHeight();
         final int first = Math.max(0, (state.leftPage() < 0 ? -1 : state.leftPage()) - 2);
         final int last = Math.min(state.pageCount - 1, (state.leftPage() < 0 ? -1 : state.leftPage()) + 3);
@@ -280,7 +288,7 @@ public final class MainActivity extends Activity {
             try {
                 for (int page = first; page <= last; page++) {
                     if (generation.get() != token) { recycle(result); return; }
-                    result.put(page, session.render(page, width, height));
+                    result.put(page, session.render(page, width, height, pageSettings));
                 }
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
@@ -303,9 +311,45 @@ public final class MainActivity extends Activity {
         });
     }
     private static void recycle(Map<Integer, Bitmap> images) { for (Bitmap image : images.values()) image.recycle(); }
+    private String pageProfile() {
+        // Include the full document identity and actual viewport orientation, not just a filename/hash.
+        return "page." + sourceKey.length() + ":" + sourceKey + "." + PageLayout.orientationKey(book.getWidth(), book.getHeight()) + ".";
+    }
+    private PageLayout.Settings loadPageSettings(String key) {
+        try {
+            return new PageLayout.Settings(preferences.getInt(key + "crop", 1), preferences.getFloat(key + "ratio", 0),
+                    preferences.getFloat(key + "left", 0), preferences.getFloat(key + "top", 0),
+                    preferences.getFloat(key + "right", 0), preferences.getFloat(key + "bottom", 0));
+        } catch (IllegalArgumentException error) { return PageLayout.defaults(); }
+    }
+    private void showCropSettings() {
+        if (state == null || book.getWidth() <= 0 || book.getHeight() <= 0) return;
+        book.interrupt();
+        final String profile = pageProfile();
+        final int token = generation.get(), page = state.focusedPage();
+        final CropDialog editor = new CropDialog(this, loadPageSettings(profile), book.getWidth(), book.getHeight(), state.isSinglePage(),
+                "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
+                    preferences.edit().putInt(profile + "crop", value.cropMode).putFloat(profile + "ratio", value.ratio)
+                            .putFloat(profile + "left", value.left).putFloat(profile + "top", value.top)
+                            .putFloat(profile + "right", value.right).putFloat(profile + "bottom", value.bottom).apply();
+                    setControlsVisible(false); renderCurrent();
+                });
+        cropDialog = editor;
+        worker.execute(() -> {
+            if (!editor.isOpen() || generation.get() != token || session == null) return;
+            try {
+                PdfSession.Preview preview = session.preview(page);
+                runOnUiThread(() -> {
+                    if (generation.get() != token || isDestroyed()) { preview.image.recycle(); editor.previewFailed(); }
+                    else editor.setPreview(preview);
+                });
+            } catch (Exception | OutOfMemoryError error) { runOnUiThread(editor::previewFailed); }
+        });
+    }
     private void updateControls() {
         if (previous == null) return;
         boolean ready = state != null && !book.isBusy();
+        cropSettings.setEnabled(state != null);
         previous.setEnabled(ready && state.canTurn(-1)); next.setEnabled(ready && state.canTurn(1)); position.setEnabled(ready);
         if (state == null) { position.setText("—"); return; }
         int left = state.leftPage(), right = state.rightPage();
@@ -339,6 +383,7 @@ public final class MainActivity extends Activity {
         return super.onKeyDown(key, event);
     }
     @Override protected void onDestroy() {
+        if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
         generation.incrementAndGet(); book.release();
         worker.execute(() -> { if (session != null) { session.close(); session = null; } }); worker.shutdown();
         super.onDestroy();

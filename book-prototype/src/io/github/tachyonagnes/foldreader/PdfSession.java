@@ -4,16 +4,22 @@ package io.github.tachyonagnes.foldreader;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Rect;
 import android.graphics.pdf.PdfRenderer;
 import android.os.ParcelFileDescriptor;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** Owned and used exclusively by the document worker. Never writes the original PDF. */
 public final class PdfSession implements Closeable {
     private final PdfRenderer renderer;
     private final File cachedFile;
+    private final Map<Integer, PageLayout.Bounds> crops = new LinkedHashMap<Integer, PageLayout.Bounds>(32, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Integer, PageLayout.Bounds> entry) { return size() > 128; }
+    };
     public PdfSession(File file) throws IOException {
         cachedFile = file;
         ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
@@ -21,15 +27,58 @@ public final class PdfSession implements Closeable {
         catch (IOException | RuntimeException error) { descriptor.close(); throw error; }
     }
     public int pageCount() { return renderer.getPageCount(); }
-    public Bitmap render(int index, int width, int height) {
+    public static final class Preview {
+        public final Bitmap image;
+        public final PageLayout.Bounds bounds;
+        Preview(Bitmap image, PageLayout.Bounds bounds) { this.image = image; this.bounds = bounds; }
+    }
+    private Bitmap probe(PdfRenderer.Page page) {
+        float scale = 1600f / Math.max(page.getWidth(), page.getHeight());
+        int w = Math.max(1, Math.round(page.getWidth() * scale)), h = Math.max(1, Math.round(page.getHeight() * scale));
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); bitmap.eraseColor(Color.WHITE);
+        try {
+            Matrix matrix = new Matrix(); matrix.setScale(w / (float) page.getWidth(), h / (float) page.getHeight());
+            page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY); return bitmap;
+        } catch (RuntimeException | OutOfMemoryError error) { bitmap.recycle(); throw error; }
+    }
+    private PageLayout.Bounds detect(Bitmap bitmap) {
+        int[] pixels = new int[bitmap.getWidth() * bitmap.getHeight()];
+        bitmap.getPixels(pixels, 0, bitmap.getWidth(), 0, 0, bitmap.getWidth(), bitmap.getHeight());
+        return PageLayout.detect(pixels, bitmap.getWidth(), bitmap.getHeight());
+    }
+    public Preview preview(int index) {
+        try (PdfRenderer.Page page = renderer.openPage(index)) {
+            Bitmap bitmap = probe(page);
+            try {
+                PageLayout.Bounds bounds = crops.get(index);
+                if (bounds == null) { bounds = detect(bitmap); crops.put(index, bounds); }
+                return new Preview(bitmap, bounds);
+            } catch (RuntimeException | OutOfMemoryError error) { bitmap.recycle(); throw error; }
+        }
+    }
+    public Bitmap render(int index, int width, int height, PageLayout.Settings settings) {
         Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         image.eraseColor(Color.WHITE);
         try (PdfRenderer.Page page = renderer.openPage(index)) {
-            float scale = Math.min(width / (float) page.getWidth(), height / (float) page.getHeight());
+            PageLayout.Bounds detected = PageLayout.FULL;
+            if (settings.cropMode == 1) {
+                detected = crops.get(index);
+                if (detected == null) {
+                    Bitmap bitmap = probe(page);
+                    try { detected = detect(bitmap); crops.put(index, detected); } finally { bitmap.recycle(); }
+                }
+            }
+            PageLayout.Bounds crop = settings.bounds(detected);
+            float[] fit = PageLayout.fit(page.getWidth(), page.getHeight(), crop, width, height);
+            float scale = fit[0];
             Matrix transform = new Matrix();
             transform.setScale(scale, scale);
-            transform.postTranslate((width - page.getWidth() * scale) / 2, (height - page.getHeight() * scale) / 2);
-            page.render(image, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            transform.postTranslate(fit[1], fit[2]);
+            // Clip to the selected region so manually excluded content cannot bleed into letterboxing.
+            int cropW = Math.max(1, Math.min(width, Math.round(page.getWidth() * (crop.right - crop.left) * scale)));
+            int cropH = Math.max(1, Math.min(height, Math.round(page.getHeight() * (crop.bottom - crop.top) * scale)));
+            Rect clip = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
+            page.render(image, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
         } catch (RuntimeException | OutOfMemoryError error) { image.recycle(); throw error; }
         return image;
     }

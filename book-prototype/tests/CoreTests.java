@@ -84,6 +84,69 @@ public final class CoreTests {
             for (java.io.File item : directory.listFiles()) item.delete();
             directory.delete();
         }
-        System.out.println("PASS: " + assertions + " page-state, geometry and document-copy assertions");
+        cropAndLayoutTests();
+        System.out.println("PASS: " + assertions + " page-state, geometry, document-copy and crop/layout assertions");
+    }
+    private static void cropAndLayoutTests() {
+        int w = 100, h = 200;
+        int[] pixels = new int[w * h]; java.util.Arrays.fill(pixels, 0xffffffff);
+        PageLayout.Bounds blank = PageLayout.detect(pixels, w, h);
+        near(0, blank.left); near(1, blank.bottom);
+        for (int y = 40; y < 160; y++) for (int x = 20; x < 80; x++) pixels[y * w + x] = 0xff202020;
+        PageLayout.Bounds text = PageLayout.detect(pixels, w, h);
+        near(.17f, text.left); near(.185f, text.top); near(.83f, text.right); near(.815f, text.bottom);
+        pixels[195 * w + 50] = 0xff999999; // Separate page number, never ignored as noise.
+        pixels[100 * w + 1] = 0xfffafafa; // Faint edge annotation.
+        PageLayout.Bounds notes = PageLayout.detect(pixels, w, h);
+        near(0, notes.left); near(.995f, notes.bottom);
+        java.util.Arrays.fill(pixels, 0xfff4eedc); // Yellow/scanned paper: conservative full-page fallback.
+        PageLayout.Bounds tinted = PageLayout.detect(pixels, w, h);
+        near(0, tinted.top); near(1, tinted.right);
+        java.util.Arrays.fill(pixels, 0xffffffff); pixels[100 * w + 50] = 0xff222222;
+        PageLayout.Bounds sparse = PageLayout.detect(pixels, w, h);
+        near(.3f, sparse.left); near(.7f, sparse.right); // Do not enlarge a tiny mark to fill the screen.
+        PageLayout.Settings manual = new PageLayout.Settings(2, .75f, .1f, .2f, .05f, .15f);
+        PageLayout.Bounds cut = manual.bounds(PageLayout.FULL);
+        near(.1f, cut.left); near(.85f, cut.bottom);
+        PageLayout.Settings original = new PageLayout.Settings(0, 0, .1f, .1f, .1f, .1f);
+        near(0, original.bounds(text).left); near(1, original.bounds(text).right);
+        near(text.left, PageLayout.defaults().bounds(text).left);
+        for (float bad : new float[] {Float.NaN, Float.POSITIVE_INFINITY, -.1f, .5f}) {
+            boolean rejected = false;
+            try { new PageLayout.Settings(2, 0, bad, 0, 0, 0); } catch (IllegalArgumentException expected) { rejected = true; }
+            yes(rejected);
+        }
+        for (float bad : new float[] {Float.NaN, -1, .01f, 5}) {
+            boolean rejected = false;
+            try { new PageLayout.Settings(1, bad, 0, 0, 0, 0); } catch (IllegalArgumentException expected) { rejected = true; }
+            yes(rejected);
+        }
+        float[] portrait = PageLayout.leaf(1800, 2400, false, 0);
+        near(900, portrait[0]); near(2400, portrait[1]);
+        float[] landscape = PageLayout.leaf(2400, 1800, false, 0);
+        near(1200, landscape[0]); near(1800, landscape[1]);
+        float[] single = PageLayout.leaf(900, 2400, true, 0);
+        near(900, single[0]); near(2400, single[1]);
+        float[] custom = PageLayout.leaf(2400, 1800, false, .5f);
+        near(900, custom[0]); near(1800, custom[1]);
+        yes(!PageLayout.orientationKey(1800, 2400).equals(PageLayout.orientationKey(2400, 1800)));
+        for (float ratio : new float[] {.15f, .5f, 1, 4}) {
+            float[] leaf = PageLayout.leaf(4000, 6000, false, ratio);
+            int[] raster = PageLayout.raster(leaf[0], leaf[1]);
+            yes(raster[0] > 0 && raster[0] <= 1200 && raster[1] > 0 && raster[1] <= 1800);
+            near(ratio, raster[0] / (float) raster[1]);
+        }
+        java.util.Arrays.fill(pixels, 0xffffffff);
+        pixels[0] = 0xff111111; pixels[pixels.length - 1] = 0xffeeeeee;
+        PageLayout.Bounds edge = PageLayout.detect(pixels, w, h);
+        near(0, edge.left); near(0, edge.top); near(1, edge.right); near(1, edge.bottom);
+        // The selected content must fit both screen orientations and extreme custom aspect ratios.
+        for (int[] viewport : new int[][] {{900, 2400}, {1200, 1800}, {1200, 300}, {300, 1800}}) {
+            float[] fit = PageLayout.fit(1000, 1400, cut, viewport[0], viewport[1]);
+            float l = cut.left * 1000 * fit[0] + fit[1], r = cut.right * 1000 * fit[0] + fit[1];
+            float t = cut.top * 1400 * fit[0] + fit[2], b = cut.bottom * 1400 * fit[0] + fit[2];
+            yes(l >= -.01f && t >= -.01f && r <= viewport[0] + .01f && b <= viewport[1] + .01f);
+            near((cut.right - cut.left) * 1000 / ((cut.bottom - cut.top) * 1400), (r - l) / (b - t));
+        }
     }
 }

@@ -50,3 +50,21 @@ Device checks for this update:
 4. Reveal system bars by edge swipe, open/cancel the file picker, and open/close the page-number dialog. Return to immersive reading without changing pages unintentionally.
 5. Back closes visible controls first; another Back leaves the reader. Test both Android gesture navigation and button navigation.
 6. Test unfolded/folded windows, both orientations, large fonts, camera cutouts and the controls' scrollability. Verify page corners remain readable at rest and no stale half-turn remains after rotation.
+
+## v0.1.2 crop and viewport ratio (2026-11-17)
+
+- Implemented original/automatic/manual crop with original-page outline and fitted-result preview. Automatic detection uses each page's rendered pixels, includes isolated page numbers/edge marks and keeps safety margins. Manual percentages are relative to the original page, not compounded with automatic bounds. Source PDFs are not modified.
+- Removed the fixed A-series aspect ratio. Dual-page leaves use the measured safe reading View width / 2 and height; single-page uses its full width. Custom ratios fit inside that viewport. Content is uniformly scaled to fit the selected region, never stretched; incompatible aspect ratios still leave space.
+- Settings are scoped to full document identity and actual landscape/portrait viewport shape. Resizing dismisses an unapplied editor draft; a generation token prevents old previews/renders from replacing newer results. Detection bounds are cached for up to 128 pages; rasters are bounded to 1200 × 1800, with at most six pages requested around the current spread.
+- `test.ps1`: PASS, 2,042 assertions (1,988 previous plus 54 crop/layout assertions). Added checks cover empty pages, content boundaries, faint edge marks, separate page numbers, nonwhite backgrounds, sparse content, manual/original/auto selection, invalid inputs, both orientations, single-page/custom proportions, raster bounds and content-fit geometry. Many earlier assertions are vertex samples; these are not 2,042 independent scenarios.
+- APK compile and v2/v3 signature validation passed. Native PdfRenderer cropping, editor visuals, preference persistence, and on-device rotation/performance are **not** covered by those pure-Java tests. No adb device is connected; no new emulator or device screenshots are claimed.
+
+Device acceptance for this update:
+
+1. Open the white inner pages of the example and a local book. Compare 保留原页 and 自动裁白边; check footer page numbers, marginal notes, and a scanned page. Tinted/noisy backgrounds may intentionally retain more margin.
+2. Open 裁边与页面比例. Confirm the original/retained frame and fitted preview agree with the page after applying. Try independent left/top/right/bottom values; cancel must leave existing settings unchanged.
+3. Confirm default leaf dimensions follow half the measured viewport width and full height in both orientations. Set different custom ratios/crops in portrait and landscape; rotate/restart and verify each profile returns. Open another book and confirm its settings are independent.
+4. Resize or rotate with unapplied edits: the draft closes and is not saved to the other orientation. Restore defaults, then Apply, to return to auto crop and screen-derived ratio.
+5. Turn forward/back after cropping, test first/last/blank pages and mixed PDF page sizes, then open another file while rendering. Check for stale textures, missing page content and long pauses.
+
+Automatic detection is a conservative pixel heuristic, not a semantic guarantee. At 1600 px sampling it can miss extremely small or near-white content; manual overrides/original mode are available. Annotation preservation depends on what Android's PDF renderer actually paints.

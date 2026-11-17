@@ -37,6 +37,7 @@ public final class BookView extends View {
     private boolean busy = true, tracking, dragged, touching, cancelAnimation;
     private float downX, downY;
     private float leafWidth, leafHeight, spine, top;
+    private float customRatio;
 
     public BookView(Context context) {
         super(context);
@@ -45,6 +46,7 @@ public final class BookView extends View {
     }
     public void setListener(Listener value) { listener = value; }
     public void setState(SpreadState value) { interrupt(); state = value; invalidate(); }
+    public void setPageRatio(float ratio) { customRatio = ratio; layoutBook(); invalidate(); }
     public void setBusy(boolean value) { busy = value; }
     public boolean isBusy() { return busy; }
     public void setPages(Map<Integer, Bitmap> value) {
@@ -58,17 +60,15 @@ public final class BookView extends View {
     }
     private void layoutBook() {
         boolean single = state != null && state.isSinglePage();
-        float maxWidth = Math.max(1, getWidth()) / (single ? 1 : 2);
-        float maxHeight = Math.max(1, getHeight());
-        leafWidth = Math.min(maxWidth, maxHeight / 1.4142f);
-        leafHeight = leafWidth * 1.4142f;
+        float[] size = PageLayout.leaf(getWidth(), getHeight(), single, customRatio);
+        leafWidth = size[0]; leafHeight = size[1];
         spine = getWidth() * .5f; top = (getHeight() - leafHeight) * .5f;
         left.set(spine - leafWidth, top, spine, top + leafHeight);
         right.set(spine, top, spine + leafWidth, top + leafHeight);
         if (single) left.set(spine - leafWidth / 2, top, spine + leafWidth / 2, top + leafHeight);
     }
-    public int rasterWidth() { layoutBook(); return Math.max(1, Math.min(1200, Math.round(leafWidth))); }
-    public int rasterHeight() { return Math.round(rasterWidth() * 1.4142f); }
+    public int rasterWidth() { layoutBook(); return PageLayout.raster(leafWidth, leafHeight)[0]; }
+    public int rasterHeight() { layoutBook(); return PageLayout.raster(leafWidth, leafHeight)[1]; }
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         interrupt(); layoutBook();
         if (listener != null && w > 0 && h > 0) listener.onBookSizeChanged();

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+/** Android-independent crop detection and page fitting. Bounds are normalized, right/bottom exclusive. */
+public final class PageLayout {
+    private PageLayout() { }
+    public static final Bounds FULL = new Bounds(0, 0, 1, 1);
+    public static final class Bounds {
+        public final float left, top, right, bottom;
+        public Bounds(float l, float t, float r, float b) {
+            if (!Float.isFinite(l + t + r + b) || l < 0 || t < 0 || r > 1 || b > 1 || r <= l || b <= t)
+                throw new IllegalArgumentException("Invalid crop bounds");
+            left = l; top = t; right = r; bottom = b;
+        }
+    }
+    public static final class Settings {
+        public final int cropMode; // 0 original, 1 automatic, 2 manual.
+        public final float ratio, left, top, right, bottom; // ratio = width / height, zero = viewport.
+        public Settings(int mode, float ratio, float l, float t, float r, float b) {
+            if (mode < 0 || mode > 2 || !Float.isFinite(ratio) || (ratio != 0 && (ratio < .15f || ratio > 4)))
+                throw new IllegalArgumentException("单页宽高比须在 0.15–4 之间");
+            for (float v : new float[] {l, t, r, b})
+                if (!Float.isFinite(v) || v < 0 || v > .4f) throw new IllegalArgumentException("每边裁去比例须在 0–40% 之间");
+            cropMode = mode; this.ratio = ratio; left = l; top = t; right = r; bottom = b;
+        }
+        public Bounds bounds(Bounds detected) {
+            return cropMode == 0 ? FULL : cropMode == 1 ? detected : new Bounds(left, top, 1 - right, 1 - bottom);
+        }
+    }
+    public static Settings defaults() { return new Settings(1, 0, 0, 0, 0, 0); }
+    public static String orientationKey(int width, int height) { return width > height ? "landscape" : "portrait"; }
+    public static Bounds detect(int[] pixels, int width, int height) {
+        if (width < 1 || height < 1 || pixels.length != width * height) throw new IllegalArgumentException("Invalid image");
+        int l = width, t = height, r = -1, b = -1;
+        for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+            int color = pixels[y * width + x];
+            // Do not discard isolated marks: they may be punctuation, annotations or a page number.
+            if (((color >> 16) & 255) < 252 || ((color >> 8) & 255) < 252 || (color & 255) < 252) {
+                l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+            }
+        }
+        if (r < 0) return FULL; // Blank pages remain blank, with a stable full-page geometry.
+        float px = Math.max(3f / width, .01f), py = Math.max(3f / height, .01f);
+        // Leave a small safety margin, cap each automatic edge at 30% for sparse title/blank-like pages.
+        return new Bounds(Math.min(.3f, Math.max(0, l / (float) width - px)),
+                Math.min(.3f, Math.max(0, t / (float) height - py)),
+                Math.max(.7f, Math.min(1, (r + 1f) / width + px)),
+                Math.max(.7f, Math.min(1, (b + 1f) / height + py)));
+    }
+    public static float[] leaf(float viewportWidth, float viewportHeight, boolean single, float customRatio) {
+        float maxWidth = Math.max(1, viewportWidth) / (single ? 1 : 2), maxHeight = Math.max(1, viewportHeight);
+        float ratio = customRatio == 0 ? maxWidth / maxHeight : customRatio;
+        if (!Float.isFinite(ratio) || ratio <= 0) throw new IllegalArgumentException("Invalid ratio");
+        float width = Math.min(maxWidth, maxHeight * ratio);
+        return new float[] {width, width / ratio};
+    }
+    public static int[] raster(float width, float height) {
+        float scale = Math.min(1, Math.min(1200 / width, 1800 / height));
+        return new int[] {Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))};
+    }
+    /** Scale and translation for fitting the selected PDF region without stretching or dropping content. */
+    public static float[] fit(float sourceWidth, float sourceHeight, Bounds bounds, int width, int height) {
+        float cropWidth = sourceWidth * (bounds.right - bounds.left), cropHeight = sourceHeight * (bounds.bottom - bounds.top);
+        float scale = Math.min(width / cropWidth, height / cropHeight);
+        return new float[] {scale, (width - cropWidth * scale) / 2 - bounds.left * sourceWidth * scale,
+                (height - cropHeight * scale) / 2 - bounds.top * sourceHeight * scale};
+    }
+}

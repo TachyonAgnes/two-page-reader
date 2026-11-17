@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $JavaHome) { $JavaHome = 'C:\Program Files (x86)\Android\openjdk\jdk-17.0.14' }
 $testBuild = Join-Path $PSScriptRoot 'build/tests'
 New-Item -ItemType Directory -Force -Path $testBuild | Out-Null
-$coreFiles = @(@('SpreadState.java', 'TurnGeometry.java', 'DocumentFiles.java') | ForEach-Object {
+$coreFiles = @(@('SpreadState.java', 'TurnGeometry.java', 'DocumentFiles.java', 'PageLayout.java') | ForEach-Object {
     $candidate = Join-Path $PSScriptRoot ('src/io/github/tachyonagnes/foldreader/' + $_)
     if (Test-Path -LiteralPath $candidate) { $candidate }
 })
