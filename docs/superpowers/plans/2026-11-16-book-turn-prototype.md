@@ -54,5 +54,5 @@
 - [x] Implement native reader, sample PDF, document picker, safe insets, loading/errors, forward/reverse/drag/cancel, mode and cover controls, position persistence. Freeze content interactions during the turn.
 - [x] Build using aapt2 → javac → d8 → zipalign → apksigner with existing SDK and a local debug key excluded from Git. Run all core tests and verify APK signature/package.
 - [x] Attempt native runtime verification with a locally available emulator; record explicit limits if hardware/virtualization prevents it. No browser screenshot stands in for Android proof.
-- [ ] Review the changed files in a fresh context, fix material findings, record evidence. Create a private GitHub repository via the already authenticated account, push complete upstream history plus feature branch, and keep GitLab as `upstream`.
+- [x] Review the changed files in a fresh context, fix material findings, record evidence. Create a private GitHub repository via the already authenticated account, push complete upstream history plus feature branch, and keep GitLab as `upstream`. GitHub's file-size limit required an LFS conversion of one historical ZIP; original history is backed up and commit mapping is recorded in `FORK.md`.
 - [ ] Deliver APK, source repository, build/test instructions and the exact remaining integration/truthful device-testing limits.
