@@ -21,6 +21,7 @@ This is a native interaction prototype in a derivative of MJ PDF V3.1.0. It open
 ## Product Principles
 
 - The paper motion is the primary interface; chrome stays quiet.
+- Reading defaults to immersive fullscreen. Direction follows the system by default; landscape is a user-selected option, not a launch requirement.
 - Preserve the real PDF layout and page order.
 - Commit navigation only after a completed gesture.
 - State testing evidence separately from device performance claims.

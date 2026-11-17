@@ -23,7 +23,7 @@ import java.util.Collections;
 import java.util.Map;
 
 public final class BookView extends View {
-    public interface Listener { void onSpreadChanged(); void onBookSizeChanged(); }
+    public interface Listener { void onSpreadChanged(); void onBookSizeChanged(); void onToggleControls(); }
     private static final int COLS = 48, ROWS = 8;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF left = new RectF(), right = new RectF();
@@ -34,13 +34,13 @@ public final class BookView extends View {
     private Listener listener;
     private ValueAnimator animator;
     private VelocityTracker velocity;
-    private boolean busy = true, tracking, dragged, cancelAnimation;
+    private boolean busy = true, tracking, dragged, touching, cancelAnimation;
     private float downX, downY;
     private float leafWidth, leafHeight, spine, top;
 
     public BookView(Context context) {
         super(context);
-        setFocusable(true); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        setFocusable(true); setClickable(true); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
     }
     public void setListener(Listener value) { listener = value; }
@@ -58,9 +58,8 @@ public final class BookView extends View {
     }
     private void layoutBook() {
         boolean single = state != null && state.isSinglePage();
-        float pad = 12 * getResources().getDisplayMetrics().density;
-        float maxWidth = Math.max(1, getWidth() - pad * 2) / (single ? 1 : 2);
-        float maxHeight = Math.max(1, getHeight() - pad * 2) * (single ? 1 : .84f);
+        float maxWidth = Math.max(1, getWidth()) / (single ? 1 : 2);
+        float maxHeight = Math.max(1, getHeight());
         leafWidth = Math.min(maxWidth, maxHeight / 1.4142f);
         leafHeight = leafWidth * 1.4142f;
         spine = getWidth() * .5f; top = (getHeight() - leafHeight) * .5f;
@@ -75,7 +74,7 @@ public final class BookView extends View {
         if (listener != null && w > 0 && h > 0) listener.onBookSizeChanged();
     }
     public void interrupt() {
-        tracking = false;
+        tracking = false; touching = false;
         if (velocity != null) { velocity.recycle(); velocity = null; }
         if (animator != null) {
             cancelAnimation = true; animator.cancel(); animator = null; cancelAnimation = false;
@@ -178,38 +177,48 @@ public final class BookView extends View {
         animator.start();
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (busy || state == null || animator != null) return true;
+        if (animator != null) return true;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = event.getX(); downY = event.getY(); dragged = false;
-                tracking = begin(downX >= getWidth() / 2f ? 1 : -1);
+                downX = event.getX(); downY = event.getY(); dragged = false; touching = true; tracking = false;
                 velocity = VelocityTracker.obtain(); velocity.addMovement(event); return true;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
                 interrupt(); return true;
             case MotionEvent.ACTION_MOVE:
-                if (!tracking) return true;
+                if (!touching) return true;
                 velocity.addMovement(event);
                 float dx = event.getX() - downX, dy = event.getY() - downY;
                 if (!dragged && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) { interrupt(); return true; }
-                if (Math.abs(dx) > slop) dragged = true;
-                if (dragged) { state.setProgress(-state.direction * dx / Math.max(1, leafWidth * 2)); invalidate(); }
+                if (!dragged && Math.abs(dx) > slop) {
+                    dragged = true; tracking = begin(downX >= getWidth() / 2f ? 1 : -1);
+                }
+                if (tracking) { state.setProgress(-state.direction * dx / Math.max(1, leafWidth * 2)); invalidate(); }
                 return true;
             case MotionEvent.ACTION_UP:
+                if (!touching) return true;
+                touching = false;
+                boolean tap = !dragged && Math.abs(event.getX() - downX) <= slop && Math.abs(event.getY() - downY) <= slop;
+                if (tap && downX >= getWidth() * .35f && downX <= getWidth() * .65f) {
+                    if (velocity != null) { velocity.recycle(); velocity = null; }
+                    performClick(); return true;
+                }
+                if (tap) tracking = begin(downX >= getWidth() / 2f ? 1 : -1);
                 if (tracking) {
                     velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
                     boolean complete = !dragged || state.progress > .28f ||
                             (state.progress > .06f && -state.direction * velocity.getXVelocity() > 900 * getResources().getDisplayMetrics().density);
-                    tracking = false; animateTo(complete); performClick();
+                    tracking = false; animateTo(complete);
                 }
                 if (velocity != null) { velocity.recycle(); velocity = null; }
                 return true;
             default: return true;
         }
     }
-    @Override public boolean performClick() { super.performClick(); return true; }
+    @Override public boolean performClick() { super.performClick(); if (listener != null) listener.onToggleControls(); return true; }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info); info.setClassName("android.widget.ScrollView");
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, "显示或收起工具栏"));
         if (state != null) {
             info.setScrollable(true);
             if (state.canTurn(1)) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);

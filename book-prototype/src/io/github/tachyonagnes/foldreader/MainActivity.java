@@ -5,27 +5,36 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -42,8 +51,12 @@ public final class MainActivity extends Activity {
     private BookView book;
     private TextView title, status;
     private Button previous, next, position;
+    private ScrollView controls;
+    private ProgressBar loading;
     private SharedPreferences preferences;
     private int mode; // 0 auto, 1 single, 2 dual.
+    private int orientationMode; // 0 system, 1 landscape, 2 portrait.
+    private boolean controlsVisible;
     private boolean coverAlone;
     private String sourceKey = "demo";
     private String documentName = "原创示例";
@@ -53,25 +66,39 @@ public final class MainActivity extends Activity {
         super.onCreate(saved);
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
         mode = preferences.getInt("mode", 0); coverAlone = preferences.getBoolean("cover", true);
+        orientationMode = preferences.getInt("orientation", 0);
+        applyOrientation();
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int ground = dark ? Color.rgb(32,37,32) : Color.rgb(233,229,221);
         int ink = dark ? Color.rgb(227,232,223) : Color.rgb(40,43,39);
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ground);
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft() + dp(8), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight() + dp(8), insets.getSystemWindowInsetBottom());
-            return insets;
+        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(ground);
+        book = new BookView(this);
+        book.setListener(new BookView.Listener() {
+            @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
+            @Override public void onBookSizeChanged() { renderCurrent(); }
+            @Override public void onToggleControls() { setControlsVisible(!controlsVisible); }
         });
+        root.addView(book, new FrameLayout.LayoutParams(-1, -1));
+        loading = new ProgressBar(this); loading.setContentDescription("正在准备书页");
+        root.addView(loading, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+        controls = new ScrollView(this); controls.setBackgroundColor(ground); controls.setVisibility(View.GONE);
+        controls.setElevation(dp(4));
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(8), 0, dp(8), dp(8)); panel.setClickable(true);
+        controls.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         LinearLayout top = row();
         TextView name = new TextView(this); name.setText("折页"); name.setTextSize(22); name.setTextColor(ink); name.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(name, new LinearLayout.LayoutParams(0, dp(56), 1));
+        Button close = button("收起工具栏"); close.setOnClickListener(view -> setControlsVisible(false)); top.addView(close); panel.addView(top);
+        LinearLayout files = row();
         Button open = button("打开 PDF"); open.setOnClickListener(view -> {
             Intent request = new Intent(Intent.ACTION_OPEN_DOCUMENT); request.setType("application/pdf");
             request.addCategory(Intent.CATEGORY_OPENABLE); request.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(request, OPEN_PDF);
-        }); top.addView(open);
-        Button demo = button("示例"); demo.setOnClickListener(view -> openDocument(null, false)); top.addView(demo); root.addView(top);
-        title = new TextView(this); title.setTextSize(14); title.setTextColor(ink); title.setMaxLines(2); title.setPadding(dp(8), 0, dp(8), dp(4)); root.addView(title);
+        }); files.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
+        Button demo = button("打开示例"); demo.setOnClickListener(view -> openDocument(null, false)); files.addView(demo, new LinearLayout.LayoutParams(0, -2, 1)); panel.addView(files);
+        title = new TextView(this); title.setTextSize(14); title.setTextColor(ink); title.setMaxLines(2); title.setPadding(dp(8), 0, dp(8), dp(4)); panel.addView(title);
         LinearLayout options = row();
         Spinner layout = new Spinner(this); layout.setContentDescription("页面显示方式"); layout.setMinimumHeight(dp(48));
         ArrayAdapter<String> choices = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, new String[] {"自动显示", "单页阅读", "双页翻书"});
@@ -81,28 +108,102 @@ public final class MainActivity extends Activity {
         cover.setOnCheckedChangeListener((button, checked) -> {
             coverAlone = checked; preferences.edit().putBoolean("cover", checked).apply();
             if (state != null) { book.interrupt(); state.setCoverAlone(checked); renderCurrent(); }
-        }); options.addView(cover); root.addView(options);
+        }); options.addView(cover); panel.addView(options);
         layout.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int value, long id) {
                 if (mode != value) { mode = value; preferences.edit().putInt("mode", mode).apply(); renderCurrent(); }
             }
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
-        book = new BookView(this);
-        book.setListener(new BookView.Listener() {
-            @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
-            @Override public void onBookSizeChanged() { renderCurrent(); }
+        LinearLayout direction = row();
+        TextView directionLabel = new TextView(this); directionLabel.setText("屏幕方向"); directionLabel.setTextColor(ink); directionLabel.setTextSize(14); directionLabel.setPadding(dp(8), 0, dp(12), 0);
+        direction.addView(directionLabel);
+        Spinner orientation = new Spinner(this); orientation.setContentDescription("屏幕方向"); orientation.setMinimumHeight(dp(48));
+        orientation.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[] {"跟随系统", "锁定横屏", "锁定竖屏"}));
+        orientation.setSelection(orientationMode);
+        orientation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int value, long id) {
+                if (orientationMode != value) {
+                    book.interrupt(); orientationMode = value;
+                    preferences.edit().putInt("orientation", value).apply(); applyOrientation();
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
-        root.addView(book, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        direction.addView(orientation, new LinearLayout.LayoutParams(0, -2, 1)); panel.addView(direction);
         status = new TextView(this); status.setTextSize(14); status.setTextColor(ink); status.setGravity(Gravity.CENTER); status.setPadding(dp(8), dp(4), dp(8), dp(4));
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(status);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); panel.addView(status);
         LinearLayout footer = row();
         previous = button("上一页"); previous.setOnClickListener(view -> book.turn(-1)); footer.addView(previous);
         position = button("—"); position.setOnClickListener(view -> jumpDialog()); footer.addView(position, new LinearLayout.LayoutParams(0, dp(52), 1));
-        next = button("下一页"); next.setOnClickListener(view -> book.turn(1)); footer.addView(next); root.addView(footer);
-        setContentView(root); root.requestApplyInsets();
+        next = button("下一页"); next.setOnClickListener(view -> book.turn(1)); footer.addView(next); panel.addView(footer);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            // Transient system bars must not resize the book or cancel a turn.
+            int left = 0, topInset = 0, right = 0, bottom = 0;
+            if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                left = insets.getDisplayCutout().getSafeInsetLeft(); topInset = insets.getDisplayCutout().getSafeInsetTop();
+                right = insets.getDisplayCutout().getSafeInsetRight(); bottom = insets.getDisplayCutout().getSafeInsetBottom();
+            }
+            FrameLayout.LayoutParams pageParams = (FrameLayout.LayoutParams) book.getLayoutParams();
+            if (pageParams.leftMargin != left || pageParams.topMargin != topInset || pageParams.rightMargin != right || pageParams.bottomMargin != bottom) {
+                pageParams.setMargins(left, topInset, right, bottom); book.setLayoutParams(pageParams);
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets safe = insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                left = Math.max(left, safe.left); topInset = Math.max(topInset, safe.top);
+                right = Math.max(right, safe.right); bottom = Math.max(bottom, safe.bottom);
+            } else {
+                left = Math.max(left, insets.getStableInsetLeft()); topInset = Math.max(topInset, insets.getStableInsetTop());
+                right = Math.max(right, insets.getStableInsetRight()); bottom = Math.max(bottom, insets.getStableInsetBottom());
+            }
+            controls.setPadding(left, topInset, right, bottom);
+            return insets;
+        });
+        setContentView(root); applyImmersiveMode(); root.requestApplyInsets();
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    () -> { if (controlsVisible) setControlsVisible(false); else finish(); });
+        }
         String lastSource = preferences.getString("source", "demo");
         openDocument("demo".equals(lastSource) ? null : Uri.parse(lastSource), true);
+    }
+    private void applyOrientation() {
+        setRequestedOrientation(orientationMode == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE :
+                orientationMode == 2 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+    private void applyImmersiveMode() {
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attributes);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                    View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+    private void setControlsVisible(boolean visible) {
+        if (book == null || controls == null) return;
+        book.interrupt(); controlsVisible = visible;
+        controls.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (visible) controls.smoothScrollTo(0, 0);
+        applyImmersiveMode();
+    }
+    private void setLoading(boolean value) { book.setBusy(value); loading.setVisibility(value ? View.VISIBLE : View.GONE); }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused); if (focused) applyImmersiveMode();
+    }
+    @Override public void onBackPressed() {
+        if (controlsVisible) setControlsVisible(false); else super.onBackPressed();
     }
     private LinearLayout row() {
         LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.HORIZONTAL); view.setGravity(Gravity.CENTER_VERTICAL); return view;
@@ -120,7 +221,7 @@ public final class MainActivity extends Activity {
         }
     }
     private void openDocument(Uri uri, boolean restore) {
-        savePosition(); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); book.setBusy(true);
+        savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); setLoading(true);
         title.setText(uri == null ? "原创示例 · 真实 PDF" : "正在打开 PDF"); status.setText("正在准备书页…"); updateControls();
         final int token = generation.incrementAndGet();
         final String key = uri == null ? "demo" : uri.toString();
@@ -158,7 +259,7 @@ public final class MainActivity extends Activity {
                 if (session != null) { session.close(); session = null; }
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
-                    status.setText("无法打开。请重选可访问、无密码的 PDF，或打开示例。"); title.setText("打开失败"); book.setBusy(false); updateControls();
+                    status.setText("无法打开。请重选可访问、无密码的 PDF，或打开示例。"); title.setText("打开失败"); setLoading(false); updateControls(); setControlsVisible(true);
                 });
             } finally { if (staged != null) staged.delete(); }
         });
@@ -172,7 +273,7 @@ public final class MainActivity extends Activity {
         final int first = Math.max(0, (state.leftPage() < 0 ? -1 : state.leftPage()) - 2);
         final int last = Math.min(state.pageCount - 1, (state.leftPage() < 0 ? -1 : state.leftPage()) + 3);
         final int token = generation.incrementAndGet();
-        book.setBusy(true); status.setText("正在准备书页…"); updateControls(); savePosition();
+        setLoading(true); status.setText("正在准备书页…"); updateControls(); savePosition();
         worker.execute(() -> {
             if (generation.get() != token || session == null) return;
             Map<Integer, Bitmap> result = new HashMap<>();
@@ -183,8 +284,12 @@ public final class MainActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
-                    book.setPages(result); book.setBusy(false);
-                    status.setText(state.isSinglePage() ? "单页阅读 · 点击左右边缘翻页" : "向左拖动右页翻书 · 向右拖动左页返回");
+                    book.setPages(result); setLoading(false);
+                    status.setText("轻点屏幕中间显示或收起工具栏 · 左右边缘翻页");
+                    if (!preferences.getBoolean("fullscreenHintShown", false)) {
+                        Toast.makeText(this, "轻点屏幕中间显示工具栏，可选择横屏", Toast.LENGTH_LONG).show();
+                        preferences.edit().putBoolean("fullscreenHintShown", true).apply();
+                    }
                     updateControls();
                 });
             } catch (Exception | OutOfMemoryError error) {
@@ -192,7 +297,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     status.setText("书页暂时无法显示。请切换显示方式重试，或打开其他 PDF。");
-                    book.setBusy(true); updateControls();
+                    setLoading(false); book.setBusy(true); updateControls(); setControlsVisible(true);
                 });
             }
         });
@@ -206,7 +311,7 @@ public final class MainActivity extends Activity {
         int left = state.leftPage(), right = state.rightPage();
         String range = left < 0 ? Integer.toString(right + 1) : right < 0 ? Integer.toString(left + 1) : (left + 1) + "–" + (right + 1);
         position.setText(range + " / " + state.pageCount); position.setContentDescription("第 " + range + " 页，共 " + state.pageCount + " 页，点击跳页");
-        book.setContentDescription(documentName + "，第 " + range + " 页。可向前或向后翻页。");
+        book.setContentDescription(documentName + "，第 " + range + " 页。双击显示或收起工具栏，也可向前或向后翻页。");
     }
     private void jumpDialog() {
         if (state == null) return;
@@ -224,7 +329,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); if (book != null) book.interrupt(); savePosition(); }
     @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
     @Override public void onConfigurationChanged(Configuration configuration) {
-        super.onConfigurationChanged(configuration); book.interrupt(); book.post(this::renderCurrent);
+        super.onConfigurationChanged(configuration); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
     }
     @Override public boolean onKeyDown(int key, KeyEvent event) {
         if (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP) {

@@ -1,9 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.tachyonagnes.foldreader.prototype"
-    android:versionCode="1" android:versionName="0.1.0-prototype">
+    android:versionCode="2" android:versionName="0.1.1-prototype">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <application android:label="折页 · 翻书原型" android:theme="@style/AppTheme"
-        android:allowBackup="false" android:supportsRtl="true">
+        android:allowBackup="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="true">
         <activity android:name="io.github.tachyonagnes.foldreader.MainActivity"
             android:exported="true" android:resizeableActivity="true"
             android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden">

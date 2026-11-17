@@ -33,3 +33,20 @@ The upstream MJ PDF baseline Gradle build failed with `java.io.IOException: Unab
 6. Change system theme/font size during rendering, reopen the app and confirm the saved page; report any blank/error or clipped controls.
 
 Do not interpret successful compilation and core tests as completion of these device checks.
+
+## v0.1.1 fullscreen revision (2026-11-17)
+
+User feedback on v0.1.0: the effect looks good, but persistent controls waste the small screen. The user clarified that landscape must be optional and the default must follow screen/system direction. This feedback does not independently verify every earlier acceptance item.
+
+Changes: a full-size book beneath an initially hidden, scrollable controls overlay; immersive system-bar handling with transient edge-swipe reveal; center-tap menu access distinct from edge-tap/drag turns; explicit system/landscape/portrait direction setting; removed 12 dp book padding and 0.84 height scaling; cutout safety insets; loading and error recovery remain accessible.
+
+Verification: 1,988 existing core assertions pass; APK compiles and passes v2/v3 signature validation. The new APK's signer SHA-256 matches the downloaded, published v0.1.0 APK; package ID remains unchanged and versionCode increases to 2. These core assertions cover page state, geometry and document copies, not Android window/gesture routing. No adb-connected device is available; the new fullscreen, menu and rotation behavior still needs device confirmation.
+
+Device checks for this update:
+
+1. Install over v0.1.0. Confirm saved document/page and pairing settings remain, then verify toolbars and system bars are hidden by default.
+2. Tap the center: controls appear without reducing page size or turning a page. Tap an edge to turn; drag through/from the center to turn normally. Test first/last pages and single-page PDFs, where menu access must remain available.
+3. Choose 跟随系统 and rotate with the phone's auto-rotation enabled. Choose 锁定横屏, restart, and confirm it remains selected; switch back to 跟随系统 to remove the lock.
+4. Reveal system bars by edge swipe, open/cancel the file picker, and open/close the page-number dialog. Return to immersive reading without changing pages unintentionally.
+5. Back closes visible controls first; another Back leaves the reader. Test both Android gesture navigation and button navigation.
+6. Test unfolded/folded windows, both orientations, large fonts, camera cutouts and the controls' scrollability. Verify page corners remain readable at rest and no stale half-turn remains after rotation.

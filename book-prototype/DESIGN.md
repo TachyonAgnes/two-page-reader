@@ -6,4 +6,8 @@ The focal interaction is a curved, two-sided sheet turning around the center spi
 
 Light surface #E9E5DD, text #282B27, primary #385C50; dark surface #202520, text #E3E8DF, primary #AECDBA. PDF paper remains white. Controls respect status/navigation insets and scale with system text. Errors appear in a status region with an open-file recovery action.
 
-First viewport: built-in original sample PDF already open, two pages on a wide window, short toolbar, page range and next/previous controls. No marketing header, decorative cards, fake book covers or extra visual effects beyond page curvature, perspective and a restrained paper shadow.
+First viewport: the PDF fills the immersive reading viewport with all app chrome and system bars hidden. Preserve page aspect ratio, but remove fixed decorative margins and animation-reserve scaling. Keep only display-cutout safety insets around the book. System bars can be temporarily revealed by an edge swipe without resizing the pages.
+
+A center tap reveals a scrollable native controls overlay; side taps and horizontal drags continue to turn pages. The overlay includes file selection, pairing, page navigation and orientation. Closing it does not change book dimensions. Default orientation follows the system, respecting its rotation setting; landscape and portrait locks are explicit, persisted options. First use shows a brief native hint. Loading has an overlay progress indicator; errors reveal the controls for recovery. Back closes an open controls overlay before leaving the Activity.
+
+No marketing header, decorative cards, fake book covers or extra visual effects beyond page curvature, perspective and a restrained paper shadow.
