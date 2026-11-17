@@ -85,7 +85,37 @@ public final class CoreTests {
             directory.delete();
         }
         cropAndLayoutTests();
-        System.out.println("PASS: " + assertions + " page-state, geometry, document-copy and crop/layout assertions");
+        dragTests();
+        System.out.println("PASS: " + assertions + " page-state, geometry, document-copy, crop/layout and drag assertions");
+    }
+    private static void dragTests() {
+        // All four start-side/direction combinations keep the real sheet faces and navigate one spread.
+        for (float startX : new float[] {250, 750}) for (int direction : new int[] {-1, 1}) {
+            SpreadState state = new SpreadState(8, true); state.jumpTo(3); // Visible pages 4–5.
+            TurnDrag drag = new TurnDrag(startX, 1000, 500, 8);
+            drag.update(-direction * 4, 0); eq(0, drag.direction); near(0, drag.progress);
+            drag.update(-direction * 160, 5); eq(direction, drag.direction); yes(state.begin(drag.direction));
+            eq(direction == 1 ? 4 : 3, state.frontPage()); eq(direction == 1 ? 5 : 2, state.backPage());
+            boolean shortcut = (startX >= 500 ? 1 : -1) != direction;
+            near(shortcut ? .32f : .16f, drag.progress);
+            yes(drag.shouldComplete(0, 1) == shortcut);
+            drag.update(-direction * 320, 5); state.setProgress(drag.progress);
+            yes(drag.shouldComplete(0, 1)); state.settle(drag.shouldComplete(0, 1));
+            eq(direction == 1 ? 5 : 1, state.leftPage());
+        }
+        TurnDrag reversal = new TurnDrag(750, 1000, 500, 8);
+        reversal.update(160, 0); eq(-1, reversal.direction);
+        reversal.update(-40, 0); eq(-1, reversal.direction); near(0, reversal.progress);
+        yes(!reversal.shouldComplete(-2000, 1)); // Dragging back cancels; it must not become a forward turn.
+        TurnDrag vertical = new TurnDrag(750, 1000, 500, 8);
+        vertical.update(5, 20); yes(vertical.cancelled); vertical.update(-400, 20); eq(0, vertical.direction);
+        TurnDrag flick = new TurnDrag(750, 1000, 500, 8);
+        flick.update(40, 0); yes(flick.shouldComplete(1000, 1)); yes(!flick.shouldComplete(-1000, 1));
+        SpreadState first = new SpreadState(8, true);
+        TurnDrag boundary = new TurnDrag(750, 1000, 500, 8); boundary.update(200, 0);
+        yes(!first.begin(boundary.direction)); eq(0, first.rightPage());
+        first.jumpTo(7); boundary = new TurnDrag(250, 1000, 500, 8); boundary.update(-200, 0);
+        yes(!first.begin(boundary.direction)); eq(7, first.leftPage());
     }
     private static void cropAndLayoutTests() {
         int w = 100, h = 200;

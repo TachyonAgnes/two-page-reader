@@ -12,6 +12,8 @@ A center tap reveals a scrollable native controls overlay; side taps and horizon
 
 No marketing header, decorative cards, fake book covers or extra visual effects beyond page curvature, perspective and a restrained paper shadow.
 
+Horizontal drag direction chooses navigation on either half of the book. A leftward drag always advances the right sheet; a rightward drag always brings the left sheet back. Keep the original full-spread travel for drags starting on that physical sheet. Opposite-side convenience drags use a one-leaf travel distance so they can complete before the nearby screen edge. Lock direction after the initial horizontal touch slop; reversing towards the start unwinds the same sheet rather than switching turns. Center taps still toggle chrome, side taps still choose previous/next by position, and vertical/multitouch cancellation remains.
+
 Page geometry now follows the measured reading View: half its width and all its height for each leaf in dual-page mode, the full width in single-page mode. Recompute on resize/fold/rotation. Content is conservatively cropped and uniformly fit inside each leaf; never distort text to force a fill. A custom width:height ratio still fits wholly inside the viewport.
 
 The crop editor is a scrollable native dialog with a draft and explicit Apply/Cancel. It previews the actual uncropped page with a retained-area outline and a second fitted result. Choose original/auto/manual crop, four manual edge percentages, and screen/custom ratio. Scope saved settings to the full document identity plus actual landscape/portrait window shape. Rotation/resize dismisses an unapplied draft. Automatic crop is the default; preserve isolated marks, provide an original-page option and retain safety margins.

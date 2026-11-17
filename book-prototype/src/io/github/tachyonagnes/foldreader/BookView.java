@@ -34,6 +34,7 @@ public final class BookView extends View {
     private Listener listener;
     private ValueAnimator animator;
     private VelocityTracker velocity;
+    private TurnDrag drag;
     private boolean busy = true, tracking, dragged, touching, cancelAnimation;
     private float downX, downY;
     private float leafWidth, leafHeight, spine, top;
@@ -74,7 +75,7 @@ public final class BookView extends View {
         if (listener != null && w > 0 && h > 0) listener.onBookSizeChanged();
     }
     public void interrupt() {
-        tracking = false; touching = false;
+        tracking = false; touching = false; drag = null;
         if (velocity != null) { velocity.recycle(); velocity = null; }
         if (animator != null) {
             cancelAnimation = true; animator.cancel(); animator = null; cancelAnimation = false;
@@ -181,6 +182,7 @@ public final class BookView extends View {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = event.getX(); downY = event.getY(); dragged = false; touching = true; tracking = false;
+                layoutBook(); drag = new TurnDrag(downX, getWidth(), leafWidth, slop);
                 velocity = VelocityTracker.obtain(); velocity.addMovement(event); return true;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
@@ -189,11 +191,12 @@ public final class BookView extends View {
                 if (!touching) return true;
                 velocity.addMovement(event);
                 float dx = event.getX() - downX, dy = event.getY() - downY;
-                if (!dragged && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) { interrupt(); return true; }
-                if (!dragged && Math.abs(dx) > slop) {
-                    dragged = true; tracking = begin(downX >= getWidth() / 2f ? 1 : -1);
+                drag.update(dx, dy);
+                if (drag.cancelled) { interrupt(); return true; }
+                if (!dragged && drag.direction != 0) {
+                    dragged = true; tracking = begin(drag.direction);
                 }
-                if (tracking) { state.setProgress(-state.direction * dx / Math.max(1, leafWidth * 2)); invalidate(); }
+                if (tracking) { state.setProgress(drag.progress); invalidate(); }
                 return true;
             case MotionEvent.ACTION_UP:
                 if (!touching) return true;
@@ -206,11 +209,11 @@ public final class BookView extends View {
                 if (tap) tracking = begin(downX >= getWidth() / 2f ? 1 : -1);
                 if (tracking) {
                     velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
-                    boolean complete = !dragged || state.progress > .28f ||
-                            (state.progress > .06f && -state.direction * velocity.getXVelocity() > 900 * getResources().getDisplayMetrics().density);
+                    boolean complete = !dragged || drag.shouldComplete(velocity.getXVelocity(), getResources().getDisplayMetrics().density);
                     tracking = false; animateTo(complete);
                 }
                 if (velocity != null) { velocity.recycle(); velocity = null; }
+                drag = null;
                 return true;
             default: return true;
         }

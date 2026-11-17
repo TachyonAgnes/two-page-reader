@@ -68,3 +68,11 @@ Device acceptance for this update:
 5. Turn forward/back after cropping, test first/last/blank pages and mixed PDF page sizes, then open another file while rendering. Check for stale textures, missing page content and long pauses.
 
 Automatic detection is a conservative pixel heuristic, not a semantic guarantee. At 1600 px sampling it can miss extremely small or near-white content; manual overrides/original mode are available. Annotation preservation depends on what Android's PDF renderer actually paints.
+
+## v0.1.3 drag from either page (2026-11-17)
+
+User feedback: baseline effect is satisfactory; retain the physical sheet behavior while allowing rightward swipes on the right page to go back. Both halves now accept both swipe directions. Physical sheet origin/front/back textures are unchanged; the original side retains its full-spread travel. Opposite-side gestures use a shorter one-leaf travel to fit the available finger space. Direction locks after touch slop; reversal unwinds the same turn. Tap regions and existing cancellation paths are retained.
+
+Verification: 2,094 core assertions pass (52 new drag assertions). The Android View uses the tested TurnDrag resolver. New cases combine each start half and direction with SpreadState, checking front/back page IDs and completed page sequences; they also cover original-vs-shortcut travel, touch slop, reverse-to-cancel, vertical rejection, flick velocity direction and document boundaries. These are algorithm tests, not injected Android MotionEvents. APK build and v2/v3 signatures pass; native touch feel remains to be confirmed on Find N5.
+
+Device checks: from pages 4–5, swipe left on either half to reach 6–7; swipe right on either half to reach 2–3. Confirm the physical sheet always starts on the correct side. Try short rightward swipes on the right page, drag back before release, vertical swipes, center/edge taps, first/last pages and both device orientations. Confirm one spread per completed gesture and no accidental toolbar toggle on a drag.

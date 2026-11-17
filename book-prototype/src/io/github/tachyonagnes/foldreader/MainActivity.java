@@ -293,7 +293,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
                     book.setPages(result); setLoading(false);
-                    status.setText("轻点屏幕中间显示或收起工具栏 · 左右边缘翻页");
+                    status.setText("任一页左滑下一页、右滑上一页 · 轻点中间显示工具栏");
                     if (!preferences.getBoolean("fullscreenHintShown", false)) {
                         Toast.makeText(this, "轻点屏幕中间显示工具栏，可选择横屏", Toast.LENGTH_LONG).show();
                         preferences.edit().putBoolean("fullscreenHintShown", true).apply();
