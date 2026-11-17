@@ -24,7 +24,7 @@ GitHub rejected the initial push because the old history includes `PdfiumAndroid
 
 The conversion used Git LFS 3.7.1, `git lfs migrate import --everything --skip-fetch --include=PdfiumAndroid/mj_pdf_reader.zip`. The [commit map](docs/import/lfs-commit-map.csv) records original SHA → converted SHA. The baseline tree differs only by `.gitattributes`; the prototype source tree is identical before and after conversion.
 
-The prototype release also includes `original-history.bundle`, captured and verified before conversion. It contains the full original history, upstream refs and original tags, plus the first prototype commits. This is an archival backup; use the regular GitHub repository for ongoing development. The release APK and corresponding current source are attached to the same release/tag.
+The [v0.1.0 prototype release](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.0-prototype) includes `original-history.bundle`, captured and verified before conversion. It contains the full original history, upstream refs and original tags, plus the first prototype commits. This is an archival backup; use the regular GitHub repository for ongoing development. Each release APK and its corresponding source are attached to the same release/tag.
 
 Branches named `upstream-*` preserve converted snapshots of the official branches; `main` and `feature/find-n5-book-turn` contain prototype development. The local `upstream` remote continues to refer to GitLab's original history.
 
