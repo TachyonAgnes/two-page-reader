@@ -90,7 +90,26 @@ public final class CoreTests {
         frameOwnershipTests();
         safeRenderTests();
         readyGateTests();
+        pageScrubTests();
         System.out.println("PASS: " + assertions + " page-state, geometry, document-copy, crop/layout and drag assertions");
+    }
+    private static void pageScrubTests() {
+        SpreadState state = new SpreadState(9, true); state.jumpTo(1);
+        PageScrub seek = new PageScrub(); seek.begin(state, state.focusedPage());
+        for (int page = 0; page < 9; page++) { eq(page, seek.preview(page)); eq(1, state.focusedPage()); }
+        eq(8, seek.finish(state, false)); eq(-1, seek.finish(state, false)); eq(1, state.focusedPage());
+        yes(PageScrub.jump(state, 8)); eq(8, state.focusedPage()); eq(7, state.leftPage()); eq(8, state.rightPage());
+        seek.begin(state, 8); eq(0, seek.preview(-20)); eq(-1, seek.finish(state, true)); eq(8, state.focusedPage());
+        seek.begin(state, 8); eq(8, seek.preview(999));
+        eq(-1, seek.finish(new SpreadState(9, true), false)); eq(8, state.focusedPage());
+        seek.begin(state, 5); seek.cancel(); eq(-1, seek.finish(state, false)); eq(8, state.focusedPage());
+        state.jumpTo(1); yes(!PageScrub.jump(state, 2)); eq(2, state.focusedPage());
+        eq(1, state.leftPage()); eq(2, state.rightPage());
+        yes(PageScrub.jump(state, -10)); eq(-1, state.leftPage()); eq(0, state.rightPage());
+        state.setCoverAlone(false); yes(PageScrub.jump(state, 7)); eq(6, state.leftPage()); eq(7, state.rightPage());
+        state.setSinglePage(true); yes(PageScrub.jump(state, 8)); eq(8, state.leftPage()); eq(-1, state.rightPage());
+        SpreadState one = new SpreadState(1, true); seek.begin(one, 0); eq(0, seek.preview(42));
+        eq(0, seek.finish(one, false)); yes(!PageScrub.jump(one, 0));
     }
     private static void readyGateTests() {
         ReadyGate gate = new ReadyGate();

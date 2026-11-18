@@ -18,6 +18,7 @@ import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -29,6 +30,7 @@ import android.widget.LinearLayout;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ImageButton;
@@ -48,6 +50,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicInteger generation = new AtomicInteger();
     private final ReadyGate readyGate = new ReadyGate();
+    private final PageScrub pageScrub = new PageScrub();
     private PdfSession session; // Only accessed on worker.
     private SpreadState state;
     private BookView book;
@@ -59,7 +62,7 @@ public final class MainActivity extends Activity {
     private FrameLayout readerRoot;
     private LinearLayout settingsPanel;
     private ImageButton settingsToggle;
-    private ProgressBar readingProgress;
+    private SeekBar readingProgress;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private Button cropSettings;
     private CropDialog cropDialog;
@@ -69,7 +72,7 @@ public final class MainActivity extends Activity {
     private SharedPreferences preferences;
     private int mode; // 0 auto, 1 single, 2 dual.
     private int orientationMode; // 0 system, 1 landscape, 2 portrait.
-    private boolean controlsVisible;
+    private boolean controlsVisible, seekTouching, seekCancelled;
     private boolean coverAlone;
     private String sourceKey = "demo";
     private String documentName = "原创示例";
@@ -88,6 +91,7 @@ public final class MainActivity extends Activity {
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
             @Override public void onBookSizeChanged() {
+                cancelPageScrub();
                 if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
                 if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();
                 renderCurrent();
@@ -123,31 +127,56 @@ public final class MainActivity extends Activity {
             startActivityForResult(request, OPEN_PDF);
         }); addIcon(top, open, true);
         ImageButton close = ui.icon("close", "收起阅读工具"); close.setOnClickListener(view -> setControlsVisible(false)); addIcon(top, close, true); panel.addView(top);
-        readingProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        readingProgress = new SeekBar(this);
         readingProgress.setProgressTintList(ColorStateList.valueOf(ui.primary)); readingProgress.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-        readingProgress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(4)); progressParams.topMargin = dp(8); progressParams.bottomMargin = dp(8);
+        readingProgress.setThumbTintList(ColorStateList.valueOf(ui.primary)); readingProgress.setSplitTrack(false); readingProgress.setKeyProgressIncrement(1);
+        readingProgress.setContentDescription("拖动选择页码，松开后跳转");
+        readingProgress.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) seekCancelled = false;
+            else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) seekCancelled = true;
+            return false;
+        });
+        readingProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar bar) {
+                if (state == null) return;
+                seekTouching = true; pageScrub.begin(state, bar.getProgress()); book.interrupt(); updateControls();
+            }
+            @Override public void onProgressChanged(SeekBar bar, int page, boolean fromUser) {
+                if (!fromUser || state == null) return;
+                if (pageScrub.active()) { pageScrub.preview(page); showScrubTarget(page); }
+                else if (!seekTouching) jumpToPage(page);
+            }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                seekTouching = false;
+                int target = pageScrub.finish(state, seekCancelled);
+                if (target >= 0) jumpToPage(target); else updateControls();
+            }
+        });
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(48)); progressParams.topMargin = dp(2); progressParams.bottomMargin = dp(2);
         panel.addView(readingProgress, progressParams);
         LinearLayout navigation = row();
         previous = ui.icon("previous", "上一页"); previous.setOnClickListener(view -> book.turn(-1)); navigation.addView(previous);
         position = button("—"); position.setOnClickListener(view -> jumpDialog()); position.setFontFeatureSettings("tnum");
+        position.setSingleLine(true); position.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams positionParams = new LinearLayout.LayoutParams(0, -2, 1); positionParams.leftMargin = dp(8); navigation.addView(position, positionParams);
         next = ui.icon("next", "下一页"); next.setOnClickListener(view -> book.turn(1)); addIcon(navigation, next, true);
         settingsToggle = ui.icon("settings", "展开阅读设置");
         settingsToggle.setOnClickListener(view -> setSettingsExpanded(settingsPanel.getVisibility() != View.VISIBLE)); addIcon(navigation, settingsToggle, true); panel.addView(navigation);
-        status = ui.text("", 13, false); status.setPadding(0, dp(8), 0, 0); status.setVisibility(View.GONE);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); panel.addView(status);
+        status = ui.text("", 13, false); status.setTextColor(ui.ink); status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(16), dp(10), dp(16), dp(10)); status.setBackground(ui.shape(ui.surface, 12));
+        status.setElevation(dp(12)); status.setVisibility(View.GONE); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        root.addView(status, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         ui.section(settingsPanel, "页面布局");
         ReaderUi.Choices layout = ui.choices(new String[] {"自动", "单页", "双页"}, mode); settingsPanel.addView(layout);
         layout.setOnCheckedChangeListener((group, id) -> {
             int value = layout.selected();
-            if (mode != value) { mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
+            if (mode != value) { cancelPageScrub(); mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
         });
         CheckBox cover = new CheckBox(this); cover.setText("封面单独显示"); cover.setTextSize(14); cover.setTextColor(ui.ink); cover.setMinimumHeight(dp(48)); cover.setChecked(coverAlone);
         cover.setButtonTintList(ColorStateList.valueOf(ui.primary));
         cover.setOnCheckedChangeListener((button, checked) -> {
-            coverAlone = checked; preferences.edit().putBoolean("cover", checked).apply();
+            cancelPageScrub(); coverAlone = checked; preferences.edit().putBoolean("cover", checked).apply();
             if (state != null) { book.interrupt(); state.setCoverAlone(checked); renderCurrent(); }
         }); settingsPanel.addView(cover);
         ui.section(settingsPanel, "屏幕方向");
@@ -225,10 +254,12 @@ public final class MainActivity extends Activity {
     }
     private void setControlsVisible(boolean visible) {
         if (book == null || controls == null) return;
+        if (!visible) cancelPageScrub();
         book.interrupt(); controlsVisible = visible;
         controls.animate().cancel(); controls.setAlpha(1); controls.setTranslationY(0);
         controls.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
+            if (!pageScrub.active()) seekTouching = false;
             controls.smoothScrollTo(0, 0); updateChromeBounds();
             if (ValueAnimator.areAnimatorsEnabled()) {
                 controls.setAlpha(0); controls.setTranslationY(dp(12));
@@ -251,6 +282,14 @@ public final class MainActivity extends Activity {
         if (params.width != width || params.bottomMargin != safeBottom + dp(12) || params.topMargin != safeTop + dp(12) ||
                 params.leftMargin != safeLeft || params.rightMargin != safeRight) {
             params.width = width; params.setMargins(safeLeft, safeTop + dp(12), safeRight, safeBottom + dp(12)); controls.setLayoutParams(params);
+        }
+        if (status != null) {
+            status.setMaxWidth(Math.min(dp(520), Math.max(1, readerRoot.getWidth() - safeLeft - safeRight - dp(24))));
+            FrameLayout.LayoutParams notice = (FrameLayout.LayoutParams) status.getLayoutParams();
+            int left = safeLeft + dp(12), top = safeTop + dp(12), right = safeRight + dp(12);
+            if (notice.leftMargin != left || notice.topMargin != top || notice.rightMargin != right) {
+                notice.setMargins(left, top, right, 0); status.setLayoutParams(notice);
+            }
         }
     }
     private void setLoading(boolean value) { book.setBusy(value); loading.setVisibility(value ? View.VISIBLE : View.GONE); }
@@ -323,7 +362,8 @@ public final class MainActivity extends Activity {
             } finally { if (staged != null) staged.delete(); }
         });
     }
-    private void renderCurrent() {
+    private void renderCurrent() { renderCurrent(false); }
+    private void renderCurrent(boolean jumping) {
         if (state == null || book == null || book.getWidth() <= 0 || book.getHeight() <= 0 || isDestroyed()) return;
         book.interrupt();
         boolean single = mode == 1 || (mode == 0 && book.getWidth() / getResources().getDisplayMetrics().density < 600);
@@ -334,7 +374,7 @@ public final class MainActivity extends Activity {
         final int first = Math.max(0, (state.leftPage() < 0 ? -1 : state.leftPage()) - 2);
         final int last = Math.min(state.pageCount - 1, (state.leftPage() < 0 ? -1 : state.leftPage()) + 3);
         final int token = generation.incrementAndGet();
-        setLoading(true); status.setText("正在准备书页…"); status.setVisibility(View.VISIBLE); updateControls(); savePosition();
+        setLoading(true); status.setText(jumping ? "正在跳转…" : "正在准备书页…"); status.setVisibility(View.VISIBLE); updateControls(); savePosition();
         worker.execute(() -> {
             if (generation.get() != token || session == null) return;
             Map<Integer, Bitmap> result = new HashMap<>();
@@ -408,15 +448,41 @@ public final class MainActivity extends Activity {
     }
     private void updateControls() {
         if (previous == null) return;
-        boolean ready = state != null && !book.isBusy();
+        boolean ready = state != null && !book.isBusy() && !pageScrub.active();
         cropSettings.setEnabled(state != null);
         previous.setEnabled(ready && state.canTurn(-1)); next.setEnabled(ready && state.canTurn(1)); position.setEnabled(ready);
-        if (state == null) { position.setText("—"); readingProgress.setProgress(0); return; }
+        readingProgress.setEnabled(state != null && state.pageCount > 1);
+        if (state == null) { position.setText("—"); readingProgress.setMax(0); readingProgress.setProgress(0); return; }
         int left = state.leftPage(), right = state.rightPage();
         String range = left < 0 ? Integer.toString(right + 1) : right < 0 ? Integer.toString(left + 1) : (left + 1) + "–" + (right + 1);
-        position.setText(range + " / " + state.pageCount); position.setContentDescription("第 " + range + " 页，共 " + state.pageCount + " 页，点击跳页");
-        readingProgress.setMax(state.pageCount); readingProgress.setProgress(Math.max(left, right) + 1);
+        readingProgress.setMax(state.pageCount - 1); readingProgress.setKeyProgressIncrement(1);
+        if (pageScrub.active()) showScrubTarget(readingProgress.getProgress());
+        else {
+            position.setText(range + " / " + state.pageCount); position.setContentDescription("第 " + range + " 页，共 " + state.pageCount + " 页，点击跳页");
+            readingProgress.setProgress(state.focusedPage()); updateSeekDescription(state.focusedPage());
+        }
         book.setContentDescription(documentName + "，第 " + range + " 页。双击显示或收起工具栏，也可向前或向后翻页。");
+    }
+    private void showScrubTarget(int page) {
+        if (state == null) return;
+        position.setText("跳至 " + (page + 1) + " / " + state.pageCount);
+        position.setContentDescription("目标第 " + (page + 1) + " 页，共 " + state.pageCount + " 页，松开后跳转");
+        updateSeekDescription(page);
+    }
+    private void updateSeekDescription(int page) {
+        String value = "第 " + (page + 1) + " 页，共 " + state.pageCount + " 页";
+        readingProgress.setContentDescription("拖动选择页码，松开后跳转。" + value);
+        if (Build.VERSION.SDK_INT >= 30) readingProgress.setStateDescription(value);
+    }
+    private void cancelPageScrub() {
+        if (pageScrub.active()) { pageScrub.cancel(); updateControls(); }
+    }
+    private void jumpToPage(int page) {
+        if (state == null) return;
+        book.interrupt();
+        boolean changed = PageScrub.jump(state, page);
+        if (changed || (book.isBusy() && loading.getVisibility() != View.VISIBLE)) renderCurrent(true);
+        else { savePosition(); updateControls(); }
     }
     private void jumpDialog() {
         if (state == null) return;
@@ -431,7 +497,7 @@ public final class MainActivity extends Activity {
                 try {
                     int page = Integer.parseInt(input.getText().toString());
                     if (page < 1 || page > state.pageCount) throw new NumberFormatException();
-                    state.jumpTo(page - 1); renderCurrent(); dialog.dismiss(); setControlsVisible(false);
+                    jumpToPage(page - 1); dialog.dismiss(); setControlsVisible(false);
                 } catch (NumberFormatException invalid) { input.setError("请输入 1–" + state.pageCount + " 之间的页码"); }
             });
         }); pageDialog = dialog; dialog.show();
@@ -446,10 +512,10 @@ public final class MainActivity extends Activity {
             waitForReadyFrame();
         }
     }
-    @Override protected void onPause() { if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
+    @Override protected void onPause() { cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
     @Override public void onConfigurationChanged(Configuration configuration) {
-        super.onConfigurationChanged(configuration); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
+        super.onConfigurationChanged(configuration); cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
     }
     @Override public boolean onKeyDown(int key, KeyEvent event) {
         if (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP) {
