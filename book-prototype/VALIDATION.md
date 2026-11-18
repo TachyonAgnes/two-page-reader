@@ -76,3 +76,16 @@ User feedback: baseline effect is satisfactory; retain the physical sheet behavi
 Verification: 2,094 core assertions pass (52 new drag assertions). The Android View uses the tested TurnDrag resolver. New cases combine each start half and direction with SpreadState, checking front/back page IDs and completed page sequences; they also cover original-vs-shortcut travel, touch slop, reverse-to-cancel, vertical rejection, flick velocity direction and document boundaries. These are algorithm tests, not injected Android MotionEvents. APK build and v2/v3 signatures pass; native touch feel remains to be confirmed on Find N5.
 
 Device checks: from pages 4–5, swipe left on either half to reach 6–7; swipe right on either half to reach 2–3. Confirm the physical sheet always starts on the correct side. Try short rightward swipes on the right page, drag back before release, vertical swipes, center/edge taps, first/last pages and both device orientations. Confirm one spread per completed gesture and no accidental toolbar toggle on a drag.
+
+## v0.1.4 native UI refinement (2026-11-18)
+
+Official Read You, Librum and Mihon images were inspected; exact source links and decisions are in UI-REFERENCES.md. Implemented compact bottom reading panel, expandable settings, native segmented choices, paired conditional crop inputs, consistent light/dark tokens, system Chinese typography, original icons/launcher icon and styled dialogs. Invalid jump input remains open for correction; resized jump dialogs dismiss to avoid stale window sizing.
+
+Verification:
+
+- Existing 2,094 algorithm assertions pass; no new cosmetic tests that merely mirror styling were added.
+- Native APK build and v2/v3 signature validation passed. Algorithm tests do not establish that the new UI renders correctly or that framework callbacks work on device.
+- Calculated text/control color ratios: light body 13.90:1, secondary 5.67:1, tonal label 6.09:1, filled label 7.40:1; dark equivalents 11.97:1, 8.14:1, 6.39:1, 8.00:1. This is a token calculation, not a screenshot measurement.
+- Emulator retry on this date again stalled: QEMU PID 4696 had 20 suspended threads and no adb connection. The task-owned process was stopped. No native screenshots, visual signoff, TalkBack pass, or real-device interaction/performance claims are made.
+
+Device checks: install update; center tap opens compact bottom controls without reducing page size; open-file, close, previous/next and page jump work; settings expands layout, orientation, cover and crop controls. Verify active choices and preferences survive restart. In crop settings, automatic/original mode hides manual fields; custom ratio reveals width/height; apply, cancel and reset preserve their semantics. Check invalid page numbers, file errors, loading, long filenames, both themes, folded/unfolded portrait/landscape, large font scale 1.3+, focus/accessible labels, and disabled animations. Verify native dialog buttons remain reachable with the keyboard open.

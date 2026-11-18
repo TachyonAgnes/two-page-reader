@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+
+/** Shared native control styles. System CJK font fallback; all content text scales in sp. */
+public final class ReaderUi {
+    public final Context context;
+    public final int ground, surface, tonal, ink, secondary, primary, onPrimary, outline, error;
+    public ReaderUi(Context context) {
+        this.context = context;
+        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        ground = Color.parseColor(dark ? "#171D1A" : "#EAE7DF");
+        surface = Color.parseColor(dark ? "#252D28" : "#FAF9F5");
+        tonal = Color.parseColor(dark ? "#35443B" : "#E4EBE2");
+        ink = Color.parseColor(dark ? "#E7EEE6" : "#202B25");
+        secondary = Color.parseColor(dark ? "#BAC8BD" : "#58675D");
+        primary = Color.parseColor(dark ? "#B2D4BD" : "#335E49");
+        onPrimary = Color.parseColor(dark ? "#173826" : "#FFFFFF");
+        outline = Color.parseColor(dark ? "#77877B" : "#78867A");
+        error = Color.parseColor(dark ? "#FFB4AB" : "#A62D25");
+    }
+    public int dp(float value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
+    public GradientDrawable shape(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable(); shape.setColor(color); shape.setCornerRadius(dp(radius)); return shape;
+    }
+    private Drawable interactive(int color, int radius) {
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] {-android.R.attr.state_enabled}, shape(tonal, radius));
+        GradientDrawable focused = shape(color, radius); focused.setStroke(dp(2), primary);
+        states.addState(new int[] {android.R.attr.state_focused}, focused);
+        states.addState(new int[] {}, shape(color, radius));
+        return new RippleDrawable(ColorStateList.valueOf((primary & 0x00ffffff) | 0x26000000), states, shape(Color.WHITE, radius));
+    }
+    public TextView text(String text, int size, boolean heading) {
+        TextView view = new TextView(context); view.setText(text); view.setTextSize(size); view.setTextColor(heading ? ink : secondary);
+        view.setTypeface(Typeface.create(heading ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        view.setLetterSpacing(0); view.setLineSpacing(dp(2), heading ? 1.12f : 1.4f); return view;
+    }
+    public Button button(String label, boolean filled) {
+        Button view = new Button(context); view.setText(label); styleButton(view, filled); return view;
+    }
+    public void styleButton(Button view, boolean filled) {
+        view.setTextSize(14); view.setAllCaps(false); view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setMinHeight(dp(48)); view.setMinimumHeight(dp(48)); view.setMinWidth(0); view.setMinimumWidth(0);
+        view.setPadding(dp(16), dp(10), dp(16), dp(10)); view.setGravity(Gravity.CENTER); view.setStateListAnimator(null);
+        view.setTextColor(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}},
+                new int[] {secondary, filled ? onPrimary : primary}));
+        view.setBackgroundTintList(null); view.setBackground(interactive(filled ? primary : tonal, 12));
+    }
+    public ImageButton icon(String symbol, String description) {
+        ImageButton view = new ImageButton(context); view.setImageDrawable(new LineIcon(symbol, primary));
+        view.setImageTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
+        view.setContentDescription(description); view.setTooltipText(description); view.setPadding(dp(12), dp(12), dp(12), dp(12));
+        view.setBackgroundTintList(null); view.setBackground(interactive(Color.TRANSPARENT, 12)); view.setMinimumWidth(dp(48)); view.setMinimumHeight(dp(48));
+        view.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48))); return view;
+    }
+    public void field(EditText view) {
+        view.setTextSize(16); view.setTextColor(ink); view.setHintTextColor(secondary); view.setSingleLine(true);
+        view.setMinHeight(dp(52)); view.setPadding(dp(12), dp(10), dp(12), dp(10));
+        view.setBackgroundTintList(null); view.setBackground(interactive(tonal, 10)); view.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        view.setSelectAllOnFocus(true);
+    }
+    public Drawable toggleBackground(boolean selected) { return interactive(selected ? tonal : Color.TRANSPARENT, 12); }
+    public void section(LinearLayout parent, String label) {
+        TextView title = text(label, 14, true); title.setPadding(0, dp(20), 0, dp(8)); parent.addView(title);
+    }
+    public static final class Choices extends RadioGroup {
+        public Choices(Context context) { super(context); }
+        public int selected() { for (int i = 0; i < getChildCount(); i++) if (((RadioButton) getChildAt(i)).isChecked()) return i; return 0; }
+        public void select(int index) { check(getChildAt(index).getId()); }
+    }
+    public Choices choices(String[] labels, int selected) {
+        Choices group = new Choices(context);
+        // Large accessibility text uses a vertical group rather than crushing three Chinese labels.
+        boolean vertical = context.getResources().getConfiguration().fontScale >= 1.3f;
+        group.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int i = 0; i < labels.length; i++) {
+            RadioButton option = new RadioButton(context); option.setId(View.generateViewId()); option.setButtonDrawable((Drawable) null);
+            option.setText(labels[i]); option.setTextSize(14); option.setGravity(Gravity.CENTER); option.setMinHeight(dp(48));
+            option.setPadding(dp(4), dp(10), dp(4), dp(10)); option.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            StateListDrawable states = new StateListDrawable();
+            GradientDrawable checked = shape(tonal, 10); checked.setStroke(dp(1.5f), primary);
+            GradientDrawable focused = shape(tonal, 10); focused.setStroke(dp(3), primary);
+            states.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_focused}, focused);
+            states.addState(new int[] {android.R.attr.state_checked}, checked); states.addState(new int[] {}, interactive(surface, 10));
+            option.setBackground(states); option.setTextColor(primary);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(vertical ? -1 : 0, -2, vertical ? 0 : 1);
+            if (i > 0) { if (vertical) params.topMargin = dp(8); else params.leftMargin = dp(8); }
+            group.addView(option, params);
+        }
+        group.select(selected); return group;
+    }
+    public void styleDialog(AlertDialog dialog, int maxWidthDp) {
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(shape(surface, 20));
+            int width = context.getResources().getDisplayMetrics().widthPixels;
+            dialog.getWindow().setLayout(Math.min(dp(maxWidthDp), width - dp(32)), -2);
+        }
+        for (int which : new int[] {AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE}) {
+            Button button = dialog.getButton(which); if (button != null) {
+                styleButton(button, which == AlertDialog.BUTTON_POSITIVE);
+                if (which != AlertDialog.BUTTON_POSITIVE) button.setBackground(interactive(Color.TRANSPARENT, 12));
+            }
+        }
+    }
+    /** Original consistent 24dp, 1.8dp line icons, no third-party assets. */
+    private static final class LineIcon extends Drawable {
+        final String symbol; final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        LineIcon(String symbol, int color) { this.symbol = symbol; paint.setColor(color); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND); }
+        @Override public void draw(Canvas canvas) {
+            canvas.save(); canvas.translate(getBounds().left, getBounds().top); canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+            Path path = new Path();
+            if (symbol.equals("previous") || symbol.equals("next")) {
+                float x = symbol.equals("previous") ? 14 : 10, mid = symbol.equals("previous") ? 9 : 15;
+                path.moveTo(x, 6); path.lineTo(mid, 12); path.lineTo(x, 18);
+            } else if (symbol.equals("close")) {
+                path.moveTo(6, 6); path.lineTo(18, 18); path.moveTo(18, 6); path.lineTo(6, 18);
+            } else if (symbol.equals("open")) {
+                path.moveTo(3, 18); path.lineTo(3, 6); path.lineTo(9, 6); path.lineTo(11, 8); path.lineTo(20, 8); path.lineTo(20, 11);
+                path.moveTo(3, 18); path.lineTo(6, 11); path.lineTo(22, 11); path.lineTo(19, 18); path.close();
+            } else {
+                for (int i = 0; i < 3; i++) {
+                    float y = 6 + i * 6, x = i == 1 ? 15 : 9;
+                    path.moveTo(4, y); path.lineTo(x - 2, y); path.moveTo(x + 2, y); path.lineTo(20, y);
+                    canvas.drawCircle(x, y, 2, paint);
+                }
+            }
+            canvas.drawPath(path, paint); canvas.restore();
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+}

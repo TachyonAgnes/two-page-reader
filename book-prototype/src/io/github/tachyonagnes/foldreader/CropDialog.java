@@ -14,13 +14,10 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import java.util.Locale;
 
@@ -29,7 +26,9 @@ public final class CropDialog {
     public interface Apply { void save(PageLayout.Settings value); }
     private final AlertDialog dialog;
     private final PreviewView preview;
-    private final Spinner mode;
+    private final ReaderUi.Choices mode;
+    private final ReaderUi ui;
+    private final LinearLayout manualFields, ratioFields;
     private final CheckBox automaticRatio;
     private final EditText[] margins = new EditText[4];
     private final EditText ratioWidth, ratioHeight;
@@ -40,37 +39,47 @@ public final class CropDialog {
     public CropDialog(Activity activity, PageLayout.Settings initial, int width, int height, boolean single,
                       String orientation, int page, Apply apply) {
         defaultRatio = width / (single ? 1f : 2f) / Math.max(1, height);
-        LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(activity, 16), 0, dp(activity, 16), 0);
-        ScrollView scroll = new ScrollView(activity); scroll.addView(body);
-        text(activity, body, "仅保存到本书的" + orientation + "设置；另一方向单独保存。\n当前阅读区域 " + width + " × " + height + " px，单页 " +
-                String.format(Locale.ROOT, "%.1f : %d", width / (single ? 1f : 2f), height) + "。", 14);
+        ui = new ReaderUi(activity);
+        LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 12));
+        ScrollView scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(body);
+        text(activity, body, "本书的" + orientation + "设置，应用后生效。", 14);
         previewLabel = text(activity, body, "正在加载第 " + page + " 页预览…", 14);
         preview = new PreviewView(activity); preview.ratio = initial.ratio == 0 ? defaultRatio : initial.ratio;
-        body.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 220)));
-        text(activity, body, "裁边方式", 16);
-        mode = new Spinner(activity); mode.setContentDescription("裁边方式"); mode.setMinimumHeight(dp(activity, 48));
-        mode.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, new String[] {"保留原页", "自动裁白边", "手动裁边"}));
-        body.addView(mode); mode.setSelection(initial.cropMode);
-        String[] labels = {"左侧裁去 %", "顶部裁去 %", "右侧裁去 %", "底部裁去 %"};
+        preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
+        body.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 200)));
+        ui.section(body, "裁边方式");
+        mode = ui.choices(new String[] {"保留原页", "自动裁边", "手动裁边"}, initial.cropMode); body.addView(mode);
+        manualFields = new LinearLayout(activity); manualFields.setOrientation(LinearLayout.VERTICAL); body.addView(manualFields);
+        String[] labels = {"左侧 · %", "顶部 · %", "右侧 · %", "底部 · %"};
         float[] values = {initial.left, initial.top, initial.right, initial.bottom};
-        for (int i = 0; i < 4; i++) margins[i] = field(activity, body, labels[i], values[i] * 100);
-        text(activity, body, "自动检测保留页码与边缘标记，并留少量安全边。每页分别检测；手动值应用本书所有页（每边 0–40%），请核对预览。", 14);
-        automaticRatio = new CheckBox(activity); automaticRatio.setText(single ? "单页比例跟随整个阅读区域" : "单页比例跟随屏幕宽度的一半 × 高度");
+        for (int i = 0; i < 4; i += 2) {
+            LinearLayout row = pair(activity, manualFields);
+            margins[i] = field(activity, cell(activity, row, false), labels[i], values[i] * 100);
+            margins[i + 1] = field(activity, cell(activity, row, true), labels[i + 1], values[i + 1] * 100);
+        }
+        text(activity, manualFields, "每边可裁去 0–40%，应用于本书所有页。", 13);
+        text(activity, body, "自动裁边保留可见页码与边缘标记；请用预览核对。", 13);
+        ui.section(body, "页面比例");
+        automaticRatio = new CheckBox(activity); automaticRatio.setText("跟随屏幕比例"); automaticRatio.setTextSize(15); automaticRatio.setTextColor(ui.ink);
+        automaticRatio.setButtonTintList(android.content.res.ColorStateList.valueOf(ui.primary));
         automaticRatio.setMinHeight(dp(activity, 48)); automaticRatio.setChecked(initial.ratio == 0); body.addView(automaticRatio);
-        ratioWidth = field(activity, body, "自定义单页比例 · 宽", initial.ratio == 0 ? defaultRatio : initial.ratio);
-        ratioHeight = field(activity, body, "自定义单页比例 · 高", 1);
-        text(activity, body, "按裁后内容等比例完整显示。比例不匹配时保留空白，不拉伸或强行切掉正文。只改变阅读显示，不修改 PDF。", 14);
-        error = text(activity, body, "", 14); error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        dialog = new AlertDialog.Builder(activity).setTitle("裁边与比例 · " + orientation).setView(scroll)
-                .setNegativeButton("取消", null).setNeutralButton("恢复默认", null).setPositiveButton("应用并阅读", null).create();
+        text(activity, body, (single ? "整屏单页" : "左右各占半屏") + " · 当前单页 " + String.format(Locale.ROOT, "%.1f : %d", width / (single ? 1f : 2f), height), 13);
+        ratioFields = pair(activity, body);
+        ratioWidth = field(activity, cell(activity, ratioFields, false), "自定义 · 宽", initial.ratio == 0 ? defaultRatio : initial.ratio);
+        ratioHeight = field(activity, cell(activity, ratioFields, true), "自定义 · 高", 1);
+        text(activity, body, "保持文字比例，必要时留白。裁边仅用于显示，原 PDF 不变。", 13);
+        error = text(activity, body, "", 14); error.setTextColor(ui.error); error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        dialog = new AlertDialog.Builder(activity).setTitle("裁边与比例").setView(scroll)
+                .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
         dialog.setOnDismissListener(ignored -> { closed = true; preview.release(); });
         dialog.setOnShowListener(ignored -> {
+            ui.styleDialog(dialog, 640);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 try { PageLayout.Settings settings = read(); apply.save(settings); dialog.dismiss(); }
-                catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); }
+                catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
-                mode.setSelection(1); automaticRatio.setChecked(true);
+                mode.select(1); automaticRatio.setChecked(true);
                 for (EditText margin : margins) margin.setText("0"); update();
             });
         });
@@ -82,20 +91,25 @@ public final class CropDialog {
         for (EditText margin : margins) margin.addTextChangedListener(watcher);
         ratioWidth.addTextChangedListener(watcher); ratioHeight.addTextChangedListener(watcher);
         automaticRatio.setOnCheckedChangeListener((button, checked) -> update());
-        mode.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { update(); }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
-        });
+        mode.setOnCheckedChangeListener((group, id) -> update());
         update(); dialog.show();
     }
     private TextView text(Activity activity, LinearLayout body, String value, int size) {
-        TextView view = new TextView(activity); view.setText(value); view.setTextSize(size); view.setPadding(0, dp(activity, 8), 0, dp(activity, 4)); body.addView(view); return view;
+        TextView view = ui.text(value, size, false); view.setPadding(0, dp(activity, 8), 0, dp(activity, 8)); body.addView(view); return view;
+    }
+    private LinearLayout pair(Activity activity, LinearLayout parent) {
+        LinearLayout row = new LinearLayout(activity); row.setOrientation(LinearLayout.HORIZONTAL); parent.addView(row); return row;
+    }
+    private LinearLayout cell(Activity activity, LinearLayout row, boolean trailing) {
+        LinearLayout cell = new LinearLayout(activity); cell.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1); if (trailing) params.leftMargin = dp(activity, 12);
+        row.addView(cell, params); return cell;
     }
     private EditText field(Activity activity, LinearLayout body, String label, float value) {
         text(activity, body, label, 14);
         EditText field = new EditText(activity); field.setContentDescription(label); field.setSingleLine(true);
-        field.setMinHeight(dp(activity, 48)); field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        field.setText(String.format(Locale.ROOT, "%.4f", value)); body.addView(field); return field;
+        ui.field(field); field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        field.setText(new java.text.DecimalFormat("0.####", java.text.DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value)); body.addView(field); return field;
     }
     private float number(EditText field) {
         try {
@@ -111,23 +125,25 @@ public final class CropDialog {
         }
         float[] edges = new float[4];
         // Disabled manual fields may still hold a draft. Only the active mode can affect the result.
-        if (mode.getSelectedItemPosition() == 2) for (int i = 0; i < 4; i++) edges[i] = number(margins[i]) / 100;
-        return new PageLayout.Settings(mode.getSelectedItemPosition(), ratio, edges[0], edges[1], edges[2], edges[3]);
+        if (mode.selected() == 2) for (int i = 0; i < 4; i++) edges[i] = number(margins[i]) / 100;
+        return new PageLayout.Settings(mode.selected(), ratio, edges[0], edges[1], edges[2], edges[3]);
     }
     private void update() {
-        for (EditText margin : margins) margin.setEnabled(mode.getSelectedItemPosition() == 2);
+        manualFields.setVisibility(mode.selected() == 2 ? View.VISIBLE : View.GONE);
+        ratioFields.setVisibility(automaticRatio.isChecked() ? View.GONE : View.VISIBLE);
+        for (EditText margin : margins) margin.setEnabled(mode.selected() == 2);
         ratioWidth.setEnabled(!automaticRatio.isChecked()); ratioHeight.setEnabled(!automaticRatio.isChecked());
         try {
             PageLayout.Settings value = read(); preview.crop = value.bounds(preview.detected);
-            preview.ratio = value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText("");
-        } catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); }
+            preview.ratio = value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText(""); error.setVisibility(View.GONE);
+        } catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
     }
     public boolean isOpen() { return !closed; }
     public void dismiss() { dialog.dismiss(); }
     public void setPreview(PdfSession.Preview value) {
         if (closed) { value.image.recycle(); return; }
         preview.image = value.image; preview.detected = value.bounds;
-        previewLabel.setText("左：原页与保留框　右：裁后单页效果"); update();
+        previewLabel.setText("原页与保留范围　/　裁后效果"); update();
     }
     public void previewFailed() { if (!closed) previewLabel.setText("预览暂不可用，可取消后重新打开"); }
     private static final class PreviewView extends View {
@@ -145,10 +161,10 @@ public final class CropDialog {
             RectF full = new RectF(x, y, x + w, y + h);
             paint.setColor(Color.WHITE); paint.setStyle(Paint.Style.FILL); canvas.drawBitmap(image, null, full, paint);
             RectF box = new RectF(x + crop.left * w, y + crop.top * h, x + crop.right * w, y + crop.bottom * h);
-            paint.setColor(0x66C43725);
+            paint.setColor(0x66303C33);
             canvas.drawRect(x, y, x + w, box.top, paint); canvas.drawRect(x, box.bottom, x + w, y + h, paint);
             canvas.drawRect(x, box.top, box.left, box.bottom, paint); canvas.drawRect(box.right, box.top, x + w, box.bottom, paint);
-            paint.setColor(0xffB73524); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2); canvas.drawRect(box, paint); paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xff335E49); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * getResources().getDisplayMetrics().density); canvas.drawRect(box, paint); paint.setStyle(Paint.Style.FILL);
             float[] leaf = PageLayout.leaf(half - gap, getHeight(), true, ratio);
             RectF target = new RectF(half + gap + (half - gap - leaf[0]) / 2, (getHeight() - leaf[1]) / 2,
                     half + gap + (half - gap + leaf[0]) / 2, (getHeight() + leaf[1]) / 2);
