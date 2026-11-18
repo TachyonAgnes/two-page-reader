@@ -13,9 +13,9 @@ foreach ($name in @('classes','generated','dex')) { New-Item -ItemType Directory
 function Check-Tool([string]$step) { if ($LASTEXITCODE -ne 0) { throw "$step failed ($LASTEXITCODE)" } }
 & (Join-Path $toolDir 'aapt2.exe') compile --dir (Join-Path $PSScriptRoot 'res') -o (Join-Path $buildDir 'resources.zip')
 Check-Tool 'Resource compilation'
-& (Join-Path $toolDir 'aapt2.exe') link -o (Join-Path $buildDir 'unsigned.apk') --manifest (Join-Path $PSScriptRoot 'AndroidManifest.xml') -I $platformJar --java (Join-Path $buildDir 'generated') --min-sdk-version 26 --target-sdk-version 35 (Join-Path $buildDir 'resources.zip')
+& (Join-Path $toolDir 'aapt2.exe') link -o (Join-Path $buildDir 'unsigned.apk') --manifest (Join-Path $PSScriptRoot 'AndroidManifest.xml') -I $platformJar --java (Join-Path $buildDir 'generated') --extra-packages com.eschao.android.widget.pageflip -A (Join-Path $PSScriptRoot 'assets') --min-sdk-version 26 --target-sdk-version 35 (Join-Path $buildDir 'resources.zip')
 Check-Tool 'Resource linking'
-$sources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src'),(Join-Path $buildDir 'generated') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)
+$sources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src'),(Join-Path $PSScriptRoot 'third-party/pageflip/src'),(Join-Path $buildDir 'generated') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)
 $bootClassPath = $platformJar + ';' + (Join-Path $toolDir 'core-lambda-stubs.jar')
 & (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -source 8 -target 8 -bootclasspath $bootClassPath -d (Join-Path $buildDir 'classes') @sources
 Check-Tool 'Java compilation'

@@ -86,7 +86,78 @@ public final class CoreTests {
         }
         cropAndLayoutTests();
         dragTests();
+        curlFrameTests();
+        frameOwnershipTests();
+        safeRenderTests();
+        readyGateTests();
         System.out.println("PASS: " + assertions + " page-state, geometry, document-copy, crop/layout and drag assertions");
+    }
+    private static void readyGateTests() {
+        ReadyGate gate = new ReadyGate();
+        gate.await(5); yes(!gate.complete(5, false)); yes(!gate.complete(4, true));
+        gate.await(6); yes(!gate.complete(5, true)); yes(!gate.complete(6, false));
+        yes(gate.complete(6, true)); yes(!gate.complete(6, true));
+        gate.await(7); yes(gate.complete(7, true));
+        gate.await(8); gate.clear(); yes(!gate.complete(8, true));
+    }
+    private static void safeRenderTests() {
+        class Driver implements SafeRender.Driver {
+            int creates, draws, destroys; boolean noConfig, swapFailure;
+            public void create() { creates++; if (noConfig) throw new IllegalStateException("no EGL config"); }
+            public void draw() { draws++; if (swapFailure) throw new IllegalStateException("EGL swap failed"); }
+            public void destroy() { destroys++; }
+        }
+        java.util.concurrent.atomic.AtomicInteger failures = new java.util.concurrent.atomic.AtomicInteger();
+        Driver unsupported = new Driver(); unsupported.noConfig = true;
+        SafeRender first = new SafeRender(unsupported, problem -> failures.incrementAndGet());
+        yes(!first.render()); eq(1, unsupported.creates); eq(1, unsupported.destroys); eq(1, failures.get());
+        yes(!first.render()); first.close(); eq(1, unsupported.creates); eq(1, unsupported.destroys); eq(1, failures.get());
+        Driver usable = new Driver(); SafeRender second = new SafeRender(usable, problem -> failures.incrementAndGet());
+        yes(second.render()); yes(second.render()); eq(1, usable.creates); eq(2, usable.draws);
+        usable.swapFailure = true; yes(!second.render()); eq(1, usable.destroys); eq(2, failures.get());
+        second.close(); eq(1, usable.destroys); yes(!second.render());
+        Driver restored = new Driver(); SafeRender third = new SafeRender(restored, problem -> failures.incrementAndGet());
+        yes(third.render()); third.close(); third.close(); eq(1, restored.creates); eq(1, restored.destroys);
+    }
+    private static void curlFrameTests() {
+        SpreadState state = new SpreadState(8, true); state.jumpTo(2); yes(state.begin(1)); state.setProgress(.4f);
+        CurlFrameSpec frame = new CurlFrameSpec(state, .2f, 0);
+        eq(1, frame.left); eq(2, frame.right); eq(2, frame.front); eq(3, frame.back); eq(1, frame.underLeft); eq(4, frame.underRight);
+        state.settle(true); eq(2, frame.front); near(.4f, frame.progress); // queued frame cannot observe later state mutations.
+        yes(state.begin(-1)); CurlFrameSpec reverse = new CurlFrameSpec(state, .8f, 0);
+        eq(3, reverse.front); eq(2, reverse.back); eq(1, reverse.underLeft); eq(4, reverse.underRight);
+        state.cancel(); state.jumpTo(0); yes(state.begin(1)); frame = new CurlFrameSpec(state, .5f, 0);
+        eq(-1, frame.underLeft); eq(0, frame.front); eq(1, frame.back); eq(2, frame.underRight);
+        state.cancel(); state.jumpTo(6); yes(state.begin(1)); frame = new CurlFrameSpec(state, .5f, 0);
+        eq(7, frame.back); eq(-1, frame.underRight);
+        for (float width : new float[] {150, 900, 1800}) for (float height : new float[] {300, 2400}) {
+            for (int direction : new int[] {-1, 1}) for (float grip : new float[] {0, .2f, .5f, .8f, 1}) {
+                for (float p : new float[] {.001f, .01f, .25f, .5f, .75f, .99f, .999f}) {
+                    SpreadState test = new SpreadState(10, true); test.jumpTo(4); yes(test.begin(direction)); test.setProgress(p);
+                    CurlFrameSpec pose = new CurlFrameSpec(test, grip, height * .1f);
+                    float dx = pose.offsetX(width), dy = pose.offsetY(width, height);
+                    yes(Float.isFinite(dx) && Float.isFinite(dy)); yes(-direction * dx > 0);
+                    // A positive cylinder radius remains possible when the fold reaches the spine.
+                    yes(dx * dx + dy * dy < 2 * width * Math.abs(dx) + .1f);
+                }
+            }
+        }
+    }
+    private static void frameOwnershipTests() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger disposed = new java.util.concurrent.atomic.AtomicInteger();
+        SharedResource<String> images = new SharedResource<>("pixels", ignored -> disposed.incrementAndGet());
+        SharedResource<String> glLease = images.retain(); images.close(); eq(0, disposed.get());
+        Thread gl = new Thread(() -> { if (!glLease.value().equals("pixels")) throw new AssertionError(); glLease.close(); });
+        gl.start(); gl.join(); eq(1, disposed.get());
+        boolean rejected = false; try { images.retain(); } catch (IllegalStateException expected) { rejected = true; } yes(rejected);
+        LatestFrame<SharedResource<Integer>> mailbox = new LatestFrame<>();
+        SharedResource<Integer> first = new SharedResource<>(1, ignored -> disposed.incrementAndGet());
+        SharedResource<Integer> second = new SharedResource<>(2, ignored -> disposed.incrementAndGet());
+        mailbox.offer(first); mailbox.offer(second); eq(2, disposed.get()); // superseded frame retires immediately.
+        SharedResource<Integer> taken = mailbox.take(); eq(2, taken.value()); yes(mailbox.take() == null);
+        mailbox.close(); eq(2, disposed.get()); taken.close(); eq(3, disposed.get()); // claimed frame survives mailbox close.
+        mailbox.offer(new SharedResource<>(3, ignored -> disposed.incrementAndGet())); eq(4, disposed.get());
+        mailbox.close(); eq(4, disposed.get());
     }
     private static void dragTests() {
         // All four start-side/direction combinations keep the real sheet faces and navigate one spread.

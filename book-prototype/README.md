@@ -13,7 +13,7 @@
 5. 面板右上文件夹图标打开 PDF，点击页码跳页，关闭图标收起面板。展开设置后可切换封面配页规则，也可打开翻书示例。
 6. 屏幕方向默认“跟随系统”（遵循手机自动旋转设置），可选择“横屏”或“竖屏”锁定方向，选择会被记住。恢复自动方向时重新选择“跟随系统”。
 
-v0.1.5 使用与前版相同的应用包名和测试签名，可直接安装更新。手动裁边改为滑杆，预览固定在上方，设置在下方滚动。沿用暖白/深绿及深色主题，底部阅读面板默认收起详细设置。浮层不会挤压书页；摄像头安全区域保留必要避让。参考资料见 [UI-REFERENCES.md](UI-REFERENCES.md)。
+v0.1.6 使用与前版相同的应用包名和测试签名，可直接安装更新。双页默认采用新的纸张卷曲效果；轻点中间打开面板，展开设置后可在“双页翻动效果”里切换“纸张卷曲”和“旧版翻页”。卷曲位置会参考手指按下的高度。单页保持原来的即时翻页行为。手动裁边仍使用滑杆，预览固定在上方。浮层不会挤压书页；摄像头安全区域保留必要避让。参考资料见 [UI-REFERENCES.md](UI-REFERENCES.md)。
 
 示例 PDF 为原创生成的 8 页文档。它只是验收页序与动作的材料，不是预先绘制的假阅读界面。原型在缓存目录保存当前外部 PDF 的本地副本；应用清理缓存会移除该副本，原文件不受影响。
 
@@ -48,13 +48,15 @@ v0.1.5 使用与前版相同的应用包名和测试签名，可直接安装更�
 
 ```powershell
 .\book-prototype\test.ps1 -JavaHome 'C:\path\to\jdk-17'
+.\book-prototype\test-engine.ps1 -JavaHome 'C:\path\to\jdk-17' -SdkRoot 'C:\path\to\android-sdk'
+.\book-prototype\test-render.ps1 -JavaHome 'C:\path\to\jdk-17' -SdkRoot 'C:\path\to\android-sdk'
 .\book-prototype\build.ps1 -JavaHome 'C:\path\to\jdk-17' -SdkRoot 'C:\path\to\android-sdk'
 ```
 
-构建采用 aapt2、javac、d8、zipalign 和 apksigner，运行时不额外依赖第三方库。签名密钥在本机 `build/prototype-debug.jks` 生成，已被 Git 忽略；这是测试签名，不能用来更新上游 MJ PDF。
+构建采用 aapt2、javac、d8、zipalign 和 apksigner；纸张卷曲引擎以源码形式随应用一起构建，无需下载二进制依赖。签名密钥在本机 `build/prototype-debug.jks` 生成，已被 Git 忽略；这是测试签名，不能用来更新上游 MJ PDF。
 
-`test.ps1` 检查真实页序、正反面、边界、取消/提交、单/双页切换、弯曲几何、裁边检测及横竖屏比例计算。APK 构建脚本会验证签名。运行验证记录见 [VALIDATION.md](VALIDATION.md)。
+`test.ps1` 检查真实页序、正反面、边界、取消/提交、图片生命周期、失败回退及页面适配。`test-engine.ps1` 在主机上运行实际引擎的网格计算并检查投影和缓冲区；`test-render.ps1` 用平台替身模拟图形初始化失败和窗口销毁。它们不能证明设备绘制效果。APK 构建脚本会验证签名。运行验证记录见 [VALIDATION.md](VALIDATION.md)。
 
 ## 许可与来源
 
-本原型新增代码使用 GPL-3.0-or-later，与本仓库原始许可声明共同保留。整个仓库来自 MJ PDF `V3.1.0`，详见 [FORK.md](../FORK.md)。向他人分发 APK 时，应同时提供对应版本完整源码和构建说明。
+本原型新增代码使用 GPL-3.0-or-later，与本仓库原始许可声明共同保留。新卷曲引擎源自 [android-PageFlip](https://github.com/eschao/android-PageFlip)，其源码以 Apache-2.0 许可使用，版本和本地修改见 [UPSTREAM.md](third-party/pageflip/UPSTREAM.md)；许可证也包含在 APK 中。整个仓库来自 MJ PDF `V3.1.0`，详见 [FORK.md](../FORK.md)。向他人分发 APK 时，应同时提供对应版本完整源码和构建说明。

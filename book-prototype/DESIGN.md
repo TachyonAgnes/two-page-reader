@@ -4,6 +4,8 @@ Mode: Read. Native Android controls; system typography, sizes in sp, interactive
 
 The focal interaction is a curved, two-sided sheet turning around the center spine. Static pages remain readable under it. Finger drag controls progress; completion decelerates, cancellation returns without changing page. Reduced animations uses an immediate committed change for button actions.
 
+Dual-page mode defaults to a GPU-rendered cylindrical curl based on the pinned Apache-2.0 android-PageFlip source. Page front, reverse and newly revealed content are distinct PDF pages; finger height influences the curl. Use local edge/base shading and a restrained spine contact shadow, rather than a tint across the entire leaf. A persisted setting allows the previous effect for comparison. Single-page navigation stays immediate. The page rectangle retains the selected crop and ratio; an angled corner may use any available margin around it. If graphics setup or drawing fails, revert to the old effect and keep navigation available.
+
 Light ground #EAE7DF, surface #FAF9F5, tonal #E4EBE2, ink #202B25, secondary #58675D, primary #335E49. Dark ground #171D1A, surface #252D28, tonal #35443B, ink #E7EEE6, secondary #BAC8BD, primary #B2D4BD. PDF paper remains white. Shared ReaderUi owns color roles, focus/disabled/pressed states, fields, dialogs and typography. Controls respect system insets and font scaling. Errors reveal recovery controls.
 
 First viewport: the PDF fills the immersive reading viewport with all app chrome and system bars hidden. Preserve page aspect ratio, but remove fixed decorative margins and animation-reserve scaling. Keep only display-cutout safety insets around the book. System bars can be temporarily revealed by an edge swipe without resizing the pages.

@@ -47,6 +47,7 @@ public final class MainActivity extends Activity {
     private static final int OPEN_PDF = 1;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicInteger generation = new AtomicInteger();
+    private final ReadyGate readyGate = new ReadyGate();
     private PdfSession session; // Only accessed on worker.
     private SpreadState state;
     private BookView book;
@@ -54,6 +55,7 @@ public final class MainActivity extends Activity {
     private View previous, next;
     private Button position;
     private ReaderUi ui;
+    private ReaderUi.Choices effects;
     private FrameLayout readerRoot;
     private LinearLayout settingsPanel;
     private ImageButton settingsToggle;
@@ -82,6 +84,7 @@ public final class MainActivity extends Activity {
         ui = new ReaderUi(this);
         FrameLayout root = new FrameLayout(this); readerRoot = root; root.setBackgroundColor(ui.ground);
         book = new BookView(this);
+        book.setCurlEnabled(preferences.getInt("effect", 0) == 0);
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
             @Override public void onBookSizeChanged() {
@@ -90,6 +93,14 @@ public final class MainActivity extends Activity {
                 renderCurrent();
             }
             @Override public void onToggleControls() { setControlsVisible(!controlsVisible); }
+            @Override public void onRendererFailed() {
+                preferences.edit().putInt("effect", 1).apply();
+                if (effects != null) effects.select(1);
+                Toast.makeText(MainActivity.this, "纸张效果暂不可用，已切换到旧版翻页", Toast.LENGTH_LONG).show();
+                finishReadyFrame();
+            }
+            @Override public void onFrameReady() { finishReadyFrame(); }
+            @Override public void onFrameLost() { waitForReadyFrame(); }
         });
         root.addView(book, new FrameLayout.LayoutParams(-1, -1));
         loading = new ProgressBar(this); loading.setContentDescription("正在准备书页");
@@ -147,6 +158,13 @@ public final class MainActivity extends Activity {
                 book.interrupt(); orientationMode = value;
                 preferences.edit().putInt("orientation", value).apply(); applyOrientation();
             }
+        });
+        ui.section(settingsPanel, "双页翻动效果");
+        effects = ui.choices(new String[] {"纸张卷曲", "旧版翻页"}, preferences.getInt("effect", 0)); settingsPanel.addView(effects);
+        effects.setOnCheckedChangeListener((group, id) -> {
+            int effect = effects.selected(); preferences.edit().putInt("effect", effect).apply(); book.setCurlEnabled(effect == 0);
+            waitForReadyFrame();
+            finishReadyFrame();
         });
         ui.section(settingsPanel, "页面适配");
         cropSettings = ui.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); settingsPanel.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
@@ -327,13 +345,7 @@ public final class MainActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
-                    book.setPages(result); setLoading(false);
-                    status.setText(""); status.setVisibility(View.GONE);
-                    if (!preferences.getBoolean("fullscreenHintShown", false)) {
-                        Toast.makeText(this, "轻点屏幕中间显示工具栏，可选择横屏", Toast.LENGTH_LONG).show();
-                        preferences.edit().putBoolean("fullscreenHintShown", true).apply();
-                    }
-                    updateControls();
+                    readyGate.await(token); book.setPages(result); finishReadyFrame();
                 });
             } catch (Exception | OutOfMemoryError error) {
                 recycle(result);
@@ -344,6 +356,19 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+    }
+    private void finishReadyFrame() {
+        if (book == null || !readyGate.complete(generation.get(), book.isFrameReady())) return;
+        setLoading(false); status.setText(""); status.setVisibility(View.GONE);
+        if (!preferences.getBoolean("fullscreenHintShown", false)) {
+            Toast.makeText(this, "轻点屏幕中间显示工具栏，可选择横屏", Toast.LENGTH_LONG).show();
+            preferences.edit().putBoolean("fullscreenHintShown", true).apply();
+        }
+        updateControls();
+    }
+    private void waitForReadyFrame() {
+        if (state == null || book.isBusy() || book.isFrameReady()) return;
+        readyGate.await(generation.get()); setLoading(true); status.setText("正在准备书页…"); status.setVisibility(View.VISIBLE); updateControls();
     }
     private static void recycle(Map<Integer, Bitmap> images) { for (Bitmap image : images.values()) image.recycle(); }
     private String pageProfile() {
@@ -414,7 +439,14 @@ public final class MainActivity extends Activity {
     private void savePosition() {
         if (state != null && preferences != null) preferences.edit().putString("source", sourceKey).putInt("page", state.focusedPage()).apply();
     }
-    @Override protected void onPause() { super.onPause(); if (book != null) book.interrupt(); savePosition(); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (book != null) {
+            book.onReaderResume();
+            waitForReadyFrame();
+        }
+    }
+    @Override protected void onPause() { if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);

@@ -17,19 +17,25 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.widget.FrameLayout;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.DecelerateInterpolator;
 import java.util.Collections;
 import java.util.Map;
+import java.util.HashMap;
 
-public final class BookView extends View {
-    public interface Listener { void onSpreadChanged(); void onBookSizeChanged(); void onToggleControls(); }
+public final class BookView extends FrameLayout {
+    public interface Listener { void onSpreadChanged(); void onBookSizeChanged(); void onToggleControls(); void onRendererFailed(); void onFrameReady(); void onFrameLost(); }
     private static final int COLS = 48, ROWS = 8;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF left = new RectF(), right = new RectF();
     private final int slop;
     private SpreadState state;
     private Map<Integer, Bitmap> pages = Collections.emptyMap();
+    private SharedResource<Map<Integer, Bitmap>> images = ownedPages(Collections.emptyMap());
+    private CurlSurface curl;
+    private boolean curlEnabled = true, resumed, released;
+    private float gripY = .75f, curlDragY;
     private Bitmap blank;
     private Listener listener;
     private ValueAnimator animator;
@@ -42,21 +48,48 @@ public final class BookView extends View {
 
     public BookView(Context context) {
         super(context);
+        setWillNotDraw(false);
         setFocusable(true); setClickable(true); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
     }
     public void setListener(Listener value) { listener = value; }
-    public void setState(SpreadState value) { interrupt(); state = value; invalidate(); }
-    public void setPageRatio(float ratio) { customRatio = ratio; layoutBook(); invalidate(); }
+    public void setState(SpreadState value) { interrupt(); state = value; redraw(); }
+    public void setPageRatio(float ratio) { customRatio = ratio; layoutBook(); redraw(); }
     public void setBusy(boolean value) { busy = value; }
     public boolean isBusy() { return busy; }
+    /** Takes ownership of fresh, distinct bitmaps; callers must not reuse them in a later batch. */
     public void setPages(Map<Integer, Bitmap> value) {
-        Map<Integer, Bitmap> old = pages; pages = value;
-        for (Bitmap image : old.values()) if (!value.containsValue(image)) image.recycle();
+        SharedResource<Map<Integer, Bitmap>> old = images;
+        images = ownedPages(value); pages = images.value(); old.close(); redraw();
+    }
+    private static SharedResource<Map<Integer, Bitmap>> ownedPages(Map<Integer, Bitmap> value) {
+        return new SharedResource<>(Collections.unmodifiableMap(new HashMap<>(value)),
+                retired -> { for (Bitmap image : retired.values()) image.recycle(); });
+    }
+    public void setCurlEnabled(boolean value) { interrupt(); curlEnabled = value; redraw(); }
+    public boolean isFrameReady() { return curl == null || curl.ready(images); }
+    public void onReaderResume() { resumed = true; if (curl != null) curl.resumeReader(); redraw(); }
+    public void onReaderPause() { interrupt(); resumed = false; if (curl != null) curl.pauseReader(); }
+    private void redraw() {
+        if (released) return;
+        layoutBook();
+        boolean show = curlEnabled && state != null && !state.isSinglePage() && getWidth() > 0 && getHeight() > 0;
+        if (show && curl == null) {
+            curl = new CurlSurface(getContext(), new ReaderUi(getContext()).ground, () -> {
+                setCurlEnabled(false); if (listener != null) listener.onRendererFailed();
+            }, () -> { if (listener != null) listener.onFrameReady(); }, () -> { if (listener != null) listener.onFrameLost(); });
+            addView(curl, new FrameLayout.LayoutParams(-1, -1));
+            if (!resumed) curl.pauseReader();
+        } else if (!show && curl != null) {
+            curl.dispose(); removeView(curl); curl = null;
+        }
+        if (curl != null) curl.submit(new CurlSurface.Frame(new CurlFrameSpec(state, gripY, curlDragY), leafWidth, leafHeight, images));
         invalidate();
     }
     public void release() {
-        interrupt(); setPages(Collections.emptyMap());
+        interrupt(); released = true;
+        if (curl != null) { curl.dispose(); removeView(curl); curl = null; }
+        images.close(); pages = Collections.emptyMap();
         if (blank != null) { blank.recycle(); blank = null; }
     }
     private void layoutBook() {
@@ -71,6 +104,7 @@ public final class BookView extends View {
     public int rasterWidth() { layoutBook(); return PageLayout.raster(leafWidth, leafHeight)[0]; }
     public int rasterHeight() { layoutBook(); return PageLayout.raster(leafWidth, leafHeight)[1]; }
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
         interrupt(); layoutBook();
         if (listener != null && w > 0 && h > 0) listener.onBookSizeChanged();
     }
@@ -81,7 +115,7 @@ public final class BookView extends View {
             cancelAnimation = true; animator.cancel(); animator = null; cancelAnimation = false;
         }
         if (state != null) state.cancel();
-        invalidate();
+        redraw();
     }
     private Bitmap image(int page) {
         Bitmap result = pages.get(page);
@@ -97,7 +131,7 @@ public final class BookView extends View {
     }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (state == null || getWidth() == 0) return;
+        if (curl != null || state == null || getWidth() == 0) return;
         layoutBook();
         if (state.isSinglePage()) {
             drawPage(canvas, state.leftPage(), left);
@@ -150,39 +184,43 @@ public final class BookView extends View {
         canvas.drawRect(spine - shade, top, spine + shade, top + leafHeight, paint); paint.setShader(null);
     }
     private boolean begin(int direction) {
+        if (curl != null && !curl.ready(images)) return false;
         if (busy || state == null || !state.begin(direction)) return false;
         int[] needed = {state.frontPage(), state.backPage(), state.underLeftPage(), state.underRightPage()};
         for (int page : needed) if (page >= 0 && !pages.containsKey(page)) { state.cancel(); return false; }
         return true;
     }
     public void turn(int direction) {
+        gripY = .75f; curlDragY = 0;
         if (animator == null && begin(direction)) animateTo(true);
     }
     private void animateTo(boolean complete) {
         if (state == null || !state.turning) return;
         if (state.isSinglePage() || !ValueAnimator.areAnimatorsEnabled()) {
-            state.settle(complete); invalidate(); if (listener != null) listener.onSpreadChanged(); return;
+            state.settle(complete); redraw(); if (listener != null) listener.onSpreadChanged(); return;
         }
         final float target = complete ? 1 : 0;
         animator = ValueAnimator.ofFloat(state.progress, target);
         animator.setDuration(Math.max(140, (int) (440 * Math.abs(target - state.progress))));
         animator.setInterpolator(new DecelerateInterpolator(1.3f));
-        animator.addUpdateListener(value -> { state.setProgress((float) value.getAnimatedValue()); invalidate(); });
+        animator.addUpdateListener(value -> { state.setProgress((float) value.getAnimatedValue()); redraw(); });
         animator.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator animation) {
                 if (cancelAnimation) return;
-                animator = null; state.settle(complete); invalidate();
+                animator = null; state.settle(complete); redraw();
                 if (listener != null) listener.onSpreadChanged();
             }
         });
         animator.start();
     }
+    @Override public boolean onInterceptTouchEvent(MotionEvent event) { return true; }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (animator != null) return true;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = event.getX(); downY = event.getY(); dragged = false; touching = true; tracking = false;
                 layoutBook(); drag = new TurnDrag(downX, getWidth(), leafWidth, slop);
+                gripY = Math.max(0, Math.min(1, (downY - top) / Math.max(1, leafHeight))); curlDragY = 0;
                 velocity = VelocityTracker.obtain(); velocity.addMovement(event); return true;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
@@ -196,7 +234,7 @@ public final class BookView extends View {
                 if (!dragged && drag.direction != 0) {
                     dragged = true; tracking = begin(drag.direction);
                 }
-                if (tracking) { state.setProgress(drag.progress); invalidate(); }
+                if (tracking) { curlDragY = dy; state.setProgress(drag.progress); redraw(); }
                 return true;
             case MotionEvent.ACTION_UP:
                 if (!touching) return true;

@@ -1,0 +1,7 @@
+This app includes modified android-PageFlip by eschao, Copyright (C) 2016 eschao.
+https://github.com/eschao/android-PageFlip
+Source commit: 6c361e0932c80c360fdf5f7de06963031e8c26d2
+Licensed under Apache License 2.0; see pageflip-APACHE-2.0.txt.
+Modified 2026-11-18 for explicit dual-page layout, controlled progress, cached textures,
+local shadow styling, lifecycle cleanup and the Fold Reader prototype build.
+Corresponding source: https://github.com/TachyonAgnes/find-n5-reader
