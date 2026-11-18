@@ -4,7 +4,7 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、左右双页和围绕中缝翻动的真实正反面纸张，例如 2–3 翻到 4–5。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载：[v0.1.4-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.4-prototype)。新版优化底部阅读面板、展开设置、浅深色主题与裁边表单，参考资料见 [UI-REFERENCES.md](book-prototype/UI-REFERENCES.md)。保留全屏、仿真翻页、双向滑动、裁边和横竖屏比例设置。核心测试、编译及签名验证通过；新版原生界面尚待真机视觉与交互确认，详见 [验证记录](book-prototype/VALIDATION.md)。
+下载：[v0.1.5-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.5-prototype)。手动裁边改为四边独立滑杆、0.1% 微调和顶部固定实时预览。保留全屏、仿真翻页、双向滑动、浅深色主题和横竖屏比例设置。界面参考资料见 [UI-REFERENCES.md](book-prototype/UI-REFERENCES.md)。核心测试、编译及签名验证通过；新版原生界面尚待真机视觉与交互确认，详见 [验证记录](book-prototype/VALIDATION.md)。
 
 以下保留上游 MJ PDF 的介绍，其功能和下载链接属于上游产品。
 

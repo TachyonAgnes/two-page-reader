@@ -4,6 +4,7 @@ package io.github.tachyonagnes.foldreader;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -13,11 +14,15 @@ import android.graphics.RectF;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.os.Build;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ImageButton;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.Locale;
 
@@ -30,7 +35,7 @@ public final class CropDialog {
     private final ReaderUi ui;
     private final LinearLayout manualFields, ratioFields;
     private final CheckBox automaticRatio;
-    private final EditText[] margins = new EditText[4];
+    private final MarginSlider[] margins = new MarginSlider[4];
     private final EditText ratioWidth, ratioHeight;
     private final TextView error, previewLabel;
     private final float defaultRatio;
@@ -43,21 +48,35 @@ public final class CropDialog {
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 12));
         ScrollView scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(body);
         text(activity, body, "本书的" + orientation + "设置，应用后生效。", 14);
-        previewLabel = text(activity, body, "正在加载第 " + page + " 页预览…", 14);
+        LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
+        previewPanel.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 8));
+        previewLabel = text(activity, previewPanel, "正在加载第 " + page + " 页预览…", 14);
         preview = new PreviewView(activity); preview.ratio = initial.ratio == 0 ? defaultRatio : initial.ratio;
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
-        body.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 200)));
+        previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 160)));
+        final int preferredHeight = Math.min(dp(activity, 640), Math.round(height * .75f));
+        LinearLayout editor = new LinearLayout(activity) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                // Keep the preview visible while controls scroll; shrink with short windows/IME.
+                int available = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED ? preferredHeight :
+                        Math.min(preferredHeight, MeasureSpec.getSize(heightSpec));
+                preview.getLayoutParams().height = Math.min(dp(activity, 200), Math.max(1, available / 4));
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY));
+            }
+        };
+        editor.setOrientation(LinearLayout.VERTICAL); editor.addView(previewPanel);
+        editor.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        editor.setFocusableInTouchMode(true); editor.requestFocus();
         ui.section(body, "裁边方式");
         mode = ui.choices(new String[] {"保留原页", "自动裁边", "手动裁边"}, initial.cropMode); body.addView(mode);
         manualFields = new LinearLayout(activity); manualFields.setOrientation(LinearLayout.VERTICAL); body.addView(manualFields);
-        String[] labels = {"左侧 · %", "顶部 · %", "右侧 · %", "底部 · %"};
+        String[] labels = {"左侧", "顶部", "右侧", "底部"};
         float[] values = {initial.left, initial.top, initial.right, initial.bottom};
-        for (int i = 0; i < 4; i += 2) {
-            LinearLayout row = pair(activity, manualFields);
-            margins[i] = field(activity, cell(activity, row, false), labels[i], values[i] * 100);
-            margins[i + 1] = field(activity, cell(activity, row, true), labels[i + 1], values[i + 1] * 100);
+        for (int i = 0; i < 4; i++) {
+            margins[i] = new MarginSlider(activity, labels[i], values[i]);
+            manualFields.addView(margins[i]);
         }
-        text(activity, manualFields, "每边可裁去 0–40%，应用于本书所有页。", 13);
+        text(activity, manualFields, "拖动滑杆实时预览；两侧按钮每次微调 0.1%。范围 0–40%，应用于本书所有页。", 13);
         text(activity, body, "自动裁边保留可见页码与边缘标记；请用预览核对。", 13);
         ui.section(body, "页面比例");
         automaticRatio = new CheckBox(activity); automaticRatio.setText("跟随屏幕比例"); automaticRatio.setTextSize(15); automaticRatio.setTextColor(ui.ink);
@@ -69,7 +88,7 @@ public final class CropDialog {
         ratioHeight = field(activity, cell(activity, ratioFields, true), "自定义 · 高", 1);
         text(activity, body, "保持文字比例，必要时留白。裁边仅用于显示，原 PDF 不变。", 13);
         error = text(activity, body, "", 14); error.setTextColor(ui.error); error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        dialog = new AlertDialog.Builder(activity).setTitle("裁边与比例").setView(scroll)
+        dialog = new AlertDialog.Builder(activity).setTitle("裁边与比例").setView(editor)
                 .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
         dialog.setOnDismissListener(ignored -> { closed = true; preview.release(); });
         dialog.setOnShowListener(ignored -> {
@@ -80,7 +99,7 @@ public final class CropDialog {
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
                 mode.select(1); automaticRatio.setChecked(true);
-                for (EditText margin : margins) margin.setText("0"); update();
+                for (MarginSlider margin : margins) margin.seek.setProgress(0); update();
             });
         });
         TextWatcher watcher = new TextWatcher() {
@@ -88,7 +107,7 @@ public final class CropDialog {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { update(); }
             @Override public void afterTextChanged(Editable editable) { }
         };
-        for (EditText margin : margins) margin.addTextChangedListener(watcher);
+        for (MarginSlider margin : margins) margin.changed = this::update;
         ratioWidth.addTextChangedListener(watcher); ratioHeight.addTextChangedListener(watcher);
         automaticRatio.setOnCheckedChangeListener((button, checked) -> update());
         mode.setOnCheckedChangeListener((group, id) -> update());
@@ -117,6 +136,44 @@ public final class CropDialog {
             if (!Float.isFinite(value)) throw new NumberFormatException(); return value;
         } catch (NumberFormatException error) { throw new IllegalArgumentException("请填写有效数字"); }
     }
+    /** Native SeekBar provides dragging, keyboard adjustment and accessibility actions. */
+    private final class MarginSlider extends LinearLayout {
+        final SeekBar seek;
+        final ImageButton decrease, increase;
+        final TextView value;
+        final String label;
+        Runnable changed;
+        MarginSlider(Context context, String label, float initial) {
+            super(context); this.label = label; setOrientation(VERTICAL); setPadding(0, ui.dp(8), 0, 0);
+            LinearLayout heading = new LinearLayout(context); heading.setGravity(Gravity.CENTER_VERTICAL);
+            heading.addView(ui.text(label, 14, true), new LinearLayout.LayoutParams(0, -2, 1));
+            value = ui.text("", 14, false); value.setFontFeatureSettings("tnum"); heading.addView(value); addView(heading);
+            LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
+            decrease = ui.icon("minus", label + "裁边减少 0.1%"); row.addView(decrease);
+            seek = new SeekBar(context); seek.setMax(400); seek.setProgress(Math.round(initial * 1000)); seek.setKeyProgressIncrement(1);
+            seek.setProgressTintList(ColorStateList.valueOf(ui.primary)); seek.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
+            seek.setThumbTintList(ColorStateList.valueOf(ui.primary)); seek.setSplitTrack(false);
+            LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0);
+            row.addView(seek, track);
+            increase = ui.icon("plus", label + "裁边增加 0.1%"); row.addView(increase); addView(row);
+            decrease.setOnClickListener(view -> seek.setProgress(seek.getProgress() - 1));
+            increase.setOnClickListener(view -> seek.setProgress(seek.getProgress() + 1));
+            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { refresh(); if (changed != null) changed.run(); }
+                @Override public void onStartTrackingTouch(SeekBar bar) { }
+                @Override public void onStopTrackingTouch(SeekBar bar) { }
+            });
+            refresh();
+        }
+        float fraction() { return seek.getProgress() / 1000f; }
+        private void refresh() {
+            String percent = String.format(Locale.getDefault(), "%.1f%%", seek.getProgress() / 10f);
+            value.setText(percent);
+            seek.setContentDescription(label + "裁边，" + percent);
+            if (Build.VERSION.SDK_INT >= 30) seek.setStateDescription("裁去 " + percent);
+            decrease.setEnabled(seek.getProgress() > 0); increase.setEnabled(seek.getProgress() < seek.getMax());
+        }
+    }
     private PageLayout.Settings read() {
         float ratio = 0;
         if (!automaticRatio.isChecked()) {
@@ -124,14 +181,13 @@ public final class CropDialog {
             if (w <= 0 || h <= 0) throw new IllegalArgumentException("比例宽、高都必须大于 0"); ratio = w / h;
         }
         float[] edges = new float[4];
-        // Disabled manual fields may still hold a draft. Only the active mode can affect the result.
-        if (mode.selected() == 2) for (int i = 0; i < 4; i++) edges[i] = number(margins[i]) / 100;
+        // Hidden sliders may still hold a draft. Only the active mode can affect the result.
+        if (mode.selected() == 2) for (int i = 0; i < 4; i++) edges[i] = margins[i].fraction();
         return new PageLayout.Settings(mode.selected(), ratio, edges[0], edges[1], edges[2], edges[3]);
     }
     private void update() {
         manualFields.setVisibility(mode.selected() == 2 ? View.VISIBLE : View.GONE);
         ratioFields.setVisibility(automaticRatio.isChecked() ? View.GONE : View.VISIBLE);
-        for (EditText margin : margins) margin.setEnabled(mode.selected() == 2);
         ratioWidth.setEnabled(!automaticRatio.isChecked()); ratioHeight.setEnabled(!automaticRatio.isChecked());
         try {
             PageLayout.Settings value = read(); preview.crop = value.bounds(preview.detected);

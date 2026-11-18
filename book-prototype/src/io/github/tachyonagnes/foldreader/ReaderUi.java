@@ -137,6 +137,9 @@ public final class ReaderUi {
             if (symbol.equals("previous") || symbol.equals("next")) {
                 float x = symbol.equals("previous") ? 14 : 10, mid = symbol.equals("previous") ? 9 : 15;
                 path.moveTo(x, 6); path.lineTo(mid, 12); path.lineTo(x, 18);
+            } else if (symbol.equals("minus") || symbol.equals("plus")) {
+                path.moveTo(5, 12); path.lineTo(19, 12);
+                if (symbol.equals("plus")) { path.moveTo(12, 5); path.lineTo(12, 19); }
             } else if (symbol.equals("close")) {
                 path.moveTo(6, 6); path.lineTo(18, 18); path.moveTo(18, 6); path.lineTo(6, 18);
             } else if (symbol.equals("open")) {

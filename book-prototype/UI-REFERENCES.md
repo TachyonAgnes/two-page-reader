@@ -25,3 +25,7 @@ Warm off-white / forest green with matched dark colors; 48 dp touch targets; com
 ## Evidence boundary
 
 Reference screenshots were viewed. The new native UI has compiled but has **not** been visually verified on Android: the emulator remained suspended and no adb device was connected. Reference screenshots must not be presented as this app's output, and no browser mockup substitutes for a native capture. See VALIDATION.md.
+
+## Follow-up from user feedback — v0.1.5
+
+Manual crop now uses full-width native sliders with live percentage readouts and 0.1% step controls, replacing the paired edge text inputs described in the original refinement. The actual page preview remains fixed above scrolling settings. This follows the user's explicit slider request; no additional external design source is claimed. Custom page ratio keeps its width/height fields. Native visual verification remains pending.
