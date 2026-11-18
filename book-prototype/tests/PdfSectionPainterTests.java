@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+
+/** Exercises the actual section painter with host-only pixel primitives. */
+public final class PdfSectionPainterTests {
+    public static void main(String[] args) {
+        int paper = 0xffe8ddc9, header = 0xffaa0000, body = 0xff008800, footer = 0xff0000aa;
+        Bitmap source = new Bitmap(10, 10); source.eraseColor(body);
+        for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) {
+            if (y < 2) source.setPixel(x, y, header);
+            if (y >= 8) source.setPixel(x, y, footer);
+        }
+        Bitmap result = new Bitmap(10, 20);
+        PdfSectionPainter.draw(new Canvas(result), source, new Rect(0, 0, 10, 10), new Rect(0, 0, 10, 20),
+                new PdfPageSections.Settings(true, .2f, .2f), paper);
+        for (int y = 0; y < 20; y++) {
+            int expected = y < 2 ? header : y < 7 ? paper : y < 13 ? body : y < 18 ? paper : footer;
+            for (int x = 0; x < 10; x++) equal(expected, result.getPixel(x, y), "separated row " + y);
+        }
+        Bitmap normal = new Bitmap(10, 20);
+        PdfSectionPainter.draw(new Canvas(normal), source, new Rect(0, 0, 10, 10), new Rect(0, 0, 10, 20),
+                PdfPageSections.defaults(), paper);
+        equal(paper, normal.getPixel(0, 4), "normal top margin"); equal(header, normal.getPixel(0, 5), "normal header");
+        equal(footer, normal.getPixel(0, 14), "normal footer"); equal(paper, normal.getPixel(0, 15), "normal bottom margin");
+        Bitmap crop = new Bitmap(6, 12);
+        PdfSectionPainter.draw(new Canvas(crop), source, new Rect(2, 1, 8, 9), new Rect(0, 0, 6, 12),
+                new PdfPageSections.Settings(true, .25f, .25f), paper);
+        equal(header, crop.getPixel(0, 0), "cropped header"); equal(body, crop.getPixel(0, 1), "cropped header retained");
+        equal(footer, crop.getPixel(0, 11), "cropped footer"); equal(paper, crop.getPixel(0, 3), "cropped gap");
+        Bitmap positioned = new Bitmap(16, 24); positioned.eraseColor(0xff112233);
+        PdfSectionPainter.draw(new Canvas(positioned), source, new Rect(0, 0, 10, 10), new Rect(3, 2, 13, 21),
+                new PdfPageSections.Settings(true, .2f, .2f), paper);
+        equal(0xff112233, positioned.getPixel(2, 2), "outside left remains unchanged");
+        equal(0xff112233, positioned.getPixel(3, 1), "outside top remains unchanged");
+        equal(header, positioned.getPixel(3, 2), "offset header"); equal(footer, positioned.getPixel(12, 20), "offset footer");
+        equal(0xff112233, positioned.getPixel(13, 20), "outside right remains unchanged");
+        Bitmap sample = new Bitmap(20, 20); sample.eraseColor(paper);
+        sample.setPixel(0, 0, 0xff000000); sample.setPixel(19, 19, 0xffffffff);
+        equal(paper, PdfSectionPainter.sampleBackground(sample, new Rect(0, 0, 20, 20)), "robust page color");
+        equal(paper, PdfSectionPainter.sampleBackground(sample, new Rect(4, 4, 16, 16)), "sample within crop");
+        System.out.println("PASS PDF section painter: cropped slices, edge alignment, no lost rows and paper-colored gaps");
+    }
+    private static void equal(int expected, int actual, String where) {
+        if (expected != actual) throw new AssertionError(where + ": " + Integer.toHexString(expected) + " != " + Integer.toHexString(actual));
+    }
+}

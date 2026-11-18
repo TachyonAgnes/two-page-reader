@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+
+/** Shared by PDF rendering and its editor preview; never modifies the source bitmap. */
+final class PdfSectionPainter {
+    private PdfSectionPainter() { }
+    static int sampleBackground(Bitmap bitmap, Rect crop) {
+        checkSource(bitmap, crop);
+        int[] samples = new int[4 * 7 * 7]; int index = 0;
+        for (int corner = 0; corner < 4; corner++) for (int y = 0; y < 7; y++) for (int x = 0; x < 7; x++) {
+            int offsetX = (int)((long)(crop.width() - 1) * x / 120);
+            int offsetY = (int)((long)(crop.height() - 1) * y / 120);
+            int px = (corner & 1) == 0 ? crop.left + offsetX : crop.right - 1 - offsetX;
+            int py = (corner & 2) == 0 ? crop.top + offsetY : crop.bottom - 1 - offsetY;
+            samples[index++] = bitmap.getPixel(px, py);
+        }
+        return PdfPageSections.pageColor(samples);
+    }
+    static void draw(Canvas canvas, Bitmap bitmap, Rect source, Rect destination, PdfPageSections.Settings settings, int background) {
+        checkSource(bitmap, source);
+        if (destination.width() < 1 || destination.height() < 1) throw new IllegalArgumentException("Invalid target");
+        PdfPageSections.Plan plan = PdfPageSections.plan(source.width(), source.height(), destination.width(), destination.height(), settings);
+        Paint fill = new Paint(); fill.setColor(background); canvas.drawRect(destination, fill);
+        Paint filtered = new Paint(Paint.FILTER_BITMAP_FLAG);
+        int x = destination.left + plan.left;
+        copy(canvas, bitmap, source.left, source.top, source.right, source.top + plan.sourceHeaderEnd,
+                x, destination.top, plan.width, plan.headerHeight, filtered);
+        copy(canvas, bitmap, source.left, source.top + plan.sourceHeaderEnd, source.right, source.top + plan.sourceFooterStart,
+                x, destination.top + plan.bodyTop, plan.width, plan.bodyHeight, filtered);
+        copy(canvas, bitmap, source.left, source.top + plan.sourceFooterStart, source.right, source.bottom,
+                x, destination.top + plan.footerTop, plan.width, plan.footerHeight, filtered);
+    }
+    private static void copy(Canvas canvas, Bitmap image, int l, int t, int r, int b, int x, int y, int width, int height, Paint paint) {
+        if (b <= t || height <= 0) return;
+        canvas.drawBitmap(image, new Rect(l, t, r, b), new Rect(x, y, x + width, y + height), paint);
+    }
+    private static void checkSource(Bitmap image, Rect rect) {
+        if (image == null || rect == null || rect.left < 0 || rect.top < 0 || rect.right > image.getWidth() || rect.bottom > image.getHeight() || rect.width() < 1 || rect.height() < 1)
+            throw new IllegalArgumentException("Invalid PDF source region");
+    }
+}

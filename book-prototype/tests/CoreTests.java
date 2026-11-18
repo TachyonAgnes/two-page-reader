@@ -91,7 +91,49 @@ public final class CoreTests {
         safeRenderTests();
         readyGateTests();
         pageScrubTests();
+        pdfSectionTests();
         System.out.println("PASS: " + assertions + " page-state, geometry, document-copy, crop/layout and drag assertions");
+    }
+    private static void pdfSectionTests() {
+        PdfPageSections.Settings defaults = PdfPageSections.defaults();
+        yes(!defaults.enabled); near(.1f, defaults.header); near(.1f, defaults.footer);
+        PdfPageSections.Settings enabled = new PdfPageSections.Settings(true, .1f, .2f);
+        near(0, PdfPageSections.effectiveRatio(enabled, .75f)); near(.75f, PdfPageSections.effectiveRatio(defaults, .75f));
+        PdfPageSections.Plan p = PdfPageSections.plan(100, 100, 100, 200, enabled);
+        eq(100, p.width); eq(100, p.height); eq(0, p.left);
+        eq(10, p.sourceHeaderEnd); eq(80, p.sourceFooterStart); eq(10, p.headerHeight);
+        eq(60, p.bodyTop); eq(70, p.bodyHeight); eq(180, p.footerTop); eq(20, p.footerHeight);
+        p = PdfPageSections.plan(100, 200, 100, 120, enabled);
+        eq(60, p.width); eq(120, p.height); eq(20, p.left); eq(p.headerHeight, p.bodyTop); eq(120, p.footerTop + p.footerHeight);
+        p = PdfPageSections.plan(100, 100, 100, 200, defaults);
+        eq(0, p.sourceHeaderEnd); eq(100, p.sourceFooterStart); eq(50, p.bodyTop); eq(100, p.bodyHeight);
+        for (int sourceH : new int[] {1, 2, 7, 100, 1800}) for (int outH : new int[] {3, 125, 1800}) {
+            for (float header : new float[] {0, .001f, .1f, .4f}) for (float footer : new float[] {0, .1f, .4f}) {
+                PdfPageSections.Plan q = PdfPageSections.plan(83, sourceH, 120, outH, new PdfPageSections.Settings(true, header, footer));
+                yes(q.sourceHeaderEnd >= 0 && q.sourceFooterStart >= q.sourceHeaderEnd && q.sourceFooterStart <= sourceH);
+                yes(q.width > 0 && q.width <= 120 && q.height > 0 && q.height <= outH && q.left >= 0);
+                yes(q.bodyTop >= q.headerHeight && q.bodyTop + q.bodyHeight <= q.footerTop);
+                eq(outH, q.footerTop + q.footerHeight);
+                eq(q.height, q.headerHeight + q.bodyHeight + q.footerHeight);
+            }
+        }
+        for (int[] viewport : new int[][] {{900, 2400}, {1200, 1800}, {540, 960}, {1800, 900}}) {
+            PdfPageSections.Plan q = PdfPageSections.plan(600, 800, viewport[0], viewport[1], enabled);
+            yes(q.left >= 0 && q.left + q.width <= viewport[0]);
+            eq(viewport[1], q.footerTop + q.footerHeight);
+            yes(q.bodyTop >= q.headerHeight && q.bodyTop + q.bodyHeight <= q.footerTop);
+        }
+        int cream = 0xffe8ddc9;
+        eq(cream, PdfPageSections.pageColor(new int[] {cream, cream, 0xff141414, cream, 0xffffffff}));
+        eq(0xff303438, PdfPageSections.pageColor(new int[] {0xff303438, 0xff303438, 0xffffffff}));
+        for (float bad : new float[] {-0.01f, .401f, Float.NaN, Float.POSITIVE_INFINITY}) {
+            boolean rejected = false;
+            try { new PdfPageSections.Settings(true, bad, .1f); } catch (IllegalArgumentException error) { rejected = true; }
+            yes(rejected);
+            rejected = false;
+            try { new PdfPageSections.Settings(true, .1f, bad); } catch (IllegalArgumentException error) { rejected = true; }
+            yes(rejected);
+        }
     }
     private static void pageScrubTests() {
         SpreadState state = new SpreadState(9, true); state.jumpTo(1);

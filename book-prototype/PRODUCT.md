@@ -26,3 +26,4 @@ This is a native interaction prototype in a derivative of MJ PDF V3.1.0. It open
 - Default to conservative margin removal and viewport-derived leaf proportions. Allow original/manual crop and custom ratios, saved independently per book and orientation. Preserve content aspect ratio rather than stretching it to fill a leaf.
 - Commit navigation only after a completed gesture.
 - State testing evidence separately from device performance claims.
+- EPUB, TXT and Markdown are future formats. Keep format-specific controls explicit: PDF page crop and header/footer separation are PDF-only, not global reader settings.

@@ -2,6 +2,7 @@
 package io.github.tachyonagnes.foldreader;
 
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Rect;
@@ -56,7 +57,7 @@ public final class PdfSession implements Closeable {
             } catch (RuntimeException | OutOfMemoryError error) { bitmap.recycle(); throw error; }
         }
     }
-    public Bitmap render(int index, int width, int height, PageLayout.Settings settings) {
+    public Bitmap render(int index, int width, int height, PageLayout.Settings settings, PdfPageSections.Settings sections) {
         Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         image.eraseColor(Color.WHITE);
         try (PdfRenderer.Page page = renderer.openPage(index)) {
@@ -71,14 +72,26 @@ public final class PdfSession implements Closeable {
             PageLayout.Bounds crop = settings.bounds(detected);
             float[] fit = PageLayout.fit(page.getWidth(), page.getHeight(), crop, width, height);
             float scale = fit[0];
-            Matrix transform = new Matrix();
-            transform.setScale(scale, scale);
-            transform.postTranslate(fit[1], fit[2]);
-            // Clip to the selected region so manually excluded content cannot bleed into letterboxing.
             int cropW = Math.max(1, Math.min(width, Math.round(page.getWidth() * (crop.right - crop.left) * scale)));
             int cropH = Math.max(1, Math.min(height, Math.round(page.getHeight() * (crop.bottom - crop.top) * scale)));
-            Rect clip = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
-            page.render(image, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            Matrix transform = new Matrix(); transform.setScale(scale, scale);
+            if (!sections.enabled) {
+                transform.postTranslate(fit[1], fit[2]);
+                // Clip to the selected region so manually excluded content cannot bleed into letterboxing.
+                Rect clip = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
+                page.render(image, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            } else {
+                // One PDF render, then reposition its three raster slices without rerendering during a turn.
+                Bitmap content = Bitmap.createBitmap(cropW, cropH, Bitmap.Config.ARGB_8888);
+                try {
+                    content.eraseColor(Color.WHITE);
+                    transform.postTranslate(-crop.left * page.getWidth() * scale, -crop.top * page.getHeight() * scale);
+                    page.render(content, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    Rect source = new Rect(0, 0, cropW, cropH);
+                    int color = PdfSectionPainter.sampleBackground(content, source);
+                    PdfSectionPainter.draw(new Canvas(image), content, source, new Rect(0, 0, width, height), sections, color);
+                } finally { content.recycle(); }
+            }
         } catch (RuntimeException | OutOfMemoryError error) { image.recycle(); throw error; }
         return image;
     }

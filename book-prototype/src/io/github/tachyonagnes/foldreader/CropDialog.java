@@ -39,10 +39,12 @@ public final class CropDialog {
     private final EditText ratioWidth, ratioHeight;
     private final TextView error, previewLabel;
     private final float defaultRatio;
+    private final boolean sectionsEnabled;
     private volatile boolean closed;
     private int dp(Context context, int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
-    public CropDialog(Activity activity, PageLayout.Settings initial, int width, int height, boolean single,
+    public CropDialog(Activity activity, PageLayout.Settings initial, int width, int height, boolean single, boolean sectionsEnabled,
                       String orientation, int page, Apply apply) {
+        this.sectionsEnabled = sectionsEnabled;
         defaultRatio = width / (single ? 1f : 2f) / Math.max(1, height);
         ui = new ReaderUi(activity);
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 12));
@@ -51,7 +53,7 @@ public final class CropDialog {
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 8));
         previewLabel = text(activity, previewPanel, "正在加载第 " + page + " 页预览…", 14);
-        preview = new PreviewView(activity); preview.ratio = initial.ratio == 0 ? defaultRatio : initial.ratio;
+        preview = new PreviewView(activity); preview.ratio = sectionsEnabled || initial.ratio == 0 ? defaultRatio : initial.ratio;
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
         previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 160)));
         final int preferredHeight = Math.min(dp(activity, 640), Math.round(height * .75f));
@@ -87,6 +89,7 @@ public final class CropDialog {
         ratioWidth = field(activity, cell(activity, ratioFields, false), "自定义 · 宽", initial.ratio == 0 ? defaultRatio : initial.ratio);
         ratioHeight = field(activity, cell(activity, ratioFields, true), "自定义 · 高", 1);
         text(activity, body, "保持文字比例，必要时留白。裁边仅用于显示，原 PDF 不变。", 13);
+        if (sectionsEnabled) text(activity, body, "页眉页脚分离已开启：阅读页暂时跟随屏幕比例，自定义比例将在关闭分离后恢复。", 13);
         error = text(activity, body, "", 14); error.setTextColor(ui.error); error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         dialog = new AlertDialog.Builder(activity).setTitle("裁边与比例").setView(editor)
                 .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
@@ -191,7 +194,7 @@ public final class CropDialog {
         ratioWidth.setEnabled(!automaticRatio.isChecked()); ratioHeight.setEnabled(!automaticRatio.isChecked());
         try {
             PageLayout.Settings value = read(); preview.crop = value.bounds(preview.detected);
-            preview.ratio = value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText(""); error.setVisibility(View.GONE);
+            preview.ratio = sectionsEnabled || value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText(""); error.setVisibility(View.GONE);
         } catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
     }
     public boolean isOpen() { return !closed; }
@@ -199,7 +202,7 @@ public final class CropDialog {
     public void setPreview(PdfSession.Preview value) {
         if (closed) { value.image.recycle(); return; }
         preview.image = value.image; preview.detected = value.bounds;
-        previewLabel.setText("原页与保留范围　/　裁后效果"); update();
+        previewLabel.setText(sectionsEnabled ? "原页与保留范围　/　裁后效果（不显示分离）" : "原页与保留范围　/　裁后效果"); update();
     }
     public void previewFailed() { if (!closed) previewLabel.setText("预览暂不可用，可取消后重新打开"); }
     private static final class PreviewView extends View {
