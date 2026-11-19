@@ -19,6 +19,14 @@ public final class LibraryTests {
         PagePairingPreferences.save(pairing, "content://b", false); pairing.edit().putBoolean("cover", true).apply();
         yes(PagePairingPreferences.load(pairing, "content://a") && !PagePairingPreferences.load(pairing, "content://b"));
         yes(PagePairingPreferences.load(pairing, "content://new"));
+        FakePrefs filters = new FakePrefs();
+        yes(!PdfFilterPreferences.load(filters, "content://a").enabled());
+        PdfFilterPreferences.save(filters, "content://a", new PdfImageFilter.Settings(1, 65, -10, 70, 45));
+        PdfImageFilter.Settings savedFilter = PdfFilterPreferences.load(filters, "content://a");
+        yes(savedFilter.mode == 1 && savedFilter.contrast == 65 && savedFilter.brightness == -10 && savedFilter.neutralize == 70 && savedFilter.sharpness == 45);
+        yes(!PdfFilterPreferences.load(filters, "content://b").enabled());
+        PdfFilterPreferences.save(filters, "content://b", new PdfImageFilter.Settings(2, 20, 5, 50, 15));
+        yes(PdfFilterPreferences.load(filters, "content://a").mode == 1 && PdfFilterPreferences.load(filters, "content://b").mode == 2);
         FakePrefs prefs = new FakePrefs(); LibraryStore store = new LibraryStore(prefs);
         store.migrateLegacy("content://old/book", 17); LibraryStore.Book old = store.find("content://old/book");
         yes(old != null && old.page == 17 && old.lastOpened > 0);

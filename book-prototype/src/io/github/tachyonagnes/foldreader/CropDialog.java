@@ -45,7 +45,7 @@ public final class CropDialog {
     private int previewStatus; // 0 loading, 1 ready, 2 failed.
     private volatile boolean closed;
     private int dp(Context context, int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
-    public CropDialog(Activity activity, PageLayout.Settings initial, int width, int height, boolean single, boolean sectionsEnabled,
+    public CropDialog(Activity activity, PageLayout.Settings initial, int width, int height, boolean single, boolean sectionsEnabled, boolean filterEnabled,
                       String orientation, int page, Apply apply) {
         this.sectionsEnabled = sectionsEnabled; this.pageIndex = page - 1;
         defaultRatio = width / (single ? 1f : 2f) / Math.max(1, height);
@@ -86,6 +86,7 @@ public final class CropDialog {
         text(activity, manualFields, "按奇数页设置左右裁边，开启后偶数页互换左右；顶部和底部不变。", 13);
         text(activity, manualFields, "拖动滑杆实时预览；两侧按钮每次微调 0.1%。范围 0–40%，应用于本书所有页。", 13);
         text(activity, body, "自动裁边保留可见页码与边缘标记；请用预览核对。", 13);
+        if (filterEnabled) text(activity, body, "此处显示裁边原图；阅读时仍会应用所选 PDF 滤镜。", 13);
         ui.section(body, "页面比例");
         automaticRatio = new CheckBox(activity); automaticRatio.setText("跟随屏幕比例"); automaticRatio.setTextSize(15); automaticRatio.setTextColor(ui.ink);
         automaticRatio.setButtonTintList(android.content.res.ColorStateList.valueOf(ui.primary));

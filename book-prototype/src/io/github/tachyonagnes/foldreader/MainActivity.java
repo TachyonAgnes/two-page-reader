@@ -64,9 +64,10 @@ public final class MainActivity extends Activity {
     private ImageButton settingsToggle;
     private SeekBar readingProgress;
     private int safeLeft, safeTop, safeRight, safeBottom;
-    private Button cropSettings, pdfSectionsSettings;
+    private Button cropSettings, pdfSectionsSettings, pdfFilterSettings;
     private CropDialog cropDialog;
     private PdfSectionsDialog sectionsDialog;
+    private PdfFilterDialog filterDialog;
     private AlertDialog pageDialog;
     private ScrollView controls;
     private LinearLayout loadingNotice;
@@ -101,6 +102,7 @@ public final class MainActivity extends Activity {
                 cancelPageScrub();
                 if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
                 if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
+                if (filterDialog != null && filterDialog.isOpen()) filterDialog.dismiss();
                 if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();
                 renderCurrent();
             }
@@ -235,6 +237,8 @@ public final class MainActivity extends Activity {
         updateSensitivity.run();
         ui.section(settingsPanel, "PDF 页面");
         cropSettings = ui.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); settingsPanel.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
+        pdfFilterSettings = ui.button("扫描滤镜", false); pdfFilterSettings.setOnClickListener(view -> showPdfFilter());
+        LinearLayout.LayoutParams filterButton = new LinearLayout.LayoutParams(-1, -2); filterButton.topMargin = dp(8); settingsPanel.addView(pdfFilterSettings, filterButton);
         pdfSectionsSettings = ui.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
         LinearLayout.LayoutParams sectionsButton = new LinearLayout.LayoutParams(-1, -2); sectionsButton.topMargin = dp(8); settingsPanel.addView(pdfSectionsSettings, sectionsButton);
         TextView helper = ui.text("横屏与竖屏独立保存，原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); settingsPanel.addView(helper);
@@ -426,6 +430,7 @@ public final class MainActivity extends Activity {
         final String profile = pageProfile();
         final PageLayout.Settings pageSettings = loadPageSettings(profile);
         final PdfPageSections.Settings sections = loadPdfSections(profile);
+        final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, sourceKey);
         book.setPageRatio(PdfPageSections.effectiveRatio(sections, pageSettings.ratio));
         final int width = book.rasterWidth(), height = book.rasterHeight();
         final int first = Math.max(0, (state.leftPage() < 0 ? -1 : state.leftPage()) - 2);
@@ -438,7 +443,7 @@ public final class MainActivity extends Activity {
             try {
                 for (int page = first; page <= last; page++) {
                     if (generation.get() != token) { recycle(result); return; }
-                    result.put(page, session.render(page, width, height, pageSettings, sections));
+                    result.put(page, session.render(page, width, height, pageSettings, sections, filter, () -> generation.get() == token));
                 }
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
@@ -492,6 +497,7 @@ public final class MainActivity extends Activity {
         final String profile = pageProfile();
         final int token = generation.get(), page = state.focusedPage();
         final CropDialog editor = new CropDialog(this, loadPageSettings(profile), book.getWidth(), book.getHeight(), state.isSinglePage(), loadPdfSections(profile).enabled,
+                PdfFilterPreferences.load(preferences, sourceKey).enabled(),
                 "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
                     preferences.edit().putInt(profile + "crop", value.cropMode).putFloat(profile + "ratio", value.ratio)
                             .putFloat(profile + "left", value.left).putFloat(profile + "top", value.top)
@@ -516,6 +522,7 @@ public final class MainActivity extends Activity {
         book.interrupt();
         final String profile = pageProfile(); final int token = generation.get(), page = state.focusedPage();
         final PageLayout.Settings pageSettings = loadPageSettings(profile);
+        final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, sourceKey);
         final PdfSectionsDialog editor = new PdfSectionsDialog(this, loadPdfSections(profile), pageSettings,
                 book.getWidth(), book.getHeight(), state.isSinglePage(),
                 "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
@@ -530,10 +537,33 @@ public final class MainActivity extends Activity {
             try {
                 PdfSession.Preview value = session.preview(page);
                 PdfSectionsDialog.PreparedPreview prepared;
-                try { prepared = PdfSectionsDialog.preparePreview(value, pageSettings, page); }
+                try { prepared = PdfSectionsDialog.preparePreview(value, pageSettings, page, filter); }
                 catch (RuntimeException | OutOfMemoryError error) { value.image.recycle(); throw error; }
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { prepared.image.recycle(); editor.previewFailed(); }
+                    else editor.setPreview(prepared);
+                });
+            } catch (Exception | OutOfMemoryError error) { runOnUiThread(editor::previewFailed); }
+        });
+    }
+    private void showPdfFilter() {
+        if (state == null || book.getWidth() <= 0 || book.getHeight() <= 0) return;
+        book.interrupt();
+        final String source = sourceKey, profile = pageProfile(); final int token = generation.get(), page = state.focusedPage();
+        final PageLayout.Settings pageSettings = loadPageSettings(profile);
+        final PdfPageSections.Settings sections = loadPdfSections(profile);
+        final PdfFilterDialog editor = new PdfFilterDialog(this, PdfFilterPreferences.load(preferences, source), pageSettings, sections,
+                book.getWidth(), book.getHeight(), state.isSinglePage(), page + 1, value -> {
+                    PdfFilterPreferences.save(preferences, source, value); setControlsVisible(false); renderCurrent();
+                });
+        filterDialog = editor;
+        worker.execute(() -> {
+            if (!editor.isOpen() || generation.get() != token || session == null) return;
+            try {
+                PdfSession.Preview value = session.preview(page);
+                PdfFilterDialog.PreparedPreview prepared = PdfFilterDialog.preparePreview(value, pageSettings, page, sections);
+                runOnUiThread(() -> {
+                    if (generation.get() != token || isDestroyed()) { prepared.release(); editor.previewFailed(); }
                     else editor.setPreview(prepared);
                 });
             } catch (Exception | OutOfMemoryError error) { runOnUiThread(editor::previewFailed); }
@@ -543,7 +573,7 @@ public final class MainActivity extends Activity {
         if (previous == null) return;
         boolean ready = state != null && !book.isBusy() && !pageScrub.active();
         if (pairing != null) for (int i = 0; i < pairing.getChildCount(); i++) pairing.getChildAt(i).setEnabled(state != null);
-        cropSettings.setEnabled(state != null); pdfSectionsSettings.setEnabled(state != null);
+        cropSettings.setEnabled(state != null); pdfSectionsSettings.setEnabled(state != null); pdfFilterSettings.setEnabled(state != null);
         previous.setEnabled(ready && state.canTurn(-1)); next.setEnabled(ready && state.canTurn(1)); position.setEnabled(ready);
         readingProgress.setEnabled(state != null && state.pageCount > 1);
         if (state == null) { position.setText("—"); readingProgress.setMax(0); readingProgress.setProgress(0); return; }
@@ -629,6 +659,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
         if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
+        if (filterDialog != null && filterDialog.isOpen()) filterDialog.dismiss();
         if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();
         generation.incrementAndGet(); if (book != null) book.release();
         worker.execute(() -> { if (session != null) { session.close(); session = null; } }); worker.shutdown();

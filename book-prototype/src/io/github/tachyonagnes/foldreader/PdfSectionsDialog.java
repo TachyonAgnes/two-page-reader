@@ -94,20 +94,21 @@ public final class PdfSectionsDialog {
     public boolean isOpen() { return !closed; }
     public void dismiss() { dialog.dismiss(); }
     static final class PreparedPreview {
-        final Bitmap image; final Rect source; final int paper; final PdfSectionPainter.InkRows ink;
-        PreparedPreview(Bitmap image, Rect source, int paper, PdfSectionPainter.InkRows ink) {
-            this.image = image; this.source = source; this.paper = paper; this.ink = ink;
+        final Bitmap image; final Rect source; final int paper; final PdfSectionPainter.InkRows ink; final boolean filtered;
+        PreparedPreview(Bitmap image, Rect source, int paper, PdfSectionPainter.InkRows ink, boolean filtered) {
+            this.image = image; this.source = source; this.paper = paper; this.ink = ink; this.filtered = filtered;
         }
     }
     /** Called on the PDF worker so scanning never blocks slider interaction. */
-    static PreparedPreview preparePreview(PdfSession.Preview value, PageLayout.Settings settings, int pageIndex) {
+    static PreparedPreview preparePreview(PdfSession.Preview value, PageLayout.Settings settings, int pageIndex, PdfImageFilter.Settings filter) {
         Bitmap image = value.image; PageLayout.Bounds crop = settings.bounds(value.bounds, pageIndex);
         int left = Math.max(0, Math.min(image.getWidth() - 1, Math.round(crop.left * image.getWidth())));
         int top = Math.max(0, Math.min(image.getHeight() - 1, Math.round(crop.top * image.getHeight())));
         int right = Math.max(left + 1, Math.min(image.getWidth(), Math.round(crop.right * image.getWidth())));
         int bottom = Math.max(top + 1, Math.min(image.getHeight(), Math.round(crop.bottom * image.getHeight())));
-        Rect source = new Rect(left, top, right, bottom); int paper = PdfSectionPainter.sampleBackground(image, source);
-        return new PreparedPreview(image, source, paper, PdfSectionPainter.scanInk(image, source, paper));
+        Rect source = new Rect(left, top, right, bottom); PdfFilterPainter.apply(image, source, filter);
+        int paper = PdfSectionPainter.sampleBackground(image, source);
+        return new PreparedPreview(image, source, paper, PdfSectionPainter.scanInk(image, source, paper), filter.enabled());
     }
     public void setPreview(PreparedPreview value) {
         if (closed) { value.image.recycle(); return; }
@@ -158,6 +159,7 @@ public final class PdfSectionsDialog {
         private Bitmap image;
         private Rect source;
         private int paper = Color.WHITE;
+        private boolean filtered;
         private PdfSectionPainter.InkRows ink;
         private PdfPageSections.Settings sections = PdfPageSections.defaults();
         PreviewView(Context context, float viewportRatio, float customRatio, int accent) {
@@ -166,7 +168,7 @@ public final class PdfSectionsDialog {
         }
         void setImage(PreparedPreview value) {
             if (image != null) image.recycle(); image = value.image;
-            source = value.source; paper = value.paper; ink = value.ink; invalidate();
+            source = value.source; paper = value.paper; ink = value.ink; filtered = value.filtered; invalidate();
         }
         void release() { if (image != null) { image.recycle(); image = null; } }
         @Override protected void onDraw(Canvas canvas) {
@@ -186,7 +188,7 @@ public final class PdfSectionsDialog {
             float[] leaf = PageLayout.leaf(column, availableHeight, true, ratio);
             int outW = Math.max(1, Math.min(column, Math.round(leaf[0]))), outH = Math.max(1, Math.min(availableHeight, Math.round(leaf[1])));
             int outX = gap * 2 + column + (column - outW) / 2, outY = gap + (availableHeight - outH) / 2;
-            PdfSectionPainter.draw(canvas, image, source, new Rect(outX, outY, outX + outW, outY + outH), sections, sections.enabled ? paper : Color.WHITE, ink);
+            PdfSectionPainter.draw(canvas, image, source, new Rect(outX, outY, outX + outW, outY + outH), sections, sections.enabled || filtered ? paper : Color.WHITE, ink);
         }
     }
 }

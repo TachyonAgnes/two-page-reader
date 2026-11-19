@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.pdf.PdfRenderer;
 import android.os.ParcelFileDescriptor;
@@ -13,6 +14,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 /** Owned and used exclusively by the document worker. Never writes the original PDF. */
 public final class PdfSession implements Closeable {
@@ -57,7 +59,7 @@ public final class PdfSession implements Closeable {
             } catch (RuntimeException | OutOfMemoryError error) { bitmap.recycle(); throw error; }
         }
     }
-    public Bitmap render(int index, int width, int height, PageLayout.Settings settings, PdfPageSections.Settings sections) {
+    public Bitmap render(int index, int width, int height, PageLayout.Settings settings, PdfPageSections.Settings sections, PdfImageFilter.Settings filter, BooleanSupplier active) {
         Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         image.eraseColor(Color.WHITE);
         try (PdfRenderer.Page page = renderer.openPage(index)) {
@@ -75,7 +77,7 @@ public final class PdfSession implements Closeable {
             int cropW = Math.max(1, Math.min(width, Math.round(page.getWidth() * (crop.right - crop.left) * scale)));
             int cropH = Math.max(1, Math.min(height, Math.round(page.getHeight() * (crop.bottom - crop.top) * scale)));
             Matrix transform = new Matrix(); transform.setScale(scale, scale);
-            if (!sections.enabled) {
+            if (!sections.enabled && !filter.enabled()) {
                 transform.postTranslate(fit[1], fit[2]);
                 // Clip to the selected region so manually excluded content cannot bleed into letterboxing.
                 Rect clip = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
@@ -88,8 +90,16 @@ public final class PdfSession implements Closeable {
                     transform.postTranslate(-crop.left * page.getWidth() * scale, -crop.top * page.getHeight() * scale);
                     page.render(content, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                     Rect source = new Rect(0, 0, cropW, cropH);
+                    // Filter the page first, then sample its resulting paper color for any added area.
+                    PdfFilterPainter.apply(content, source, filter, active);
                     int color = PdfSectionPainter.sampleBackground(content, source);
-                    PdfSectionPainter.draw(new Canvas(image), content, source, new Rect(0, 0, width, height), sections, color);
+                    if (sections.enabled) {
+                        PdfSectionPainter.draw(new Canvas(image), content, source, new Rect(0, 0, width, height), sections, color);
+                    } else {
+                        image.eraseColor(color);
+                        Rect destination = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
+                        new Canvas(image).drawBitmap(content, source, destination, new Paint(Paint.FILTER_BITMAP_FLAG));
+                    }
                 } finally { content.recycle(); }
             }
         } catch (RuntimeException | OutOfMemoryError error) { image.recycle(); throw error; }

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import android.graphics.Bitmap;
+import android.graphics.pdf.PdfRenderer;
+import java.io.File;
+import java.nio.file.Files;
+import java.util.concurrent.CancellationException;
+
+/** Real PdfSession control flow with a synthetic PDF renderer and host bitmap primitives. */
+public final class PdfSessionFilterTests {
+    private static int checks;
+    private static void yes(boolean value) { checks++; if (!value) throw new AssertionError("PDF session check " + checks); }
+    public static void main(String[] args) throws Exception {
+        int rawPaper = 0xffc6b7a4, ink = 0xff332b24;
+        Bitmap page = new Bitmap(10, 10); page.eraseColor(rawPaper); page.setPixel(5, 5, ink); PdfRenderer.fixture = page;
+        File cache = Files.createTempFile("pdf-filter-session", ".pdf").toFile();
+        try (PdfSession session = new PdfSession(cache)) {
+            PageLayout.Settings full = new PageLayout.Settings(0, 0, 0, 0, 0, 0);
+            PdfImageFilter.Settings enhanced = new PdfImageFilter.Settings(1, 25, 5, 80, 0);
+            PdfPageSections.Settings normal = PdfPageSections.defaults();
+            Bitmap original = session.render(0, 10, 20, full, normal, PdfImageFilter.defaults(), () -> true);
+            yes(original.getPixel(0, 0) == 0xffffffff && original.getPixel(0, 5) == rawPaper);
+            Bitmap filtered = session.render(0, 10, 20, full, normal, enhanced, () -> true);
+            int paper = filtered.getPixel(0, 5);
+            yes(paper != rawPaper && filtered.getPixel(0, 0) == paper && filtered.getPixel(0, 19) == paper);
+            yes((filtered.getPixel(5, 10) & 255) < (paper & 255));
+            PdfPageSections.Settings separated = new PdfPageSections.Settings(true, .2f, .2f);
+            Bitmap split = session.render(0, 10, 20, full, separated, enhanced, () -> true);
+            yes(split.getPixel(0, 0) == paper && split.getPixel(0, 4) == paper && split.getPixel(0, 19) == paper);
+            yes((split.getPixel(5, 10) & 255) < (paper & 255));
+            Bitmap strong = session.render(0, 10, 20, full, new PdfPageSections.Settings(true, .2f, .2f, true), enhanced, () -> true);
+            yes(strong.getPixel(0, 0) == paper && strong.getPixel(0, 19) == paper && (strong.getPixel(5, 10) & 255) < (paper & 255));
+            Bitmap gray = session.render(0, 10, 20, full, separated, new PdfImageFilter.Settings(2, 25, 5, 50, 0), () -> true);
+            int grayPaper = gray.getPixel(0, 4);
+            yes(((grayPaper >>> 16) & 255) == ((grayPaper >>> 8) & 255) && ((grayPaper >>> 8) & 255) == (grayPaper & 255));
+            yes(gray.getPixel(0, 0) == grayPaper && gray.getPixel(0, 19) == grayPaper);
+            boolean cancelled = false;
+            try { session.render(0, 10, 20, full, separated, enhanced, () -> false); }
+            catch (CancellationException expected) { cancelled = true; }
+            yes(cancelled); yes(page.getPixel(0, 0) == rawPaper && page.getPixel(5, 5) == ink);
+        }
+        yes(!cache.exists());
+        System.out.println("PASS " + checks + " PdfSession render-order, unchanged original and filtered gap/letterbox checks");
+    }
+}
