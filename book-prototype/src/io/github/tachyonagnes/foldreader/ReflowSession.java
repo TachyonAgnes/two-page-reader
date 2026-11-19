@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Typeface;
+import android.text.Html;
+import android.text.Layout;
+import android.text.SpannableStringBuilder;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
+import java.io.Closeable;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.util.function.BooleanSupplier;
+
+/** Worker-owned text layout; rendered pages share the same layout at all raster resolutions. */
+final class ReflowSession implements Closeable {
+    private final File cachedFile;
+    private final CharSequence content;
+    private StaticLayout layout;
+    private int width, height, inset, paper, ink;
+    private float textSize;
+    private int[] startLines = {0}, offsets = {0};
+
+    ReflowSession(File file, DocumentFormat format, BooleanSupplier active) throws IOException {
+        cachedFile = file; CharSequence value;
+        if (format == DocumentFormat.EPUB) {
+            SpannableStringBuilder book = new SpannableStringBuilder();
+            for (String html : EpubText.read(file, active)) {
+                if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
+                String clean = EpubMarkup.clean(html);
+                if (book.length() > 0) book.append("\n\n");
+                book.append(Html.fromHtml(clean, Html.FROM_HTML_MODE_COMPACT));
+            }
+            for (ForegroundColorSpan span : book.getSpans(0, book.length(), ForegroundColorSpan.class)) book.removeSpan(span);
+            for (BackgroundColorSpan span : book.getSpans(0, book.length(), BackgroundColorSpan.class)) book.removeSpan(span);
+            value = book;
+        } else {
+            String text;
+            try (FileInputStream in = new FileInputStream(file)) { text = TextSource.read(in, TextSource.LIMIT, active); }
+            value = format == DocumentFormat.MARKDOWN ? Html.fromHtml(MarkdownHtml.convert(text), Html.FROM_HTML_MODE_COMPACT) : text;
+        }
+        content = value.length() == 0 ? "（空文档）" : value;
+    }
+    int[] configure(int width, int height, float textSize, int padding, int paper, int ink, BooleanSupplier active) throws IOException {
+        if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
+        int safePadding = Math.max(0, Math.min(padding, Math.max(0, Math.min(width, height) / 4)));
+        if (layout != null && this.width == width && this.height == height && this.inset == safePadding &&
+                this.textSize == textSize && this.paper == paper && this.ink == ink) return offsets;
+        TextPaint paint = new TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setColor(ink); paint.setTextSize(textSize); paint.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        StaticLayout next = StaticLayout.Builder.obtain(content, 0, content.length(), paint, Math.max(1, width - safePadding * 2))
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setLineSpacing(0, 1.35f).build();
+        if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
+        int[] tops = new int[next.getLineCount() + 1];
+        for (int i = 0; i < tops.length; i++) tops[i] = next.getLineTop(i);
+        int[] lines = ReflowPages.lineStarts(tops, Math.max(1, height - safePadding * 2));
+        int[] nextOffsets = new int[lines.length];
+        for (int i = 0; i < lines.length; i++) nextOffsets[i] = next.getLineStart(lines[i]);
+        layout = next; this.width = width; this.height = height; this.inset = safePadding; this.textSize = textSize;
+        this.paper = paper; this.ink = ink; startLines = lines; offsets = nextOffsets; return offsets;
+    }
+    Bitmap render(int page, int targetWidth, int targetHeight, BooleanSupplier active) throws IOException {
+        if (layout == null || page < 0 || page >= startLines.length) throw new IOException("文字书页尚未准备完成");
+        if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
+        Bitmap image = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888);
+        try {
+            image.eraseColor(paper); Canvas canvas = new Canvas(image);
+            canvas.scale(targetWidth / (float)width, targetHeight / (float)height);
+            int endLine = page + 1 < startLines.length ? startLines[page + 1] : layout.getLineCount();
+            int pageBottom = inset + layout.getLineTop(endLine) - layout.getLineTop(startLines[page]);
+            canvas.clipRect(inset, inset, width - inset, Math.min(height - inset, pageBottom));
+            canvas.translate(inset, inset - layout.getLineTop(startLines[page])); layout.draw(canvas);
+            if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
+            return image;
+        } catch (RuntimeException | IOException | OutOfMemoryError error) { image.recycle(); throw error; }
+    }
+    @Override public void close() { layout = null; cachedFile.delete(); }
+}

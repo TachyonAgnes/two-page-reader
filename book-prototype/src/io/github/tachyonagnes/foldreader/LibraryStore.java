@@ -28,13 +28,17 @@ public final class LibraryStore {
     public static final class Import {
         public final String uri, title, copyName, folderKey, folderTitle;
         public final boolean replaceCopy;
+        public final DocumentFormat format;
         public Import(String uri, String title, String copyName, String folderKey, String folderTitle) {
             this(uri, title, copyName, folderKey, folderTitle, false);
         }
         public Import(String uri, String title, String copyName, String folderKey, String folderTitle, boolean replaceCopy) {
+            this(uri, title, copyName, folderKey, folderTitle, replaceCopy, DocumentFormat.identify(title, null));
+        }
+        public Import(String uri, String title, String copyName, String folderKey, String folderTitle, boolean replaceCopy, DocumentFormat format) {
             this.uri = uri; this.title = clean(title); this.copyName = copyName;
             this.folderKey = folderKey == null ? "" : folderKey; this.folderTitle = folderTitle == null ? "单独添加" : folderTitle;
-            this.replaceCopy = replaceCopy;
+            this.replaceCopy = replaceCopy; this.format = format == null ? DocumentFormat.UNKNOWN : format;
         }
     }
     public static final class Book {
@@ -68,6 +72,17 @@ public final class LibraryStore {
                 .putBoolean(k + "favorite", b.favorite).putString(k + "status", b.status.name());
     }
     public Book find(String uri) { synchronized (LOCK) { return uri != null && contains(uri) ? read(uri) : null; } }
+    public DocumentFormat format(String uri) {
+        synchronized (LOCK) {
+            if (uri == null || !contains(uri)) return DocumentFormat.UNKNOWN;
+            try {
+                String stored = prefs.getString(key(uri) + "format", "");
+                if (!stored.isEmpty()) return DocumentFormat.valueOf(stored);
+            } catch (IllegalArgumentException ignored) { }
+            DocumentFormat detected = DocumentFormat.identify(read(uri).title, null);
+            return detected == DocumentFormat.UNKNOWN ? DocumentFormat.PDF : detected;
+        }
+    }
     public List<Book> all() {
         synchronized (LOCK) { List<Book> result = new ArrayList<>(); for (String uri : ids()) result.add(read(uri)); return result; }
     }
@@ -75,7 +90,7 @@ public final class LibraryStore {
     public List<String> addAll(List<Import> imports) {
         List<String> replaced = new ArrayList<>();
         synchronized (LOCK) {
-            Set<String> ids = ids(); Map<String, Book> updates = new HashMap<>();
+            Set<String> ids = ids(); Map<String, Book> updates = new HashMap<>(); Map<String, DocumentFormat> formats = new HashMap<>();
             for (Import item : imports) {
                 if (item.uri == null || item.uri.isEmpty() || item.uri.equals("demo")) continue;
                 Book old = updates.containsKey(item.uri) ? updates.get(item.uri) : ids.contains(item.uri) ? read(item.uri) : null;
@@ -86,9 +101,12 @@ public final class LibraryStore {
                 Book next = new Book(item.uri, item.title, copy, folder, folderTitle, old == null ? 0 : old.page, old == null ? 0 : old.pages,
                         old == null ? 0 : old.lastOpened, old != null && old.favorite, old == null ? LibraryCatalog.Status.UNSET : old.status);
                 updates.put(item.uri, next); ids.add(item.uri);
+                if (item.format != DocumentFormat.UNKNOWN) formats.put(item.uri, item.format);
             }
             if (updates.isEmpty()) return replaced;
-            SharedPreferences.Editor edit = prefs.edit().putStringSet(INDEX, ids); for (Book book : updates.values()) write(edit, book); edit.apply();
+            SharedPreferences.Editor edit = prefs.edit().putStringSet(INDEX, ids); for (Book book : updates.values()) write(edit, book);
+            for (Map.Entry<String, DocumentFormat> entry : formats.entrySet()) edit.putString(key(entry.getKey()) + "format", entry.getValue().name());
+            edit.apply();
         }
         changed(); return replaced;
     }
@@ -135,7 +153,7 @@ public final class LibraryStore {
         synchronized (LOCK) {
             Set<String> ids = ids(); if (uri == null || !ids.remove(uri)) return null;
             removed = read(uri); String k = key(uri); SharedPreferences.Editor edit = prefs.edit().putStringSet(INDEX, ids);
-            for (String field : new String[] {"title", "copy", "folder", "folderTitle", "page", "pages", "opened", "favorite", "status"}) edit.remove(k + field);
+            for (String field : new String[] {"title", "copy", "folder", "folderTitle", "page", "pages", "opened", "favorite", "status", "format"}) edit.remove(k + field);
             edit.apply();
         }
         changed(); return removed;

@@ -38,6 +38,7 @@ import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.text.TextUtils;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -52,6 +53,11 @@ public final class MainActivity extends Activity {
     private final ReadyGate readyGate = new ReadyGate();
     private final PageScrub pageScrub = new PageScrub();
     private PdfSession session; // Only accessed on worker.
+    private ReflowSession reflowSession; // Only accessed on worker.
+    private DocumentFormat documentFormat = DocumentFormat.PDF;
+    private int[] reflowOffsets;
+    private int reflowAnchor, reflowLastFocus = -1, textSizeSp;
+    private boolean reflowOpened, textSizeTracking;
     private SpreadState state;
     private BookView book;
     private TextView title, status, loadingMessage;
@@ -64,6 +70,7 @@ public final class MainActivity extends Activity {
     private FrameLayout readerRoot;
     private final int[] readerLocation = new int[2];
     private LinearLayout settingsPanel;
+    private LinearLayout pdfOptions, textOptions;
     private ImageButton settingsToggle;
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
@@ -96,6 +103,7 @@ public final class MainActivity extends Activity {
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
         library = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE));
         mode = preferences.getInt("mode", 0); coverAlone = preferences.getBoolean("cover", true);
+        textSizeSp = Math.max(14, Math.min(30, preferences.getInt("textSizeSp", 18)));
         orientationMode = preferences.getInt("orientation", 0);
         applyOrientation();
         ui = new ReaderUi(this);
@@ -262,13 +270,32 @@ public final class MainActivity extends Activity {
             @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
         updateSensitivity.run();
-        ui.section(settingsPanel, "PDF 页面");
-        cropSettings = ui.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); settingsPanel.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
+        pdfOptions = new LinearLayout(this); pdfOptions.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(pdfOptions);
+        ui.section(pdfOptions, "PDF 页面");
+        cropSettings = ui.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); pdfOptions.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
         pdfFilterSettings = ui.button("扫描滤镜", false); pdfFilterSettings.setOnClickListener(view -> showPdfFilter());
-        LinearLayout.LayoutParams filterButton = new LinearLayout.LayoutParams(-1, -2); filterButton.topMargin = dp(8); settingsPanel.addView(pdfFilterSettings, filterButton);
+        LinearLayout.LayoutParams filterButton = new LinearLayout.LayoutParams(-1, -2); filterButton.topMargin = dp(8); pdfOptions.addView(pdfFilterSettings, filterButton);
         pdfSectionsSettings = ui.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
-        LinearLayout.LayoutParams sectionsButton = new LinearLayout.LayoutParams(-1, -2); sectionsButton.topMargin = dp(8); settingsPanel.addView(pdfSectionsSettings, sectionsButton);
-        TextView helper = ui.text("横屏与竖屏独立保存，原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); settingsPanel.addView(helper);
+        LinearLayout.LayoutParams sectionsButton = new LinearLayout.LayoutParams(-1, -2); sectionsButton.topMargin = dp(8); pdfOptions.addView(pdfSectionsSettings, sectionsButton);
+        TextView helper = ui.text("横屏与竖屏独立保存，原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); pdfOptions.addView(helper);
+        textOptions = new LinearLayout(this); textOptions.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(textOptions);
+        ui.section(textOptions, "文字排版");
+        TextView textSizeLabel = ui.text("", 13, false); textOptions.addView(textSizeLabel);
+        SeekBar textSize = new SeekBar(this); textSize.setMax(16); textSize.setProgress(textSizeSp - 14); textSize.setKeyProgressIncrement(1);
+        textSize.setProgressTintList(ColorStateList.valueOf(ui.primary)); textSize.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
+        textSize.setThumbTintList(ColorStateList.valueOf(ui.primary)); textSize.setContentDescription("文字大小");
+        textOptions.addView(textSize, new LinearLayout.LayoutParams(-1, dp(48)));
+        textSizeLabel.setText("文字大小 " + textSizeSp + " sp · 重新排版时保留阅读位置");
+        textSize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar bar) { textSizeTracking = true; }
+            @Override public void onStopTrackingTouch(SeekBar bar) { textSizeTracking = false; if (documentFormat.reflowable()) renderCurrent(); }
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                textSizeSp = progress + 14; textSizeLabel.setText("文字大小 " + textSizeSp + " sp · 重新排版时保留阅读位置");
+                preferences.edit().putInt("textSizeSp", textSizeSp).apply();
+                if (!textSizeTracking && documentFormat.reflowable() && state != null) renderCurrent();
+            }
+        });
+        textOptions.setVisibility(View.GONE);
         Button demo = button("打开翻书示例"); demo.setOnClickListener(view -> openDocument(null, false)); settingsPanel.addView(demo, new LinearLayout.LayoutParams(-1, -2));
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             // Transient system bars must not resize the book or cancel a turn.
@@ -467,15 +494,17 @@ public final class MainActivity extends Activity {
         final PdfPageSections.Settings sections = loadPdfSections(profile);
         final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, sourceKey);
         final int[] indexes = {snapshot.left, snapshot.right};
+        final boolean text = documentFormat.reflowable();
         final java.util.function.BooleanSupplier active = () -> generation.get() == token && magnifierGeneration.get() == ticket;
         worker.execute(() -> {
-            if (!active.getAsBoolean() || session == null) return;
+            if (!active.getAsBoolean() || (text ? reflowSession == null : session == null)) return;
             Map<Integer, Bitmap> result = new HashMap<>();
             try {
                 for (int index : indexes) {
                     if (index < 0) continue;
                     if (!active.getAsBoolean()) { recycle(result); return; }
-                    result.put(index, session.render(index, size[0], size[1], pageSettings, sections, filter, active));
+                    result.put(index, text ? reflowSession.render(index, size[0], size[1], active) :
+                            session.render(index, size[0], size[1], pageSettings, sections, filter, active));
                 }
                 if (!active.getAsBoolean()) { recycle(result); return; }
                 runOnUiThread(() -> {
@@ -498,7 +527,9 @@ public final class MainActivity extends Activity {
     private void openDocument(Uri uri, boolean restore) {
         closeMagnifier();
         savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); showLoading("正在准备书页…");
-        title.setText(uri == null ? "翻书示例" : "正在打开 PDF"); updateControls();
+        reflowOffsets = null; reflowLastFocus = -1; reflowOpened = false; documentFormat = DocumentFormat.PDF;
+        pdfOptions.setVisibility(View.GONE); textOptions.setVisibility(View.GONE);
+        title.setText(uri == null ? "翻书示例" : "正在打开书籍"); updateControls();
         final int token = generation.incrementAndGet();
         final String key = uri == null ? "demo" : uri.toString();
         worker.execute(() -> {
@@ -506,6 +537,7 @@ public final class MainActivity extends Activity {
             File staged = null;
             try {
                 if (session != null) { session.close(); session = null; }
+                if (reflowSession != null) { reflowSession.close(); reflowSession = null; }
                 final LibraryStore.Book savedBook = uri == null ? null : library.find(key);
                 String name = "原创示例 · 真实 PDF";
                 if (uri == null) {
@@ -513,7 +545,7 @@ public final class MainActivity extends Activity {
                     DemoPdf.create(staged);
                 } else {
                     try (InputStream input = LibraryAccess.open(getApplicationContext(), savedBook, uri)) {
-                        staged = DocumentFiles.copy(input, getCacheDir(), () -> generation.get() == token);
+                        staged = DocumentFiles.copy(input, getCacheDir(), () -> generation.get() == token, ".bin");
                     }
                     name = savedBook == null ? "本地 PDF" : savedBook.title;
                     try (Cursor cursor = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
@@ -521,27 +553,43 @@ public final class MainActivity extends Activity {
                     } catch (RuntimeException ignored) { }
                 }
                 if (generation.get() != token) return;
-                session = new PdfSession(staged); staged = null;
-                final int count = session.pageCount(); final String label = name;
+                String mime = "";
+                if (uri != null) try { mime = getContentResolver().getType(uri); } catch (RuntimeException ignored) { }
+                DocumentFormat chosen = uri == null ? DocumentFormat.PDF : savedBook == null ? DocumentFormat.identify(name, mime) : library.format(key);
+                if (chosen == DocumentFormat.UNKNOWN) throw new IOException("不支持此文件格式");
+                if (chosen == DocumentFormat.PDF) session = new PdfSession(staged);
+                else reflowSession = new ReflowSession(staged, chosen, () -> generation.get() == token);
+                staged = null;
+                final DocumentFormat format = chosen;
+                final int count = format.reflowable() ? 1 : session.pageCount(); final String label = name;
                 if (count < 1) throw new java.io.IOException("文档没有页面");
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     sourceKey = key; documentName = label; coverAlone = PagePairingPreferences.load(preferences, key);
+                    documentFormat = format; pdfOptions.setVisibility(format == DocumentFormat.PDF ? View.VISIBLE : View.GONE);
+                    textOptions.setVisibility(format.reflowable() ? View.VISIBLE : View.GONE);
+                    reflowOffsets = null; reflowLastFocus = -1; reflowOpened = false;
+                    reflowAnchor = restore ? preferences.getInt(reflowKey(key), 0) : 0;
                     updatingPairing = true;
                     try { pairing.select(coverAlone ? 0 : 1); } finally { updatingPairing = false; }
                     updatePairingSummary(); state = new SpreadState(count, coverAlone);
                     int initial = key.equals("demo") && count > 2 ? 1 : 0;
-                    if (restore && savedBook != null) initial = savedBook.page;
+                    if (format.reflowable()) initial = 0;
+                    else if (restore && savedBook != null) initial = savedBook.page;
                     else if (restore && key.equals(preferences.getString("source", ""))) initial = preferences.getInt("page", initial);
                     state.jumpTo(initial);
-                    if (uri != null) library.opened(key, label, state.focusedPage(), count, System.currentTimeMillis());
+                    if (uri != null && !format.reflowable()) library.opened(key, label, state.focusedPage(), count, System.currentTimeMillis());
                     book.setState(state); title.setText(label); renderCurrent();
+                    if (format == DocumentFormat.EPUB) Toast.makeText(this, "EPUB 文字试读：插图、复杂样式和固定版式暂不支持", Toast.LENGTH_LONG).show();
                 });
             } catch (Exception | OutOfMemoryError error) {
                 if (session != null) { session.close(); session = null; }
+                if (reflowSession != null) { reflowSession.close(); reflowSession = null; }
+                String message = error.getMessage();
+                final String detail = message != null && (message.startsWith("EPUB") || message.startsWith("暂不支持") || message.startsWith("文本") || message.startsWith("文件不像") || message.startsWith("不支持")) ? message : "无法打开此文档，请重新选择书籍或打开示例。";
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
-                    status.setText("无法打开此文档，请重新选择 PDF 或打开示例。"); status.setVisibility(View.VISIBLE); title.setText("打开失败"); setLoading(false); updateControls(); setControlsVisible(true); setSettingsExpanded(true);
+                    status.setText(detail); status.setVisibility(View.VISIBLE); title.setText("打开失败"); setLoading(false); updateControls(); setControlsVisible(true); setSettingsExpanded(true);
                 });
             } finally { if (staged != null) staged.delete(); }
         });
@@ -549,6 +597,7 @@ public final class MainActivity extends Activity {
     private void renderCurrent() { renderCurrent(false); }
     private void renderCurrent(boolean jumping) {
         if (state == null || book == null || book.getWidth() <= 0 || book.getHeight() <= 0 || isDestroyed()) return;
+        if (documentFormat.reflowable()) { renderReflow(jumping); return; }
         book.interrupt();
         boolean single = mode == 1 || (mode == 0 && book.getWidth() / getResources().getDisplayMetrics().density < 600);
         if (single != state.isSinglePage()) state.setSinglePage(single);
@@ -584,6 +633,61 @@ public final class MainActivity extends Activity {
             }
         });
     }
+    private void renderReflow(boolean jumping) {
+        noteReflowFocus(); book.interrupt();
+        final boolean single = mode == 1 || (mode == 0 && book.getWidth() / getResources().getDisplayMetrics().density < 600);
+        book.setPageRatio(0);
+        float[] leaf = PageLayout.leaf(book.getWidth(), book.getHeight(), single, 0);
+        int[] raster = PageLayout.raster(leaf[0], leaf[1]); final int width = raster[0], height = raster[1];
+        float rasterScale = width / leaf[0];
+        final float font = Math.max(1, textSizeSp * getResources().getDisplayMetrics().scaledDensity * rasterScale);
+        final int padding = Math.max(0, Math.round(dp(18) * rasterScale));
+        final int paper = ui.surface, ink = ui.ink, anchor = reflowAnchor;
+        final int token = generation.incrementAndGet();
+        showLoading(jumping ? "正在跳转…" : "正在准备书页…"); updateControls();
+        worker.execute(() -> {
+            if (generation.get() != token || reflowSession == null) return;
+            try {
+                int[] pages = reflowSession.configure(width, height, font, padding, paper, ink, () -> generation.get() == token);
+                runOnUiThread(() -> {
+                    if (generation.get() != token || isDestroyed()) return;
+                    boolean changedLayout = reflowOffsets != pages || state.pageCount != pages.length || state.isSinglePage() != single;
+                    reflowOffsets = pages;
+                    if (changedLayout) {
+                        cancelPageScrub(); state = new SpreadState(pages.length, coverAlone); state.setSinglePage(single);
+                        state.jumpTo(ReflowPages.pageForOffset(pages, anchor)); reflowLastFocus = state.focusedPage(); book.setState(state);
+                    }
+                    if (!reflowOpened && !"demo".equals(sourceKey)) {
+                        library.opened(sourceKey, documentName, state.focusedPage(), pages.length, System.currentTimeMillis()); reflowOpened = true;
+                    }
+                    savePosition(); updateControls();
+                    final int first = Math.max(0, (state.leftPage() < 0 ? -1 : state.leftPage()) - 2);
+                    final int last = Math.min(state.pageCount - 1, (state.leftPage() < 0 ? -1 : state.leftPage()) + 3);
+                    worker.execute(() -> {
+                        if (generation.get() != token || reflowSession == null) return;
+                        Map<Integer, Bitmap> result = new HashMap<>();
+                        try {
+                            for (int page = first; page <= last; page++) {
+                                if (generation.get() != token) { recycle(result); return; }
+                                result.put(page, reflowSession.render(page, width, height, () -> generation.get() == token));
+                            }
+                            runOnUiThread(() -> {
+                                if (generation.get() != token || isDestroyed()) { recycle(result); return; }
+                                readyGate.await(token); book.setPages(result); finishReadyFrame();
+                            });
+                        } catch (Exception | OutOfMemoryError error) { recycle(result); reflowError(token); }
+                    });
+                });
+            } catch (Exception | OutOfMemoryError error) { reflowError(token); }
+        });
+    }
+    private void reflowError(int token) {
+        runOnUiThread(() -> {
+            if (generation.get() != token || isDestroyed()) return;
+            status.setText("文字书页暂时无法排版，可调整布局或重新选择文件。"); status.setVisibility(View.VISIBLE);
+            setLoading(false); book.setBusy(true); updateControls(); setControlsVisible(true); setSettingsExpanded(true);
+        });
+    }
     private void finishReadyFrame() {
         if (book == null || !readyGate.complete(generation.get(), book.isFrameReady())) return;
         setLoading(false); status.setText(""); status.setVisibility(View.GONE);
@@ -607,7 +711,7 @@ public final class MainActivity extends Activity {
         try {
             return new PageLayout.Settings(preferences.getInt(key + "crop", 1), preferences.getFloat(key + "ratio", 0),
                     preferences.getFloat(key + "left", 0), preferences.getFloat(key + "top", 0),
-                    preferences.getFloat(key + "right", 0), preferences.getFloat(key + "bottom", 0), preferences.getBoolean(key + "mirrorEven", false));
+                    preferences.getFloat(key + "right", 0), preferences.getFloat(key + "bottom", 0), preferences.getBoolean(key + "mirrorEven", true));
         } catch (IllegalArgumentException error) { return PageLayout.defaults(); }
     }
     private PdfPageSections.Settings loadPdfSections(String key) {
@@ -735,7 +839,7 @@ public final class MainActivity extends Activity {
         book.interrupt();
         LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(24), dp(8), dp(24), dp(8));
         TextView hint = ui.text("输入页码，范围 1–" + state.pageCount, 14, false); hint.setPadding(0, 0, 0, dp(12)); content.addView(hint);
-        EditText input = new EditText(this); ui.field(input); input.setInputType(InputType.TYPE_CLASS_NUMBER); input.setContentDescription("目标 PDF 页码"); input.setHint("页码"); content.addView(input);
+        EditText input = new EditText(this); ui.field(input); input.setInputType(InputType.TYPE_CLASS_NUMBER); input.setContentDescription("目标页码"); input.setHint("页码"); content.addView(input);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("跳转页码").setView(content).setNegativeButton("取消", null).setPositiveButton("前往", null).create();
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 420);
@@ -748,9 +852,19 @@ public final class MainActivity extends Activity {
             });
         }); pageDialog = dialog; dialog.show();
     }
+    private static String reflowKey(String source) { return "reflow." + source.length() + ":" + source + ".offset"; }
+    private void noteReflowFocus() {
+        if (!documentFormat.reflowable() || reflowOffsets == null || state == null) return;
+        int focus = Math.max(0, Math.min(reflowOffsets.length - 1, state.focusedPage()));
+        if (focus != reflowLastFocus) { reflowAnchor = reflowOffsets[focus]; reflowLastFocus = focus; }
+    }
     private void savePosition() {
         if (state != null && preferences != null) {
-            preferences.edit().putString("source", sourceKey).putInt("page", state.focusedPage()).apply();
+            if (documentFormat.reflowable() && reflowOffsets == null) return;
+            noteReflowFocus();
+            SharedPreferences.Editor edit = preferences.edit().putString("source", sourceKey).putInt("page", state.focusedPage());
+            if (documentFormat.reflowable()) edit.putInt(reflowKey(sourceKey), reflowAnchor);
+            edit.apply();
             if (library != null && !"demo".equals(sourceKey)) library.saveProgress(sourceKey, state.focusedPage(), state.pageCount);
         }
     }
@@ -761,7 +875,7 @@ public final class MainActivity extends Activity {
             waitForReadyFrame();
         }
     }
-    @Override protected void onPause() { cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
+    @Override protected void onPause() { closeMagnifier(); cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
@@ -782,7 +896,10 @@ public final class MainActivity extends Activity {
         if (filterDialog != null && filterDialog.isOpen()) filterDialog.dismiss();
         if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();
         generation.incrementAndGet(); if (book != null) book.release();
-        worker.execute(() -> { if (session != null) { session.close(); session = null; } }); worker.shutdown();
+        worker.execute(() -> {
+            if (session != null) { session.close(); session = null; }
+            if (reflowSession != null) { reflowSession.close(); reflowSession = null; }
+        }); worker.shutdown();
         super.onDestroy();
     }
 }

@@ -94,6 +94,7 @@ public final class CoreTests {
         float anchorX = before[0] + (before[2] - before[0]) / 3, anchorY = before[1] + .6f * (before[3] - before[1]);
         anchored.zoomAt(1.5f, 100, 120, 1000, 1400, 300, 200); float[] after = anchored.region(1000, 1400, 300, 200);
         near(anchorX, after[0] + (after[2] - after[0]) / 3); near(anchorY, after[1] + .6f * (after[3] - after[1]));
+        yes(PageLayout.defaults().mirrorEven);
         LensGeometry lens = new LensGeometry(0, 0, 1000, 1600); lens.aim(50, 70);
         float[] placed = lens.layout(1000, 1600, 0, 0, 0, 0, 200, 8);
         near(8, placed[0]); near(8, placed[1]); near(200, placed[2]); near(50, lens.targetX()); near(70, lens.targetY());

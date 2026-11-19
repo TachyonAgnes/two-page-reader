@@ -42,7 +42,7 @@ public final class PageLayout {
     public static boolean mirrored(int cropMode, boolean mirrorEven, int pageIndex) {
         return cropMode == 2 && mirrorEven && (pageIndex & 1) == 1;
     }
-    public static Settings defaults() { return new Settings(1, 0, 0, 0, 0, 0); }
+    public static Settings defaults() { return new Settings(1, 0, 0, 0, 0, 0, true); }
     public static String orientationKey(int width, int height) { return width > height ? "landscape" : "portrait"; }
     public static Bounds detect(int[] pixels, int width, int height) {
         if (width < 1 || height < 1 || pixels.length != width * height) throw new IllegalArgumentException("Invalid image");

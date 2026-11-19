@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import java.io.*;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+
+public final class ReflowTests {
+    private static int checks;
+    private static void yes(boolean condition) { checks++; if (!condition) throw new AssertionError("check " + checks); }
+    private static String decode(byte[] bytes) throws IOException { return TextSource.read(new ByteArrayInputStream(bytes), 10000, () -> true); }
+    private static void entry(ZipOutputStream zip, String name, String content) throws IOException {
+        zip.putNextEntry(new ZipEntry(name)); zip.write(content.getBytes(StandardCharsets.UTF_8)); zip.closeEntry();
+    }
+    private static File epub(String extraMeta, boolean encrypted) throws IOException {
+        File file = Files.createTempFile("fold-epub-test", ".epub").toFile();
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(file))) {
+            entry(zip, "META-INF/container.xml", "<container xmlns='urn:oasis:names:tc:opendocument:xmlns:container'><rootfiles><rootfile full-path='OPS/book.opf'/></rootfiles></container>");
+            entry(zip, "OPS/book.opf", "<package xmlns='http://www.idpf.org/2007/opf'><metadata>" + extraMeta + "</metadata><manifest>" +
+                    "<item id='one' href='text/caf%C3%A9.xhtml' media-type='application/xhtml+xml'/>" +
+                    "<item id='two' href='../two.xhtml' media-type='application/xhtml+xml'/>" +
+                    "<item id='other' href='ignored.xhtml' media-type='application/xhtml+xml'/></manifest>" +
+                    "<spine><itemref idref='two'/><itemref idref='other' linear='no'/><itemref idref='one'/></spine></package>");
+            entry(zip, "OPS/text/café.xhtml", "<html><body>第一章</body></html>");
+            entry(zip, "two.xhtml", "<html><body>第二章</body></html>");
+            if (encrypted) entry(zip, "META-INF/encryption.xml", "<encryption/>");
+        }
+        return file;
+    }
+    public static void main(String[] args) throws Exception {
+        yes(DocumentFormat.identify("中文.TXT", "application/octet-stream") == DocumentFormat.TEXT);
+        yes(DocumentFormat.identify("README.markdown", null) == DocumentFormat.MARKDOWN);
+        yes(DocumentFormat.identify("没有扩展名", "application/epub+zip") == DocumentFormat.EPUB);
+        yes(DocumentFormat.identify("没有扩展名", "application/x-markdown") == DocumentFormat.MARKDOWN);
+        yes(DocumentFormat.identify("pic.png", "image/png") == DocumentFormat.UNKNOWN);
+        yes(decode("中文\r\n下一行".getBytes(StandardCharsets.UTF_8)).equals("中文\n下一行"));
+        yes(decode("中文".getBytes(Charset.forName("GB18030"))).equals("中文"));
+        byte[] utf16 = "中文".getBytes(StandardCharsets.UTF_16); yes(decode(utf16).equals("中文"));
+        boolean rejected = false;
+        try { decode(new byte[] {0,0,1,2,3,4}); } catch (IOException expected) { rejected = true; } yes(rejected);
+        rejected = false;
+        try { TextSource.read(new ByteArrayInputStream(new byte[11]), 10, () -> true); } catch (IOException expected) { rejected = true; } yes(rejected);
+        rejected = false;
+        try { TextSource.read(new ByteArrayInputStream(new byte[] {1}), 10, () -> false); } catch (InterruptedIOException expected) { rejected = true; } yes(rejected);
+        String markdown = MarkdownHtml.convert("# 标题\n普通 **重点** 和 `代码`\n<script>\n- 列表");
+        yes(markdown.contains("<h1>标题</h1>") && markdown.contains("<b>重点</b>") && markdown.contains("<tt>代码</tt>"));
+        yes(markdown.contains("&lt;script&gt;") && markdown.contains("• 列表"));
+        String clean = EpubMarkup.clean("<HEAD><title>隐藏</title></HEAD><p>正文</p><img alt='a > b' src='x'><svg><path/></svg><script>隐藏</script>");
+        yes(clean.contains("正文") && clean.contains("[插图暂不支持]") && clean.contains("[矢量插图暂不支持]") && !clean.contains("隐藏"));
+        DocumentBuilderFactory androidLike = new DocumentBuilderFactory() {
+            private final DocumentBuilderFactory delegate = DocumentBuilderFactory.newInstance();
+            public DocumentBuilder newDocumentBuilder() throws ParserConfigurationException { delegate.setNamespaceAware(isNamespaceAware()); return delegate.newDocumentBuilder(); }
+            public void setAttribute(String name, Object value) { throw new IllegalArgumentException(name); }
+            public Object getAttribute(String name) { throw new IllegalArgumentException(name); }
+            public void setFeature(String name, boolean value) throws ParserConfigurationException { throw new ParserConfigurationException(name); }
+            public boolean getFeature(String name) throws ParserConfigurationException { throw new ParserConfigurationException(name); }
+        };
+        yes(EpubText.xml("<root xmlns='urn:test'><child/></root>", androidLike).getElementsByTagNameNS("*", "child").getLength() == 1);
+        rejected = false;
+        try { EpubText.xml("<!DOCTYPE root [<!ENTITY x SYSTEM 'file:///secret'>]><root>&x;</root>", androidLike); } catch (IOException expected) { rejected = true; } yes(rejected);
+        int[] tops = {0,10,30,45,50}; int[] starts = ReflowPages.lineStarts(tops, 30);
+        yes(Arrays.equals(starts, new int[] {0,2}));
+        yes(ReflowPages.pageForOffset(new int[] {0,12,27,40}, 26) == 1);
+        yes(ReflowPages.pageForOffset(new int[] {0,12,27,40}, 40) == 3);
+        yes(ReflowPages.pageForOffset(new int[] {0,12,27,40}, 100) == 3);
+        Random random = new Random(23);
+        for (int run = 0; run < 200; run++) {
+            int count = 1 + random.nextInt(100), height = 20 + random.nextInt(100); int[] lines = new int[count + 1];
+            for (int i = 0; i < count; i++) lines[i+1] = lines[i] + 1 + random.nextInt(height);
+            int[] breaks = ReflowPages.lineStarts(lines, height); yes(breaks[0] == 0);
+            for (int i = 0; i < breaks.length; i++) {
+                int end = i + 1 < breaks.length ? breaks[i+1] : count;
+                yes(end > breaks[i] && lines[end] - lines[breaks[i]] <= height);
+                if (end < count) yes(lines[end+1] - lines[breaks[i]] > height);
+            }
+        }
+        File book = epub("", false);
+        try {
+            List<String> chapters = EpubText.read(book, () -> true);
+            yes(chapters.size() == 2 && chapters.get(0).contains("第二章") && chapters.get(1).contains("第一章"));
+            yes(EpubText.resolve("OPS/book.opf", "text/caf%C3%A9.xhtml#part").equals("OPS/text/café.xhtml"));
+            rejected = false; try { EpubText.resolve("OPS/book.opf", "../../outside.xhtml"); } catch (IOException expected) { rejected = true; } yes(rejected);
+            rejected = false; try { EpubText.resolve("OPS/book.opf", "https://example.com/a"); } catch (IOException expected) { rejected = true; } yes(rejected);
+        } finally { book.delete(); }
+        for (File unsupported : new File[] {epub("<meta property='rendition:layout'>pre-paginated</meta>", false), epub("", true)}) {
+            try { rejected = false; try { EpubText.read(unsupported, () -> true); } catch (IOException expected) { rejected = true; } yes(rejected); }
+            finally { unsupported.delete(); }
+        }
+        System.out.println("PASS " + checks + " format, encoding, Markdown, EPUB spine and pagination checks");
+    }
+}

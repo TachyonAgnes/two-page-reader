@@ -165,13 +165,14 @@ public final class LibraryActivity extends Activity {
     }
     private void handleBack() { if (tab == 2 && folderKey != null) { folderKey = null; folderTitle = null; refresh(); } else finish(); }
     private void addMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(this, anchor); menu.getMenu().add("选择 PDF 文件"); menu.getMenu().add("添加 PDF 文件夹"); menu.getMenu().add("打开翻书示例");
+        PopupMenu menu = new PopupMenu(this, anchor); menu.getMenu().add("选择书籍文件"); menu.getMenu().add("添加书籍文件夹"); menu.getMenu().add("打开翻书示例");
         menu.setOnMenuItemClickListener(item -> {
-            if (item.getTitle().equals("选择 PDF 文件")) {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE);
+            if (item.getTitle().equals("选择书籍文件")) {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/pdf", "application/epub+zip", "application/x-epub+zip", "application/zip", "application/x-markdown", "application/octet-stream", "text/*"});
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 startActivityForResult(intent, PICK_FILES);
-            } else if (item.getTitle().equals("添加 PDF 文件夹")) {
+            } else if (item.getTitle().equals("添加书籍文件夹")) {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 startActivityForResult(intent, PICK_FOLDER);
@@ -212,7 +213,7 @@ public final class LibraryActivity extends Activity {
         sortButton.setText(byName ? "按书名" : "按最近"); sortButton.setContentDescription(byName ? "按书名排序，点击切换" : "按最近打开排序，点击切换");
         count.setText((tab == 2 && folderKey != null && folderTitle != null ? folderTitle + " · " : "") + rows.size() + (tab == 2 && folderKey == null ? " 个文件夹" : " 本"));
         boolean noMatches = !query.trim().isEmpty() || (tab == 1 && filter != LibraryCatalog.Filter.ALL);
-        empty.setText(noMatches ? "没有找到符合条件的书。" : tab == 0 ? "还没有最近阅读。\n点击右上角添加 PDF。" : tab == 2 && folderKey != null ? "此文件夹暂无书籍。" : tab == 2 ? "还没有文件夹。\n可以从右上角添加。" : "书库还是空的。\n点击右上角添加 PDF 文件或文件夹。");
+        empty.setText(noMatches ? "没有找到符合条件的书。" : tab == 0 ? "还没有最近阅读。\n点击右上角添加书籍。" : tab == 2 && folderKey != null ? "此文件夹暂无书籍。" : tab == 2 ? "还没有文件夹。\n可以从右上角添加。" : "书库还是空的。\n点击右上角添加书籍文件或文件夹。");
         empty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE); list.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
         adapter.notifyDataSetChanged();
     }
@@ -243,7 +244,8 @@ public final class LibraryActivity extends Activity {
             List<LibraryImport.Selection> selections = new ArrayList<>();
             for (Selected item : chosen) selections.add(new LibraryImport.Selection(item.uri.toString(), item.persisted));
             LibraryImport.Result result = LibraryImport.files(selections, new LibraryImport.Source() {
-                @Override public String title(String uri) { return displayName(context, Uri.parse(uri), "本地 PDF"); }
+                @Override public String title(String uri) { return displayName(context, Uri.parse(uri), "本地书籍"); }
+                @Override public String mime(String uri) { try { return context.getContentResolver().getType(Uri.parse(uri)); } catch (RuntimeException ignored) { return ""; } }
                 @Override public InputStream open(String uri) throws IOException { return context.getContentResolver().openInputStream(Uri.parse(uri)); }
             }, owned, catalog);
             postResult(view, "已添加 " + result.added + " 本" + (result.failed > 0 ? "，" + result.failed + " 本未能添加" : "") + (result.copied > 0 ? "；部分文件已保存在应用中" : ""));
@@ -340,7 +342,7 @@ public final class LibraryActivity extends Activity {
             if (recycled == null || !(recycled.getTag() instanceof Holder)) {
                 holder = new Holder(); holder.row = row(); holder.row.setPadding(dp(8), dp(8), dp(8), dp(8)); holder.row.setBackground(ui.shape(ui.surface, 12));
                 FrameLayout cover = new FrameLayout(LibraryActivity.this); cover.setBackground(ui.shape(ui.tonal, 8)); cover.setClipToOutline(true);
-                TextView placeholder = ui.text("PDF", 13, true); placeholder.setGravity(Gravity.CENTER); cover.addView(placeholder, new FrameLayout.LayoutParams(-1, -1));
+                holder.format = ui.text("PDF", 13, true); holder.format.setGravity(Gravity.CENTER); cover.addView(holder.format, new FrameLayout.LayoutParams(-1, -1));
                 holder.cover = new ImageView(LibraryActivity.this); holder.cover.setScaleType(ImageView.ScaleType.FIT_CENTER); holder.cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 cover.addView(holder.cover, new FrameLayout.LayoutParams(-1, -1)); holder.row.addView(cover, new LinearLayout.LayoutParams(dp(56), dp(76)));
                 LinearLayout text = new LinearLayout(LibraryActivity.this); text.setOrientation(LinearLayout.VERTICAL); LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1); textParams.leftMargin = dp(14); holder.row.addView(text, textParams);
@@ -349,15 +351,16 @@ public final class LibraryActivity extends Activity {
                 holder.more = ui.icon("more", "更多操作"); holder.more.setFocusable(false); holder.row.addView(holder.more);
                 holder.row.setTag(holder);
             } else holder = (Holder)recycled.getTag();
-            LibraryStore.Book book = item.book; holder.title.setText(book.title);
+            LibraryStore.Book book = item.book; holder.title.setText(book.title); holder.format.setText(store.format(book.uri).label());
             String detail = book.pages > 0 ? "第 " + (book.page + 1) + " / " + book.pages + " 页 · " + Math.min(100, (int)(((long)book.page + 1) * 100 / book.pages)) + "%" : book.lastOpened > 0 ? "上次第 " + (book.page + 1) + " 页" : "未开始";
             if (book.status != LibraryCatalog.Status.UNSET) detail += " · " + book.status.label; if (book.favorite) detail += " · 已收藏";
             holder.detail.setText(detail); holder.more.setContentDescription(book.title + "，更多操作"); holder.more.setOnClickListener(view -> bookMenu(view, book));
             bindCover(holder.cover, book); return holder.row;
         }
     }
-    private static final class Holder { LinearLayout row; ImageView cover; TextView title, detail; ImageButton more; }
+    private static final class Holder { LinearLayout row; ImageView cover; TextView title, detail, format; ImageButton more; }
     private void bindCover(ImageView target, LibraryStore.Book book) {
+        if (store.format(book.uri) != DocumentFormat.PDF) { target.setImageBitmap(null); target.setVisibility(View.INVISIBLE); return; }
         String key = book.uri + "\n" + (book.copyName == null ? "" : book.copyName); target.setTag(key);
         Bitmap cached = covers.get(key); target.setImageBitmap(cached); target.setVisibility(cached == null ? View.INVISIBLE : View.VISIBLE);
         if (cached != null || coverFailed.contains(key) || !coverPending.add(key)) return;

@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -43,8 +42,8 @@ public final class LibraryScan {
                 for (Node item : children) {
                     if (item.directory) {
                         if (item.id != null && !visited.contains(item.id)) pending.addLast(new Folder(item.id, folder.label + " / " + item.name));
-                    } else if (item.uri != null && ("application/pdf".equalsIgnoreCase(item.mime) || item.name.toLowerCase(Locale.ROOT).endsWith(".pdf"))) {
-                        if (!found.containsKey(item.uri)) found.put(item.uri, new LibraryStore.Import(item.uri, item.name, null, folderKey, folder.label));
+                    } else if (item.uri != null && DocumentFormat.identify(item.name, item.mime) != DocumentFormat.UNKNOWN) {
+                        if (!found.containsKey(item.uri)) found.put(item.uri, new LibraryStore.Import(item.uri, item.name, null, folderKey, folder.label, false, DocumentFormat.identify(item.name, item.mime)));
                     }
                 }
             } catch (IOException | RuntimeException unavailable) { failures++; }

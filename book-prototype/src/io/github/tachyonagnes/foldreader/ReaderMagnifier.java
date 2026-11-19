@@ -37,7 +37,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         this.bookLeft = bookLeft; this.bookTop = bookTop; this.bookWidth = bookWidth; this.bookHeight = bookHeight;
         this.safeLeft = safeLeft; this.safeTop = safeTop; this.safeRight = safeRight; this.safeBottom = safeBottom;
         geometry = new LensGeometry(bookLeft, bookTop, bookWidth, bookHeight); geometry.aim(targetX, targetY);
-        setClipChildren(false); setClipToPadding(false); setClickable(false); setMotionEventSplittingEnabled(false);
+        setClipChildren(false); setClipToPadding(false); setClickable(false); setSaveEnabled(false); setSaveFromParentEnabled(false); setMotionEventSplittingEnabled(false);
         lens = new LensView(context); addView(lens, new LayoutParams(ui.dp(200), ui.dp(200), Gravity.TOP | Gravity.LEFT));
         marker = new AimMarker(context, ui.primary); marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(marker, new LayoutParams(ui.dp(18), ui.dp(18), Gravity.TOP | Gravity.LEFT));

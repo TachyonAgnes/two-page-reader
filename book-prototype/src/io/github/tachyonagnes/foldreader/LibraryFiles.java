@@ -12,10 +12,10 @@ public final class LibraryFiles {
     public LibraryFiles(File appFiles) { directory = new File(appFiles, "library-files"); }
     public File copy(InputStream input, BooleanSupplier active) throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create library storage");
-        return DocumentFiles.copy(input, directory, active).getCanonicalFile();
+        return DocumentFiles.copy(input, directory, active, ".bin").getCanonicalFile();
     }
     public File resolve(String name) {
-        if (name == null || !name.startsWith("fold-reader-") || !name.endsWith(".pdf") || !new File(name).getName().equals(name)) return null;
+        if (name == null || !name.startsWith("fold-reader-") || (!name.endsWith(".pdf") && !name.endsWith(".bin")) || !new File(name).getName().equals(name)) return null;
         try {
             File base = directory.getCanonicalFile(), file = new File(base, name).getCanonicalFile();
             return base.equals(file.getParentFile()) ? file : null;

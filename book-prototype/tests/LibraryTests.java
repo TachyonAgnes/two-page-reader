@@ -92,6 +92,9 @@ public final class LibraryTests {
         tree.put("root", Arrays.asList(new LibraryScan.Node("sub", null, "文学", true, ""),
                 new LibraryScan.Node("a", "content://tree/a", "One.PDF", false, "application/octet-stream"),
                 new LibraryScan.Node("x", "content://tree/x", "notes.txt", false, "text/plain"),
+                new LibraryScan.Node("m", "content://tree/m", "notes.MD", false, "application/octet-stream"),
+                new LibraryScan.Node("e", "content://tree/e", "novel", false, "application/epub+zip"),
+                new LibraryScan.Node("u", "content://tree/u", "image.png", false, "image/png"),
                 new LibraryScan.Node("broken", null, "不可读取", true, "")));
         tree.put("sub", Arrays.asList(new LibraryScan.Node("root", null, "cycle", true, ""),
                 new LibraryScan.Node("b", "content://tree/b", "Two", false, "application/pdf"),
@@ -99,9 +102,10 @@ public final class LibraryTests {
         LibraryScan.Result scan = LibraryScan.walk("content://tree", "root", "我的书", id -> {
             if (!tree.containsKey(id)) throw new java.io.IOException("not available"); return tree.get(id);
         });
-        yes(scan.books.size() == 2 && scan.failures == 1);
-        yes(scan.books.get(0).folderTitle.equals("我的书") && scan.books.get(1).folderTitle.equals("我的书 / 文学"));
-        yes(!scan.books.get(0).folderKey.equals(scan.books.get(1).folderKey));
+        yes(scan.books.size() == 5 && scan.failures == 1);
+        yes(scan.books.get(0).folderTitle.equals("我的书") && scan.books.get(4).folderTitle.equals("我的书 / 文学"));
+        yes(!scan.books.get(0).folderKey.equals(scan.books.get(4).folderKey));
+        store.addAll(scan.books); yes(store.format("content://tree/e") == DocumentFormat.EPUB && store.format("content://tree/m") == DocumentFormat.MARKDOWN);
         java.io.File importRoot = java.nio.file.Files.createTempDirectory("fold-import-test").toFile();
         try {
             LibraryFiles owned = new LibraryFiles(importRoot); LibraryStore imported = new LibraryStore(new FakePrefs());
@@ -117,9 +121,17 @@ public final class LibraryTests {
             yes(importedResult.added == 2 && importedResult.failed == 1 && importedResult.copied == 1);
             yes(imported.find("permanent").copyName == null);
             String copyName = imported.find("temporary").copyName; java.io.File copy = owned.resolve(copyName);
-            yes(copy != null && Arrays.equals(java.nio.file.Files.readAllBytes(copy.toPath()), new byte[] {7, 8, 9}));
+            yes(copy != null && copyName.endsWith(".bin") && Arrays.equals(java.nio.file.Files.readAllBytes(copy.toPath()), new byte[] {7, 8, 9}));
             LibraryImport.files(Collections.singletonList(new LibraryImport.Selection("temporary", true)), input, owned, imported);
             yes(imported.find("temporary").copyName == null && !copy.exists());
+            LibraryImport.Source markdown = new LibraryImport.Source() {
+                public String title(String uri) { return "无扩展名"; }
+                public String mime(String uri) { return "text/markdown"; }
+                public java.io.InputStream open(String uri) { return new java.io.ByteArrayInputStream(new byte[] {7}); }
+            };
+            LibraryImport.files(Collections.singletonList(new LibraryImport.Selection("markdown", false)), markdown, owned, imported);
+            yes(imported.format("markdown") == DocumentFormat.MARKDOWN);
+            String markdownCopy = imported.find("markdown").copyName; yes(owned.remove(markdownCopy));
             new java.io.File(importRoot, "library-files").delete();
         } finally { importRoot.delete(); }
         System.out.println("PASS " + checks + " library persistence, migration, filtering and concurrent import checks");

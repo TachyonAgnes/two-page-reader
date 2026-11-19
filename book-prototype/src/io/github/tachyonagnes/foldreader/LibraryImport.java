@@ -11,6 +11,7 @@ public final class LibraryImport {
     private LibraryImport() { }
     public interface Source {
         String title(String uri);
+        default String mime(String uri) { return ""; }
         InputStream open(String uri) throws IOException;
     }
     public static final class Selection {
@@ -27,13 +28,15 @@ public final class LibraryImport {
         for (Selection selected : selections) {
             try {
                 String name = source.title(selected.uri), copyName = null;
+                DocumentFormat format = DocumentFormat.identify(name, source.mime(selected.uri));
+                if (format == DocumentFormat.UNKNOWN) throw new IOException("不支持此文件格式");
                 if (!selected.persisted) {
                     try (InputStream input = source.open(selected.uri)) {
                         if (input == null) throw new IOException("Unavailable document");
                         copyName = owned.copy(input, () -> true).getName(); copied++;
                     }
                 }
-                imports.add(new LibraryStore.Import(selected.uri, name, copyName, "", "单独添加", true));
+                imports.add(new LibraryStore.Import(selected.uri, name, copyName, "", "单独添加", true, format));
             } catch (IOException | RuntimeException | OutOfMemoryError error) { failed++; }
         }
         for (String replaced : catalog.addAll(imports)) owned.remove(replaced);

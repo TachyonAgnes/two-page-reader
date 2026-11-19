@@ -2,9 +2,9 @@
 
 这是基于 MJ PDF `V3.1.0` 完整源码与提交历史的独立开发仓库。官方完整源码位于 GitLab，因此这里是导入仓库，不具有 GitHub 原生 fork 关系。为满足 GitHub 大文件限制，历史 ZIP 已迁入 Git LFS；原始历史备份、提交编号映射与许可见 [FORK.md](FORK.md)。
 
-当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、左右双页和围绕中缝翻动的真实正反面纸张，例如 2–3 翻到 4–5。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
+当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载：[v0.1.15-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.15-prototype)。阅读时可从右上角拖出圆角方形悬浮放大镜，松手后保留在目标位置；双指可在 1–5 倍间缩放。当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
+下载：[v0.1.16-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.16-prototype)。新增文字格式第一阶段、调整镜像裁边默认值，并在离开阅读页面时关闭放大镜。当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
 
 以下保留上游 MJ PDF 的介绍，其功能和下载链接属于上游产品。
 
