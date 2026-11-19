@@ -27,6 +27,26 @@ public final class PanZoomGestureTests {
         gesture.touch(event(2,0,new int[]{9},new float[]{49},new float[]{51},1)); yes(pan[0]==8 && pan[1]==10);
         gesture.touch(event(1,0,new int[]{9},new float[]{49},new float[]{51},1));
         gesture.touch(event(2,0,new int[]{9},new float[]{100},new float[]{100},1)); yes(pan[0]==8 && pan[1]==10);
+        View corner = new View(); final boolean[] visible = {false}; final float[] aim = {0,0}; final int[] finishes = {0};
+        MagnifierPull pull = new MagnifierPull(corner, 8, new MagnifierPull.Target() {
+            public boolean begin(float x, float y) { visible[0]=true; return true; }
+            public void move(float x, float y) { aim[0]=x; aim[1]=y; }
+            public void finish() { finishes[0]++; }
+        });
+        pull.touch(event(0,0,new int[]{1},new float[]{980},new float[]{20},1)); yes(corner.pressed && !visible[0]);
+        pull.touch(event(2,0,new int[]{1},new float[]{800},new float[]{200},1)); yes(visible[0] && !corner.pressed);
+        pull.touch(event(1,0,new int[]{1},new float[]{500},new float[]{400},1));
+        yes(visible[0] && aim[0]==500 && aim[1]==400 && finishes[0]==1 && corner.clicks==0);
+        pull.touch(event(0,0,new int[]{1},new float[]{980},new float[]{20},1));
+        pull.touch(event(1,0,new int[]{1},new float[]{980},new float[]{20},1)); yes(corner.clicks==1);
+        visible[0] = false;
+        pull.touch(event(0,0,new int[]{1},new float[]{980},new float[]{20},1));
+        pull.touch(event(1,0,new int[]{1},new float[]{410},new float[]{300},1));
+        yes(visible[0] && aim[0]==410 && aim[1]==300 && finishes[0]==2 && corner.clicks==1);
+        pull.touch(event(0,0,new int[]{1},new float[]{980},new float[]{20},1));
+        pull.touch(event(2,0,new int[]{1},new float[]{800},new float[]{100},1));
+        pull.touch(event(3,0,new int[]{1},new float[]{800},new float[]{100},1));
+        yes(visible[0] && !corner.pressed && finishes[0]==3 && corner.clicks==1);
         System.out.println("PASS " + checks + " pan, pinch and pointer-handoff checks");
     }
 }

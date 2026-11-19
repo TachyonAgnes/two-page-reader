@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $JavaHome) { $JavaHome = 'C:\Program Files (x86)\Android\openjdk\jdk-17.0.14' }
 $testBuild = Join-Path $PSScriptRoot 'build/tests'
 New-Item -ItemType Directory -Force -Path $testBuild | Out-Null
-$coreFiles = @(@('SpreadState.java', 'DocumentFiles.java', 'PageLayout.java', 'TurnDrag.java', 'CurlFrameSpec.java', 'SharedResource.java', 'LatestFrame.java', 'SafeRender.java', 'ReadyGate.java', 'PageScrub.java', 'PdfPageSections.java', 'DetailViewport.java', 'ZoomTransform.java', 'PageSnapshot.java', 'MagnifierPages.java', 'MagnifierResolution.java') | ForEach-Object {
+$coreFiles = @(@('SpreadState.java', 'DocumentFiles.java', 'PageLayout.java', 'TurnDrag.java', 'CurlFrameSpec.java', 'SharedResource.java', 'LatestFrame.java', 'SafeRender.java', 'ReadyGate.java', 'PageScrub.java', 'PdfPageSections.java', 'DetailViewport.java', 'PageSnapshot.java', 'MagnifierPages.java', 'MagnifierResolution.java', 'LensGeometry.java') | ForEach-Object {
     $candidate = Join-Path $PSScriptRoot ('src/io/github/tachyonagnes/foldreader/' + $_)
     if (Test-Path -LiteralPath $candidate) { $candidate }
 })

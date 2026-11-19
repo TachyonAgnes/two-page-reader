@@ -12,5 +12,7 @@ public class MotionEvent {
     public int getPointerId(int index) { return ids[index]; }
     public float getX(int index) { return xs[index]; }
     public float getY(int index) { return ys[index]; }
+    public float getRawX() { return xs[0]; }
+    public float getRawY() { return ys[0]; }
     public int findPointerIndex(int id) { for (int i=0;i<ids.length;i++) if (ids[i]==id) return i; return -1; }
 }

@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -61,10 +62,12 @@ public final class MainActivity extends Activity {
     private TextView pairingSummary;
     private boolean updatingPairing;
     private FrameLayout readerRoot;
+    private final int[] readerLocation = new int[2];
     private LinearLayout settingsPanel;
     private ImageButton settingsToggle;
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
+    private boolean pullingMagnifier;
     private SeekBar readingProgress;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private Button cropSettings, pdfSectionsSettings, pdfFilterSettings;
@@ -102,7 +105,7 @@ public final class MainActivity extends Activity {
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
             @Override public void onBookSizeChanged() {
-                closeMagnifier();
+                syncMagnifierGeometry();
                 cancelPageScrub();
                 if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
                 if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
@@ -184,8 +187,25 @@ public final class MainActivity extends Activity {
         loadingMessage = ui.text("", 12, false); loadingMessage.setTextColor(ui.ink); loadingMessage.setSingleLine(true); loadingMessage.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-2, -2); messageParams.leftMargin = dp(6); loadingNotice.addView(loadingMessage, messageParams);
         root.addView(loadingNotice, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT));
-        magnifierButton = ui.icon("magnify", "放大当前书页"); magnifierButton.setBackground(ui.toggleBackground(true));
+        magnifierButton = ui.icon("magnify", "拖出放大镜，或点按放大当前书页"); magnifierButton.setBackground(ui.toggleBackground(true));
         magnifierButton.setElevation(dp(9)); magnifierButton.setVisibility(View.GONE); magnifierButton.setOnClickListener(view -> openMagnifier());
+        MagnifierPull pull = new MagnifierPull(magnifierButton, ViewConfiguration.get(this).getScaledTouchSlop(), new MagnifierPull.Target() {
+            @Override public boolean begin(float screenX, float screenY) {
+                pullingMagnifier = true;
+                readerRoot.getLocationOnScreen(readerLocation);
+                boolean opened = openMagnifierAt(screenX - readerLocation[0], screenY - readerLocation[1]);
+                if (!opened) { pullingMagnifier = false; updateMagnifierButton(); }
+                return opened;
+            }
+            @Override public void move(float screenX, float screenY) {
+                if (magnifier != null) {
+                    readerRoot.getLocationOnScreen(readerLocation);
+                    magnifier.aim(screenX - readerLocation[0], screenY - readerLocation[1]);
+                }
+            }
+            @Override public void finish() { pullingMagnifier = false; updateMagnifierButton(); }
+        });
+        magnifierButton.setOnTouchListener((view, event) -> pull.touch(event));
         root.addView(magnifierButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.RIGHT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         ui.section(settingsPanel, "页面布局");
@@ -363,6 +383,7 @@ public final class MainActivity extends Activity {
                 button.setMargins(0, top, right, 0); magnifierButton.setLayoutParams(button);
             }
         }
+        syncMagnifierGeometry();
     }
     private void setLoading(boolean value) {
         book.setBusy(value); loadingNotice.setVisibility(value ? View.VISIBLE : View.GONE);
@@ -377,35 +398,60 @@ public final class MainActivity extends Activity {
     }
     private void updateMagnifierButton() {
         if (magnifierButton == null || book == null) return;
-        boolean visible = state != null && !controlsVisible && magnifier == null;
+        boolean visible = state != null && !controlsVisible && (magnifier == null || pullingMagnifier);
         magnifierButton.setVisibility(visible ? View.VISIBLE : View.GONE);
-        magnifierButton.setEnabled(visible && !book.isBusy() && book.isFrameReady());
+        magnifierButton.setEnabled(visible && (pullingMagnifier || (!book.isBusy() && book.isFrameReady())));
     }
     private void openMagnifier() {
-        if (magnifier != null || book == null || readerRoot == null) return;
+        if (state == null || book == null) return;
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
+        float[] size = PageLayout.leaf(book.getWidth(), book.getHeight(), state.isSinglePage(), book.pageRatio());
+        float x = book.getWidth() / 2f;
+        if (!state.isSinglePage()) x += (state.focusedPage() == state.rightPage() ? 1 : -1) * size[0] / 2f;
+        openMagnifierAt(page.leftMargin + x, page.topMargin + book.getHeight() / 2f);
+    }
+    private boolean openMagnifierAt(float targetX, float targetY) {
+        if (magnifier != null || book == null || readerRoot == null) return false;
         book.interrupt(); PageSnapshot<Map<Integer, Bitmap>> snapshot = book.snapshot();
-        if (snapshot == null) { Toast.makeText(this, "书页准备完成后可放大", Toast.LENGTH_SHORT).show(); return; }
+        if (snapshot == null) { Toast.makeText(this, "书页准备完成后可放大", Toast.LENGTH_SHORT).show(); return false; }
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
         ReaderMagnifier created = null;
         try {
-            created = new ReaderMagnifier(this, snapshot, page.leftMargin, page.topMargin, page.rightMargin, page.bottomMargin,
-                    safeTop, safeRight, safeBottom, this::closeMagnifier);
+            created = new ReaderMagnifier(this, snapshot, page.leftMargin, page.topMargin, book.getWidth(), book.getHeight(),
+                    safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier);
             created.setElevation(dp(20)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
-            book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS); updateMagnifierButton();
+            updateMagnifierButton();
             prepareMagnifier(created, snapshot);
+            return true;
         } catch (RuntimeException | OutOfMemoryError error) {
             magnifier = null;
             if (created == null) snapshot.close(); else { readerRoot.removeView(created); created.close(); }
-            book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); updateMagnifierButton();
+            updateMagnifierButton();
             Toast.makeText(this, "放大镜暂不可用，请稍后重试", Toast.LENGTH_SHORT).show();
+            return false;
         }
+    }
+    private void syncMagnifierGeometry() {
+        if (magnifier == null || book == null || book.getWidth() < 1 || book.getHeight() < 1) return;
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
+        magnifier.updateGeometry(page.leftMargin, page.topMargin, book.getWidth(), book.getHeight(), safeLeft, safeTop, safeRight, safeBottom);
     }
     private void closeMagnifier() {
         if (magnifier == null) return;
         magnifierGeneration.incrementAndGet();
         ReaderMagnifier previous = magnifier; magnifier = null;
         if (readerRoot != null) readerRoot.removeView(previous); previous.close();
-        if (book != null) book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); updateMagnifierButton();
+        pullingMagnifier = false; updateMagnifierButton();
+    }
+    private void refreshMagnifier() {
+        if (magnifier == null || book == null) return;
+        PageSnapshot<Map<Integer, Bitmap>> snapshot = book.snapshot();
+        if (snapshot == null) return;
+        magnifierGeneration.incrementAndGet();
+        ReaderMagnifier target = magnifier;
+        if (target.replaceSnapshot(snapshot)) {
+            try { prepareMagnifier(target, snapshot); } catch (RuntimeException | OutOfMemoryError ignored) { }
+        }
     }
     private void prepareMagnifier(ReaderMagnifier target, PageSnapshot<Map<Integer, Bitmap>> snapshot) {
         int count = (snapshot.left >= 0 ? 1 : 0) + (snapshot.right >= 0 ? 1 : 0);
@@ -543,6 +589,7 @@ public final class MainActivity extends Activity {
             preferences.edit().putBoolean("fullscreenHintShown", true).apply();
         }
         updateControls();
+        refreshMagnifier();
     }
     private void waitForReadyFrame() {
         if (state == null || book.isBusy() || book.isFrameReady()) return;
@@ -716,11 +763,10 @@ public final class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         if (book == null) return; // The launcher may be finishing after opening the library.
-        closeMagnifier(); cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
+        cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
     }
     @Override public boolean onKeyDown(int key, KeyEvent event) {
         if (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP) {
-            if (magnifier != null) return super.onKeyDown(key, event);
             if (event.getRepeatCount() == 0 && state != null) book.turn(key == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1);
             return true;
         }

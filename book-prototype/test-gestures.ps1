@@ -7,7 +7,8 @@ $platformJar = Join-Path $SdkRoot 'platforms/android-35/android.jar'
 $stubBuild = Join-Path $testBuild 'platform'
 $classBuild = Join-Path $testBuild 'classes'
 New-Item -ItemType Directory -Force -Path $stubBuild,$classBuild | Out-Null
-& (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -cp $platformJar -d $classBuild (Join-Path $PSScriptRoot 'src/io/github/tachyonagnes/foldreader/PanZoomGesture.java')
+$appSources = @('PanZoomGesture.java','MagnifierPull.java') | ForEach-Object { Join-Path $PSScriptRoot ('src/io/github/tachyonagnes/foldreader/' + $_) }
+& (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -cp $platformJar -d $classBuild @appSources
 if ($LASTEXITCODE -ne 0) { throw 'Gesture compilation failed' }
 $stubSources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tests/gesture-platform') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)
 & (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -cp ($classBuild + ';' + $platformJar) -d $stubBuild @stubSources (Join-Path $PSScriptRoot 'tests/PanZoomGestureTests.java')

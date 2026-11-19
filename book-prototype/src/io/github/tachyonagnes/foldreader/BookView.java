@@ -54,6 +54,7 @@ public final class BookView extends FrameLayout {
     public void setListener(Listener value) { listener = value; }
     public void setState(SpreadState value) { interrupt(); state = value; redraw(); }
     public void setPageRatio(float ratio) { customRatio = ratio; layoutBook(); redraw(); }
+    float pageRatio() { return customRatio; }
     public void setBusy(boolean value) { busy = value; }
     public void setTurnSensitivity(int value) { turnSensitivity = Math.max(0, Math.min(100, value)); }
     public boolean isBusy() { return busy; }
