@@ -53,7 +53,7 @@ public final class MainActivity extends Activity {
     private PdfSession session; // Only accessed on worker.
     private SpreadState state;
     private BookView book;
-    private TextView title, status;
+    private TextView title, status, loadingMessage;
     private View previous, next;
     private Button position;
     private ReaderUi ui;
@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
     private PdfSectionsDialog sectionsDialog;
     private AlertDialog pageDialog;
     private ScrollView controls;
-    private ProgressBar loading;
+    private LinearLayout loadingNotice;
     private SharedPreferences preferences;
     private LibraryStore library;
     private int mode; // 0 auto, 1 single, 2 dual.
@@ -111,8 +111,6 @@ public final class MainActivity extends Activity {
             @Override public void onFrameLost() { waitForReadyFrame(); }
         });
         root.addView(book, new FrameLayout.LayoutParams(-1, -1));
-        loading = new ProgressBar(this); loading.setContentDescription("正在准备书页");
-        root.addView(loading, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
         controls = new ScrollView(this); controls.setBackground(ui.shape(ui.surface, 16)); controls.setVisibility(View.GONE);
         controls.setElevation(dp(8)); controls.setClipToOutline(true); controls.setVerticalScrollBarEnabled(false);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
@@ -169,6 +167,15 @@ public final class MainActivity extends Activity {
         status.setPadding(dp(16), dp(10), dp(16), dp(10)); status.setBackground(ui.shape(ui.surface, 12));
         status.setElevation(dp(12)); status.setVisibility(View.GONE); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         root.addView(status, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        loadingNotice = new LinearLayout(this); loadingNotice.setGravity(Gravity.CENTER_VERTICAL);
+        loadingNotice.setPadding(dp(9), dp(5), dp(9), dp(5)); loadingNotice.setBackground(ui.shape((ui.surface & 0x00ffffff) | 0xeb000000, 10));
+        loadingNotice.setElevation(dp(10)); loadingNotice.setVisibility(View.GONE); loadingNotice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(ui.primary)); spinner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        loadingNotice.addView(spinner, new LinearLayout.LayoutParams(dp(14), dp(14)));
+        loadingMessage = ui.text("", 12, false); loadingMessage.setTextColor(ui.ink); loadingMessage.setSingleLine(true); loadingMessage.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-2, -2); messageParams.leftMargin = dp(6); loadingNotice.addView(loadingMessage, messageParams);
+        root.addView(loadingNotice, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         ui.section(settingsPanel, "页面布局");
         ReaderUi.Choices layout = ui.choices(new String[] {"自动", "单页", "双页"}, mode); settingsPanel.addView(layout);
@@ -288,12 +295,13 @@ public final class MainActivity extends Activity {
         controls.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
             if (!pageScrub.active()) seekTouching = false;
-            controls.smoothScrollTo(0, 0); updateChromeBounds();
+            controls.smoothScrollTo(0, 0);
             if (ValueAnimator.areAnimatorsEnabled()) {
                 controls.setAlpha(0); controls.setTranslationY(dp(12));
                 controls.animate().alpha(1).translationY(0).setDuration(160).start();
             }
         } else setSettingsExpanded(false);
+        updateChromeBounds();
         applyImmersiveMode();
     }
     private void setSettingsExpanded(boolean expanded) {
@@ -319,8 +327,21 @@ public final class MainActivity extends Activity {
                 notice.setMargins(left, top, right, 0); status.setLayoutParams(notice);
             }
         }
+        if (loadingNotice != null) {
+            loadingMessage.setMaxWidth(Math.max(1, Math.min(dp(280), readerRoot.getWidth() - safeLeft - safeRight - dp(60))));
+            FrameLayout.LayoutParams notice = (FrameLayout.LayoutParams) loadingNotice.getLayoutParams();
+            int gravity = (controlsVisible ? Gravity.TOP : Gravity.BOTTOM) | Gravity.RIGHT;
+            int left = safeLeft + dp(8), top = safeTop + dp(12), right = safeRight + dp(12), bottom = safeBottom + dp(12);
+            if (notice.gravity != gravity || notice.leftMargin != left || notice.topMargin != top || notice.rightMargin != right || notice.bottomMargin != bottom) {
+                notice.gravity = gravity; notice.setMargins(left, top, right, bottom); loadingNotice.setLayoutParams(notice);
+            }
+        }
     }
-    private void setLoading(boolean value) { book.setBusy(value); loading.setVisibility(value ? View.VISIBLE : View.GONE); }
+    private void setLoading(boolean value) {
+        book.setBusy(value); loadingNotice.setVisibility(value ? View.VISIBLE : View.GONE);
+        if (value) { status.setText(""); status.setVisibility(View.GONE); }
+    }
+    private void showLoading(String message) { setLoading(true); loadingMessage.setText(message); }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused); if (focused) applyImmersiveMode();
     }
@@ -338,8 +359,8 @@ public final class MainActivity extends Activity {
         return ui.button(text, false);
     }
     private void openDocument(Uri uri, boolean restore) {
-        savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); setLoading(true);
-        title.setText(uri == null ? "翻书示例" : "正在打开 PDF"); status.setText("正在准备书页…"); status.setVisibility(View.VISIBLE); updateControls();
+        savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); showLoading("正在准备书页…");
+        title.setText(uri == null ? "翻书示例" : "正在打开 PDF"); updateControls();
         final int token = generation.incrementAndGet();
         final String key = uri == null ? "demo" : uri.toString();
         worker.execute(() -> {
@@ -398,7 +419,7 @@ public final class MainActivity extends Activity {
         final int first = Math.max(0, (state.leftPage() < 0 ? -1 : state.leftPage()) - 2);
         final int last = Math.min(state.pageCount - 1, (state.leftPage() < 0 ? -1 : state.leftPage()) + 3);
         final int token = generation.incrementAndGet();
-        setLoading(true); status.setText(jumping ? "正在跳转…" : "正在准备书页…"); status.setVisibility(View.VISIBLE); updateControls(); savePosition();
+        showLoading(jumping ? "正在跳转…" : "正在准备书页…"); updateControls(); savePosition();
         worker.execute(() -> {
             if (generation.get() != token || session == null) return;
             Map<Integer, Bitmap> result = new HashMap<>();
@@ -432,7 +453,7 @@ public final class MainActivity extends Activity {
     }
     private void waitForReadyFrame() {
         if (state == null || book.isBusy() || book.isFrameReady()) return;
-        readyGate.await(generation.get()); setLoading(true); status.setText("正在准备书页…"); status.setVisibility(View.VISIBLE); updateControls();
+        readyGate.await(generation.get()); showLoading("正在准备书页…"); updateControls();
     }
     private static void recycle(Map<Integer, Bitmap> images) { for (Bitmap image : images.values()) image.recycle(); }
     private String pageProfile() {
@@ -541,7 +562,7 @@ public final class MainActivity extends Activity {
         if (state == null) return;
         book.interrupt();
         boolean changed = PageScrub.jump(state, page);
-        if (changed || (book.isBusy() && loading.getVisibility() != View.VISIBLE)) renderCurrent(true);
+        if (changed || (book.isBusy() && loadingNotice.getVisibility() != View.VISIBLE)) renderCurrent(true);
         else { savePosition(); updateControls(); }
     }
     private void jumpDialog() {
