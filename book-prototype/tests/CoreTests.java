@@ -73,8 +73,52 @@ public final class CoreTests {
         readyGateTests();
         pageScrubTests();
         pairingTests();
+        zoomTests();
         pdfSectionTests();
         System.out.println("PASS: " + assertions + " page-state, geometry, document-copy, crop/layout and drag assertions");
+    }
+    private static void zoomTests() {
+        DetailViewport detail = new DetailViewport(); near(2, detail.zoom());
+        detail.zoomAt(.5f, 100, 100, 600, 900, 200, 200); float[] a = detail.region(600, 900, 200, 200);
+        near(0, a[0]); near(150, a[1]); near(600, a[2]); near(750, a[3]);
+        detail.zoomAt(2, 100, 100, 600, 900, 200, 200); a = detail.region(600, 900, 200, 200);
+        near(150, a[0]); near(300, a[1]); near(450, a[2]); near(600, a[3]);
+        detail.pan(40, -40, 600, 900, 200, 200); a = detail.region(600, 900, 200, 200);
+        near(90, a[0]); near(360, a[1]);
+        detail.pan(10000, 10000, 600, 900, 200, 200); a = detail.region(600, 900, 200, 200);
+        near(0, a[0]); near(0, a[1]);
+        detail.zoomAt(100, 100, 100, 600, 900, 200, 200); near(6, detail.zoom());
+        detail.reset(); near(2, detail.zoom()); a = detail.region(600, 900, 400, 150);
+        near((a[2] - a[0]) / (a[3] - a[1]), 400f / 150f);
+        DetailViewport anchored = new DetailViewport(); float[] before = anchored.region(1000, 1400, 300, 200);
+        float anchorX = before[0] + (before[2] - before[0]) / 3, anchorY = before[1] + .6f * (before[3] - before[1]);
+        anchored.zoomAt(1.5f, 100, 120, 1000, 1400, 300, 200); float[] after = anchored.region(1000, 1400, 300, 200);
+        near(anchorX, after[0] + (after[2] - after[0]) / 3); near(anchorY, after[1] + .6f * (after[3] - after[1]));
+        ZoomTransform zoom = new ZoomTransform(); zoom.resize(200, 400); near(2, zoom.scale());
+        zoom.pan(999, -999); near(100, zoom.x()); near(-200, zoom.y());
+        zoom.zoomAt(.1f, 100, 200); near(1, zoom.scale()); near(0, zoom.x()); near(0, zoom.y());
+        zoom.zoomAt(20, 100, 200); near(6, zoom.scale());
+        ZoomTransform focal = new ZoomTransform(); focal.resize(600, 900);
+        float subjectX = (400 - 300 - focal.x()) / focal.scale(), subjectY = (500 - 450 - focal.y()) / focal.scale();
+        focal.zoomAt(1.5f, 400, 500); near(400, 300 + focal.x() + subjectX * focal.scale()); near(500, 450 + focal.y() + subjectY * focal.scale());
+        java.util.concurrent.atomic.AtomicInteger retired = new java.util.concurrent.atomic.AtomicInteger();
+        SharedResource<String> pages = new SharedResource<>("spread", ignored -> retired.incrementAndGet());
+        PageSnapshot<String> snapshot = new PageSnapshot<>(pages, 1, 2, false, 0);
+        pages.close(); eq(0, retired.get()); yes("spread".equals(snapshot.pages())); eq(1, snapshot.left); eq(2, snapshot.right);
+        snapshot.close(); snapshot.close(); eq(1, retired.get());
+        java.util.Map<Integer, String> baseMap = new java.util.HashMap<>(); baseMap.put(1, "base");
+        SharedResource<java.util.Map<Integer, String>> base = new SharedResource<>(baseMap, ignored -> retired.incrementAndGet());
+        PageSnapshot<java.util.Map<Integer, String>> baseSnapshot = new PageSnapshot<>(base, 1, -1, false, 0); base.close();
+        MagnifierPages<String> cache = new MagnifierPages<>(baseSnapshot, ignored -> retired.incrementAndGet());
+        yes("base".equals(cache.page(1))); java.util.Map<Integer, String> hi = new java.util.HashMap<>(); hi.put(1, "detail"); cache.replace(hi);
+        yes("detail".equals(cache.page(1))); cache.close(); cache.close(); eq(3, retired.get());
+        java.util.Map<Integer, String> late = new java.util.HashMap<>(); late.put(1, "late"); cache.replace(late); eq(4, retired.get());
+        for (int pagesCount : new int[] {1, 2}) for (int[] size : new int[][] {{1200, 1800}, {600, 1000}, {1200, 800}}) {
+            int[] detailSize = MagnifierResolution.choose(size[0], size[1], pagesCount); yes(detailSize != null);
+            yes(detailSize[0] > size[0] && detailSize[1] > size[1]);
+            yes(detailSize[0] <= 1800 && detailSize[1] <= 2700 && (long)detailSize[0] * detailSize[1] * pagesCount <= 8_000_000L);
+        }
+        yes(MagnifierResolution.choose(1800, 2700, 2) == null);
     }
     private static void pairingTests() {
         for (int count = 1; count <= 12; count++) for (boolean firstPageRight : new boolean[] {true, false}) {
@@ -131,6 +175,12 @@ public final class CoreTests {
             eq(viewport[1], q.footerTop + q.footerHeight);
             yes(q.bodyTop >= q.headerHeight && q.bodyTop + q.bodyHeight <= q.footerTop);
         }
+        for (float a : new float[] {0, .2f, .5f, 1}) for (float b : new float[] {0, .3f, 1}) {
+            PdfPageSections.Plan q = PdfPageSections.plan(100, 100, 100, 200, new PdfPageSections.Settings(true, .2f, .3f, a, b));
+            eq(Math.round(20 * a), q.sourceHeaderStart); eq(100 - Math.round(30 * b), q.sourceFooterEnd);
+            eq(20, q.sourceBodyStart); eq(70, q.sourceBodyEnd);
+            yes(q.bodyTop >= q.headerHeight && q.bodyTop + q.bodyHeight <= q.footerTop);
+        }
         int cream = 0xffe8ddc9;
         eq(cream, PdfPageSections.pageColor(new int[] {cream, cream, 0xff141414, cream, 0xffffffff}));
         eq(0xff303438, PdfPageSections.pageColor(new int[] {0xff303438, 0xff303438, 0xffffffff}));
@@ -140,6 +190,11 @@ public final class CoreTests {
             yes(rejected);
             rejected = false;
             try { new PdfPageSections.Settings(true, .1f, bad); } catch (IllegalArgumentException error) { rejected = true; }
+            yes(rejected);
+        }
+        for (float bad : new float[] {-.01f, 1.01f, Float.NaN}) {
+            boolean rejected = false;
+            try { new PdfPageSections.Settings(true, .1f, .1f, bad, 0); } catch (IllegalArgumentException error) { rejected = true; }
             yes(rejected);
         }
     }

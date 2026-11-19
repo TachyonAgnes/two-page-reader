@@ -7,13 +7,14 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ImageButton;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -34,23 +35,36 @@ public final class PdfFilterDialog {
     private final FilterSlider contrast, brightness, neutralize, sharpness;
     private final PreviewView preview;
     private final TextView previewLabel;
-    private final PdfPageSections.Settings sections;
     private final int page;
     private final ExecutorService previewWorker = Executors.newSingleThreadExecutor();
     private final AtomicInteger previewGeneration = new AtomicInteger();
     private PreparedPreview source;
     private volatile boolean closed;
 
-    public PdfFilterDialog(Activity activity, PdfImageFilter.Settings initial, PageLayout.Settings crop,
-                           PdfPageSections.Settings sections, int width, int height, boolean single, int page, Apply apply) {
-        this.activity = activity; this.sections = sections; this.page = page; ui = new ReaderUi(activity);
-        float viewportRatio = width / (single ? 1f : 2f) / Math.max(1, height);
+    public PdfFilterDialog(Activity activity, PdfImageFilter.Settings initial, int height, int page, Apply apply) {
+        this.activity = activity; this.page = page; ui = new ReaderUi(activity);
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
-        previewLabel = text(previewPanel, "正在加载第 " + page + " 页预览…", 14);
-        preview = new PreviewView(activity, viewportRatio, crop.ratio, sections);
+        LinearLayout previewHeading = new LinearLayout(activity); previewHeading.setGravity(Gravity.CENTER_VERTICAL);
+        previewLabel = ui.text("正在加载第 " + page + " 页预览…", 14, false);
+        previewLabel.setMaxLines(2); previewLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        previewHeading.addView(previewLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        preview = new PreviewView(activity);
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
-        previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, ui.dp(180)));
+        ImageButton zoomOut = ui.icon("minus", "缩小滤镜预览"); previewHeading.addView(zoomOut);
+        Button zoomLevel = ui.button("200%", false); zoomLevel.setPadding(ui.dp(8), 0, ui.dp(8), 0);
+        zoomLevel.setContentDescription("重置滤镜预览位置和放大倍数"); previewHeading.addView(zoomLevel);
+        ImageButton zoomIn = ui.icon("plus", "放大滤镜预览"); previewHeading.addView(zoomIn);
+        previewPanel.addView(previewHeading); previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, ui.dp(180)));
+        preview.changed = () -> {
+            int percent = Math.round(preview.zoom() * 100); zoomLevel.setText(percent + "%");
+            zoomLevel.setContentDescription("滤镜预览放大 " + percent + "%，点击重置位置和倍数");
+            zoomLevel.setEnabled(preview.hasSource()); zoomOut.setEnabled(preview.hasSource() && preview.zoom() > 1.001f);
+            zoomIn.setEnabled(preview.hasSource() && preview.zoom() < 5.999f);
+        };
+        zoomOut.setOnClickListener(view -> preview.zoomBy(1 / 1.35f));
+        zoomIn.setOnClickListener(view -> preview.zoomBy(1.35f)); zoomLevel.setOnClickListener(view -> preview.reset());
+        preview.changed.run();
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(12));
         ScrollView scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(body);
@@ -73,7 +87,7 @@ public final class PdfFilterDialog {
         neutralize = new FilterSlider(activity, "去偏色", 0, 100, initial.neutralize); fields.addView(neutralize);
         sharpness = new FilterSlider(activity, "清晰度", 0, 100, initial.sharpness); fields.addView(sharpness);
         text(fields, "彩色模式按本页浅色区域估计纸色；清晰度使用轻度锐化，过高可能放大噪点。", 13);
-        text(body, "预览左侧为原图，右侧为滤镜效果；页眉页脚分离和补色会同步展示。", 13);
+        text(body, "左右对照页面中心；双指缩放或用按钮放大，拖动可查看其他位置。", 13);
         dialog = new AlertDialog.Builder(activity).setTitle("PDF 扫描滤镜").setView(editor)
                 .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
         dialog.setOnDismissListener(ignored -> {
@@ -116,9 +130,7 @@ public final class PdfFilterDialog {
                 Bitmap image = Bitmap.createBitmap(data.width, data.height, Bitmap.Config.ARGB_8888);
                 try {
                     image.setPixels(pixels, 0, data.width, 0, 0, data.width, data.height);
-                    Rect full = new Rect(0, 0, data.width, data.height); int paper = PdfSectionPainter.sampleBackground(image, full);
-                    PdfSectionPainter.InkRows ink = sections.enabled && sections.strong ? PdfSectionPainter.scanInk(image, full, paper) : null;
-                    result = new RenderedPreview(image, paper, ink);
+                    result = new RenderedPreview(image);
                 } catch (RuntimeException | OutOfMemoryError error) { image.recycle(); throw error; }
                 RenderedPreview delivered = result; result = null;
                 activity.runOnUiThread(() -> {
@@ -142,19 +154,19 @@ public final class PdfFilterDialog {
     public void previewFailed() { if (!closed) previewLabel.setText("第 " + page + " 页 · 预览暂不可用"); }
 
     static final class PreparedPreview {
-        final int width, height; final int[] pixels; final Bitmap image; final int paper; final PdfSectionPainter.InkRows ink;
-        PreparedPreview(Bitmap image, int[] pixels, int paper, PdfSectionPainter.InkRows ink) {
-            this.image = image; width = image.getWidth(); height = image.getHeight(); this.pixels = pixels; this.paper = paper; this.ink = ink;
+        final int width, height; final int[] pixels; final Bitmap image;
+        PreparedPreview(Bitmap image, int[] pixels) {
+            this.image = image; width = image.getWidth(); height = image.getHeight(); this.pixels = pixels;
         }
         void release() { image.recycle(); }
     }
     private static final class RenderedPreview {
-        final Bitmap image; final int paper; final PdfSectionPainter.InkRows ink;
-        RenderedPreview(Bitmap image, int paper, PdfSectionPainter.InkRows ink) { this.image = image; this.paper = paper; this.ink = ink; }
+        final Bitmap image;
+        RenderedPreview(Bitmap image) { this.image = image; }
         void release() { image.recycle(); }
     }
     /** Called on the document worker; owns and recycles the incoming full-size bitmap. */
-    static PreparedPreview preparePreview(PdfSession.Preview value, PageLayout.Settings settings, int pageIndex, PdfPageSections.Settings sections) {
+    static PreparedPreview preparePreview(PdfSession.Preview value, PageLayout.Settings settings, int pageIndex) {
         Bitmap raw = value.image, image = null;
         try {
             PageLayout.Bounds crop = settings.bounds(value.bounds, pageIndex);
@@ -163,14 +175,12 @@ public final class PdfFilterDialog {
             int right = Math.max(left + 1, Math.min(raw.getWidth(), Math.round(crop.right * raw.getWidth())));
             int bottom = Math.max(top + 1, Math.min(raw.getHeight(), Math.round(crop.bottom * raw.getHeight())));
             int width = right - left, height = bottom - top;
-            float scale = Math.min(1f, 640f / Math.max(width, height));
+            float scale = Math.min(1f, 1200f / Math.max(width, height));
             int outW = Math.max(1, Math.round(width * scale)), outH = Math.max(1, Math.round(height * scale));
             image = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
             new Canvas(image).drawBitmap(raw, new Rect(left, top, right, bottom), new Rect(0, 0, outW, outH), new Paint(Paint.FILTER_BITMAP_FLAG));
             int[] pixels = new int[outW * outH]; image.getPixels(pixels, 0, outW, 0, 0, outW, outH);
-            Rect full = new Rect(0, 0, outW, outH); int paper = PdfSectionPainter.sampleBackground(image, full);
-            PdfSectionPainter.InkRows ink = sections.enabled && sections.strong ? PdfSectionPainter.scanInk(image, full, paper) : null;
-            PreparedPreview prepared = new PreparedPreview(image, pixels, paper, ink); image = null; return prepared;
+            PreparedPreview prepared = new PreparedPreview(image, pixels); image = null; return prepared;
         } finally { raw.recycle(); if (image != null) image.recycle(); }
     }
 
@@ -208,31 +218,50 @@ public final class PdfFilterDialog {
     }
 
     private static final class PreviewView extends View {
-        private final float viewportRatio, customRatio;
-        private final PdfPageSections.Settings sections;
+        private final DetailViewport viewport = new DetailViewport();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final PanZoomGesture gesture;
         private PreparedPreview original;
         private RenderedPreview result;
-        PreviewView(Context context, float viewportRatio, float customRatio, PdfPageSections.Settings sections) {
-            super(context); this.viewportRatio = viewportRatio; this.customRatio = customRatio; this.sections = sections;
-            setContentDescription("PDF 滤镜预览：左侧原图，右侧滤镜效果");
+        Runnable changed;
+        PreviewView(Context context) {
+            super(context); setContentDescription("PDF 滤镜细节预览：左侧原图，右侧滤镜效果。可拖动和双指缩放。");
+            gesture = new PanZoomGesture(this, context, new PanZoomGesture.Target() {
+                @Override public void pan(float dx, float dy) {
+                    if (original == null) return; float[] box = panel();
+                    viewport.pan(dx, dy, original.width, original.height, box[1], box[2]); invalidate();
+                }
+                @Override public void zoom(float factor, float x, float y) {
+                    if (original == null) return; float[] box = panel();
+                    float localX = x >= getWidth() / 2f ? x - box[3] : x - box[0];
+                    viewport.zoomAt(factor, localX, y - box[0], original.width, original.height, box[1], box[2]);
+                    if (changed != null) changed.run(); invalidate();
+                }
+            });
         }
-        void setSource(PreparedPreview value) { if (original != null) original.release(); original = value; setResult(null); }
+        float zoom() { return viewport.zoom(); }
+        boolean hasSource() { return original != null; }
+        void zoomBy(float factor) { if (original != null) { float[] box = panel(); viewport.zoomAt(factor, box[1] / 2, box[2] / 2, original.width, original.height, box[1], box[2]); if (changed != null) changed.run(); invalidate(); } }
+        void reset() { viewport.reset(); if (changed != null) changed.run(); invalidate(); }
+        void setSource(PreparedPreview value) { if (original != null) original.release(); original = value; setResult(null); if (changed != null) changed.run(); }
         void setResult(RenderedPreview value) { if (result != null) result.release(); result = value; invalidate(); }
         void release() { if (original != null) { original.release(); original = null; } setResult(null); }
+        @Override public boolean onTouchEvent(MotionEvent event) { return gesture.touch(event); }
+        private float[] panel() {
+            float gap = Math.max(1, 8 * getResources().getDisplayMetrics().density);
+            float column = Math.max(1, (getWidth() - gap * 3) / 2f), height = Math.max(1, getHeight() - gap * 2);
+            return new float[] {gap, column, height, gap * 2 + column};
+        }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (original == null || getWidth() < 4 || getHeight() < 4) return;
-            int gap = Math.max(1, Math.round(8 * getResources().getDisplayMetrics().density));
-            int column = Math.max(1, (getWidth() - gap * 3) / 2), availableHeight = Math.max(1, getHeight() - gap * 2);
-            float ratio = sections.enabled || customRatio == 0 ? viewportRatio : customRatio;
-            float[] leaf = PageLayout.leaf(column, availableHeight, true, ratio);
-            int outW = Math.max(1, Math.min(column, Math.round(leaf[0]))), outH = Math.max(1, Math.min(availableHeight, Math.round(leaf[1])));
-            int beforeX = gap + (column - outW) / 2, afterX = gap * 2 + column + (column - outW) / 2, y = gap + (availableHeight - outH) / 2;
-            Rect source = new Rect(0, 0, original.width, original.height);
-            PdfSectionPainter.draw(canvas, original.image, source, new Rect(beforeX, y, beforeX + outW, y + outH), sections,
-                    sections.enabled ? original.paper : Color.WHITE, original.ink);
-            PdfSectionPainter.draw(canvas, result == null ? original.image : result.image, source, new Rect(afterX, y, afterX + outW, y + outH), sections,
-                    sections.enabled || result != null ? (result == null ? original.paper : result.paper) : Color.WHITE,
-                    result == null ? original.ink : result.ink);
+            float[] box = panel(), region = viewport.region(original.width, original.height, box[1], box[2]);
+            int l = Math.max(0, Math.min(original.width - 1, (int)Math.floor(region[0]))), t = Math.max(0, Math.min(original.height - 1, (int)Math.floor(region[1])));
+            int r = Math.max(l + 1, Math.min(original.width, (int)Math.ceil(region[2]))), b = Math.max(t + 1, Math.min(original.height, (int)Math.ceil(region[3])));
+            Rect source = new Rect(l, t, r, b);
+            android.graphics.RectF left = new android.graphics.RectF(box[0], box[0], box[0] + box[1], box[0] + box[2]);
+            android.graphics.RectF right = new android.graphics.RectF(box[3], box[0], box[3] + box[1], box[0] + box[2]);
+            canvas.drawBitmap(original.image, source, left, paint);
+            canvas.drawBitmap(result == null ? original.image : result.image, source, right, paint);
         }
     }
 }

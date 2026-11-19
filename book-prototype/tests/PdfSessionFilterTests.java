@@ -29,8 +29,8 @@ public final class PdfSessionFilterTests {
             Bitmap split = session.render(0, 10, 20, full, separated, enhanced, () -> true);
             yes(split.getPixel(0, 0) == paper && split.getPixel(0, 4) == paper && split.getPixel(0, 19) == paper);
             yes((split.getPixel(5, 10) & 255) < (paper & 255));
-            Bitmap strong = session.render(0, 10, 20, full, new PdfPageSections.Settings(true, .2f, .2f, true), enhanced, () -> true);
-            yes(strong.getPixel(0, 0) == paper && strong.getPixel(0, 19) == paper && (strong.getPixel(5, 10) & 255) < (paper & 255));
+            Bitmap manual = session.render(0, 10, 20, full, new PdfPageSections.Settings(true, .2f, .2f, .5f, .5f), enhanced, () -> true);
+            yes(manual.getPixel(0, 0) == paper && manual.getPixel(0, 19) == paper && (manual.getPixel(5, 10) & 255) < (paper & 255));
             Bitmap gray = session.render(0, 10, 20, full, separated, new PdfImageFilter.Settings(2, 25, 5, 50, 0), () -> true);
             int grayPaper = gray.getPixel(0, 4);
             yes(((grayPaper >>> 16) & 255) == ((grayPaper >>> 8) & 255) && ((grayPaper >>> 8) & 255) == (grayPaper & 255));

@@ -144,6 +144,8 @@ public final class ReaderUi {
                 path.moveTo(6, 6); path.lineTo(18, 18); path.moveTo(18, 6); path.lineTo(6, 18);
             } else if (symbol.equals("more")) {
                 paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 5, 1.4f, paint); canvas.drawCircle(12, 12, 1.4f, paint); canvas.drawCircle(12, 19, 1.4f, paint); paint.setStyle(Paint.Style.STROKE);
+            } else if (symbol.equals("magnify")) {
+                canvas.drawCircle(10.5f, 10.5f, 6.5f, paint); path.moveTo(15.5f, 15.5f); path.lineTo(21, 21);
             } else if (symbol.equals("open")) {
                 path.moveTo(3, 18); path.lineTo(3, 6); path.lineTo(9, 6); path.lineTo(11, 8); path.lineTo(20, 8); path.lineTo(20, 11);
                 path.moveTo(3, 18); path.lineTo(6, 11); path.lineTo(22, 11); path.lineTo(19, 18); path.close();

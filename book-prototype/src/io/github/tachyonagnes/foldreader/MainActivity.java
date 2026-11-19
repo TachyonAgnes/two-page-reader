@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicInteger generation = new AtomicInteger();
+    private final AtomicInteger magnifierGeneration = new AtomicInteger();
     private final ReadyGate readyGate = new ReadyGate();
     private final PageScrub pageScrub = new PageScrub();
     private PdfSession session; // Only accessed on worker.
@@ -62,6 +63,8 @@ public final class MainActivity extends Activity {
     private FrameLayout readerRoot;
     private LinearLayout settingsPanel;
     private ImageButton settingsToggle;
+    private ImageButton magnifierButton;
+    private ReaderMagnifier magnifier;
     private SeekBar readingProgress;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private Button cropSettings, pdfSectionsSettings, pdfFilterSettings;
@@ -99,6 +102,7 @@ public final class MainActivity extends Activity {
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
             @Override public void onBookSizeChanged() {
+                closeMagnifier();
                 cancelPageScrub();
                 if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
                 if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
@@ -180,6 +184,9 @@ public final class MainActivity extends Activity {
         loadingMessage = ui.text("", 12, false); loadingMessage.setTextColor(ui.ink); loadingMessage.setSingleLine(true); loadingMessage.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-2, -2); messageParams.leftMargin = dp(6); loadingNotice.addView(loadingMessage, messageParams);
         root.addView(loadingNotice, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT));
+        magnifierButton = ui.icon("magnify", "放大当前书页"); magnifierButton.setBackground(ui.toggleBackground(true));
+        magnifierButton.setElevation(dp(9)); magnifierButton.setVisibility(View.GONE); magnifierButton.setOnClickListener(view -> openMagnifier());
+        root.addView(magnifierButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.RIGHT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         ui.section(settingsPanel, "页面布局");
         ReaderUi.Choices layout = ui.choices(new String[] {"自动", "单页", "双页"}, mode); settingsPanel.addView(layout);
@@ -268,7 +275,7 @@ public final class MainActivity extends Activity {
         setContentView(root); applyImmersiveMode(); root.requestApplyInsets();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                    () -> { if (controlsVisible) setControlsVisible(false); else finish(); });
+                    () -> { if (magnifier != null) closeMagnifier(); else if (controlsVisible) setControlsVisible(false); else finish(); });
         }
         String requested = getIntent().getStringExtra(LibraryActivity.EXTRA_URI);
         if (getIntent().getBooleanExtra(LibraryActivity.EXTRA_DEMO, false)) openDocument(null, true);
@@ -314,7 +321,7 @@ public final class MainActivity extends Activity {
                 controls.animate().alpha(1).translationY(0).setDuration(160).start();
             }
         } else setSettingsExpanded(false);
-        updateChromeBounds();
+        updateChromeBounds(); updateMagnifierButton();
         applyImmersiveMode();
     }
     private void setSettingsExpanded(boolean expanded) {
@@ -349,6 +356,13 @@ public final class MainActivity extends Activity {
                 notice.gravity = gravity; notice.setMargins(left, top, right, bottom); loadingNotice.setLayoutParams(notice);
             }
         }
+        if (magnifierButton != null) {
+            FrameLayout.LayoutParams button = (FrameLayout.LayoutParams) magnifierButton.getLayoutParams();
+            int top = safeTop + dp(12), right = safeRight + dp(12);
+            if (button.topMargin != top || button.rightMargin != right) {
+                button.setMargins(0, top, right, 0); magnifierButton.setLayoutParams(button);
+            }
+        }
     }
     private void setLoading(boolean value) {
         book.setBusy(value); loadingNotice.setVisibility(value ? View.VISIBLE : View.GONE);
@@ -359,7 +373,68 @@ public final class MainActivity extends Activity {
         super.onWindowFocusChanged(focused); if (focused) applyImmersiveMode();
     }
     @Override public void onBackPressed() {
-        if (controlsVisible) setControlsVisible(false); else super.onBackPressed();
+        if (magnifier != null) closeMagnifier(); else if (controlsVisible) setControlsVisible(false); else super.onBackPressed();
+    }
+    private void updateMagnifierButton() {
+        if (magnifierButton == null || book == null) return;
+        boolean visible = state != null && !controlsVisible && magnifier == null;
+        magnifierButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+        magnifierButton.setEnabled(visible && !book.isBusy() && book.isFrameReady());
+    }
+    private void openMagnifier() {
+        if (magnifier != null || book == null || readerRoot == null) return;
+        book.interrupt(); PageSnapshot<Map<Integer, Bitmap>> snapshot = book.snapshot();
+        if (snapshot == null) { Toast.makeText(this, "书页准备完成后可放大", Toast.LENGTH_SHORT).show(); return; }
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
+        ReaderMagnifier created = null;
+        try {
+            created = new ReaderMagnifier(this, snapshot, page.leftMargin, page.topMargin, page.rightMargin, page.bottomMargin,
+                    safeTop, safeRight, safeBottom, this::closeMagnifier);
+            created.setElevation(dp(20)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
+            book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS); updateMagnifierButton();
+            prepareMagnifier(created, snapshot);
+        } catch (RuntimeException | OutOfMemoryError error) {
+            magnifier = null;
+            if (created == null) snapshot.close(); else { readerRoot.removeView(created); created.close(); }
+            book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); updateMagnifierButton();
+            Toast.makeText(this, "放大镜暂不可用，请稍后重试", Toast.LENGTH_SHORT).show();
+        }
+    }
+    private void closeMagnifier() {
+        if (magnifier == null) return;
+        magnifierGeneration.incrementAndGet();
+        ReaderMagnifier previous = magnifier; magnifier = null;
+        if (readerRoot != null) readerRoot.removeView(previous); previous.close();
+        if (book != null) book.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); updateMagnifierButton();
+    }
+    private void prepareMagnifier(ReaderMagnifier target, PageSnapshot<Map<Integer, Bitmap>> snapshot) {
+        int count = (snapshot.left >= 0 ? 1 : 0) + (snapshot.right >= 0 ? 1 : 0);
+        if (count == 0) return;
+        int[] size = MagnifierResolution.choose(book.rasterWidth(), book.rasterHeight(), count);
+        if (size == null) return;
+        final int token = generation.get(), ticket = magnifierGeneration.incrementAndGet();
+        final String profile = pageProfile();
+        final PageLayout.Settings pageSettings = loadPageSettings(profile);
+        final PdfPageSections.Settings sections = loadPdfSections(profile);
+        final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, sourceKey);
+        final int[] indexes = {snapshot.left, snapshot.right};
+        final java.util.function.BooleanSupplier active = () -> generation.get() == token && magnifierGeneration.get() == ticket;
+        worker.execute(() -> {
+            if (!active.getAsBoolean() || session == null) return;
+            Map<Integer, Bitmap> result = new HashMap<>();
+            try {
+                for (int index : indexes) {
+                    if (index < 0) continue;
+                    if (!active.getAsBoolean()) { recycle(result); return; }
+                    result.put(index, session.render(index, size[0], size[1], pageSettings, sections, filter, active));
+                }
+                if (!active.getAsBoolean()) { recycle(result); return; }
+                runOnUiThread(() -> {
+                    if (!active.getAsBoolean() || magnifier != target || isDestroyed()) recycle(result);
+                    else target.setEnhancedPages(result);
+                });
+            } catch (Exception | OutOfMemoryError error) { recycle(result); }
+        });
     }
     private LinearLayout row() {
         LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.HORIZONTAL); view.setGravity(Gravity.CENTER_VERTICAL); return view;
@@ -372,6 +447,7 @@ public final class MainActivity extends Activity {
         return ui.button(text, false);
     }
     private void openDocument(Uri uri, boolean restore) {
+        closeMagnifier();
         savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); showLoading("正在准备书页…");
         title.setText(uri == null ? "翻书示例" : "正在打开 PDF"); updateControls();
         final int token = generation.incrementAndGet();
@@ -485,11 +561,7 @@ public final class MainActivity extends Activity {
         } catch (IllegalArgumentException error) { return PageLayout.defaults(); }
     }
     private PdfPageSections.Settings loadPdfSections(String key) {
-        try {
-            return new PdfPageSections.Settings(preferences.getBoolean(key + "pdf.sections.enabled", false),
-                    preferences.getFloat(key + "pdf.sections.header", .1f), preferences.getFloat(key + "pdf.sections.footer", .1f),
-                    preferences.getBoolean(key + "pdf.sections.strong", false));
-        } catch (IllegalArgumentException invalid) { return PdfPageSections.defaults(); }
+        return PdfSectionsPreferences.load(preferences, key);
     }
     private void showCropSettings() {
         if (state == null || book.getWidth() <= 0 || book.getHeight() <= 0) return;
@@ -526,9 +598,7 @@ public final class MainActivity extends Activity {
         final PdfSectionsDialog editor = new PdfSectionsDialog(this, loadPdfSections(profile), pageSettings,
                 book.getWidth(), book.getHeight(), state.isSinglePage(),
                 "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
-                    preferences.edit().putBoolean(profile + "pdf.sections.enabled", value.enabled)
-                            .putFloat(profile + "pdf.sections.header", value.header).putFloat(profile + "pdf.sections.footer", value.footer)
-                            .putBoolean(profile + "pdf.sections.strong", value.strong).apply();
+                    PdfSectionsPreferences.save(preferences, profile, value);
                     setControlsVisible(false); renderCurrent();
                 });
         sectionsDialog = editor;
@@ -551,9 +621,7 @@ public final class MainActivity extends Activity {
         book.interrupt();
         final String source = sourceKey, profile = pageProfile(); final int token = generation.get(), page = state.focusedPage();
         final PageLayout.Settings pageSettings = loadPageSettings(profile);
-        final PdfPageSections.Settings sections = loadPdfSections(profile);
-        final PdfFilterDialog editor = new PdfFilterDialog(this, PdfFilterPreferences.load(preferences, source), pageSettings, sections,
-                book.getWidth(), book.getHeight(), state.isSinglePage(), page + 1, value -> {
+        final PdfFilterDialog editor = new PdfFilterDialog(this, PdfFilterPreferences.load(preferences, source), book.getHeight(), page + 1, value -> {
                     PdfFilterPreferences.save(preferences, source, value); setControlsVisible(false); renderCurrent();
                 });
         filterDialog = editor;
@@ -561,7 +629,7 @@ public final class MainActivity extends Activity {
             if (!editor.isOpen() || generation.get() != token || session == null) return;
             try {
                 PdfSession.Preview value = session.preview(page);
-                PdfFilterDialog.PreparedPreview prepared = PdfFilterDialog.preparePreview(value, pageSettings, page, sections);
+                PdfFilterDialog.PreparedPreview prepared = PdfFilterDialog.preparePreview(value, pageSettings, page);
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { prepared.release(); editor.previewFailed(); }
                     else editor.setPreview(prepared);
@@ -572,6 +640,7 @@ public final class MainActivity extends Activity {
     private void updateControls() {
         if (previous == null) return;
         boolean ready = state != null && !book.isBusy() && !pageScrub.active();
+        updateMagnifierButton();
         if (pairing != null) for (int i = 0; i < pairing.getChildCount(); i++) pairing.getChildAt(i).setEnabled(state != null);
         cropSettings.setEnabled(state != null); pdfSectionsSettings.setEnabled(state != null); pdfFilterSettings.setEnabled(state != null);
         previous.setEnabled(ready && state.canTurn(-1)); next.setEnabled(ready && state.canTurn(1)); position.setEnabled(ready);
@@ -647,16 +716,18 @@ public final class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         if (book == null) return; // The launcher may be finishing after opening the library.
-        cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
+        closeMagnifier(); cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
     }
     @Override public boolean onKeyDown(int key, KeyEvent event) {
         if (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP) {
+            if (magnifier != null) return super.onKeyDown(key, event);
             if (event.getRepeatCount() == 0 && state != null) book.turn(key == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1);
             return true;
         }
         return super.onKeyDown(key, event);
     }
     @Override protected void onDestroy() {
+        closeMagnifier();
         if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
         if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
         if (filterDialog != null && filterDialog.isOpen()) filterDialog.dismiss();

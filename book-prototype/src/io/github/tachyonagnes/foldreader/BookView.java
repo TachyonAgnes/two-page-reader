@@ -67,6 +67,13 @@ public final class BookView extends FrameLayout {
                 retired -> { for (Bitmap image : retired.values()) image.recycle(); });
     }
     public boolean isFrameReady() { return curl == null || curl.ready(images); }
+    /** The caller owns the retained snapshot and must close it. */
+    PageSnapshot<Map<Integer, Bitmap>> snapshot() {
+        if (released || busy || state == null || state.turning || !isFrameReady()) return null;
+        int leftPage = state.leftPage(), rightPage = state.rightPage();
+        if ((leftPage >= 0 && !pages.containsKey(leftPage)) || (rightPage >= 0 && !pages.containsKey(rightPage))) return null;
+        return new PageSnapshot<>(images, leftPage, rightPage, state.isSinglePage(), customRatio);
+    }
     public void onReaderResume() { resumed = true; if (curl != null) curl.resumeReader(); redraw(); }
     public void onReaderPause() { interrupt(); resumed = false; if (curl != null) curl.pauseReader(); }
     private void redraw() {

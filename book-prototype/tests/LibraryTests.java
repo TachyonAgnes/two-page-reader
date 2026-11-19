@@ -27,6 +27,17 @@ public final class LibraryTests {
         yes(!PdfFilterPreferences.load(filters, "content://b").enabled());
         PdfFilterPreferences.save(filters, "content://b", new PdfImageFilter.Settings(2, 20, 5, 50, 15));
         yes(PdfFilterPreferences.load(filters, "content://a").mode == 1 && PdfFilterPreferences.load(filters, "content://b").mode == 2);
+        FakePrefs sections = new FakePrefs(); String portrait = "book-a.portrait.", landscape = "book-a.landscape.";
+        sections.edit().putBoolean(portrait + "pdf.sections.enabled", true).putFloat(portrait + "pdf.sections.header", .2f)
+                .putFloat(portrait + "pdf.sections.footer", .15f).putBoolean(portrait + "pdf.sections.strong", true).apply();
+        PdfPageSections.Settings oldSections = PdfSectionsPreferences.load(sections, portrait);
+        yes(oldSections.enabled && oldSections.header == .2f && oldSections.footer == .15f && oldSections.headerTrim == 0 && oldSections.footerTrim == 0);
+        PdfSectionsPreferences.save(sections, portrait, new PdfPageSections.Settings(true, .2f, .15f, .3f, .4f));
+        PdfPageSections.Settings savedSections = PdfSectionsPreferences.load(sections, portrait);
+        yes(savedSections.headerTrim == .3f && savedSections.footerTrim == .4f && !sections.contains(portrait + "pdf.sections.strong"));
+        yes(!PdfSectionsPreferences.load(sections, landscape).enabled);
+        sections.edit().putFloat(portrait + "pdf.sections.headerTrim", Float.NaN).apply();
+        yes(!PdfSectionsPreferences.load(sections, portrait).enabled);
         FakePrefs prefs = new FakePrefs(); LibraryStore store = new LibraryStore(prefs);
         store.migrateLegacy("content://old/book", 17); LibraryStore.Book old = store.find("content://old/book");
         yes(old != null && old.page == 17 && old.lastOpened > 0);
@@ -119,6 +130,7 @@ public final class LibraryTests {
         public synchronized String getString(String key, String def) { Object v = values.get(key); return v instanceof String ? (String)v : def; }
         @SuppressWarnings("unchecked") public synchronized Set<String> getStringSet(String key, Set<String> def) { Object v = values.get(key); return v instanceof Set ? new HashSet<>((Set<String>)v) : def; }
         public synchronized int getInt(String key, int def) { Object v = values.get(key); return v instanceof Integer ? (Integer)v : def; }
+        public synchronized float getFloat(String key, float def) { Object v = values.get(key); return v instanceof Float ? (Float)v : def; }
         public synchronized long getLong(String key, long def) { Object v = values.get(key); return v instanceof Long ? (Long)v : def; }
         public synchronized boolean getBoolean(String key, boolean def) { Object v = values.get(key); return v instanceof Boolean ? (Boolean)v : def; }
         public Editor edit() { return new FakeEditor(); }
@@ -127,6 +139,7 @@ public final class LibraryTests {
             public Editor putString(String key, String v) { changes.put(key, v); return this; }
             public Editor putStringSet(String key, Set<String> v) { changes.put(key, new HashSet<>(v)); return this; }
             public Editor putInt(String key, int v) { changes.put(key, v); return this; }
+            public Editor putFloat(String key, float v) { changes.put(key, v); return this; }
             public Editor putLong(String key, long v) { changes.put(key, v); return this; }
             public Editor putBoolean(String key, boolean v) { changes.put(key, v); return this; }
             public Editor remove(String key) { removed.add(key); return this; }

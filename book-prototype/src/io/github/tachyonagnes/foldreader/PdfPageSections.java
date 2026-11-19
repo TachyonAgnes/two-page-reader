@@ -7,15 +7,17 @@ import java.util.Arrays;
 public final class PdfPageSections {
     private PdfPageSections() { }
     public static final class Settings {
-        public final boolean enabled, strong;
-        public final float header, footer;
+        public final boolean enabled;
+        public final float header, footer, headerTrim, footerTrim;
         public Settings(boolean enabled, float header, float footer) {
-            this(enabled, header, footer, false);
+            this(enabled, header, footer, 0, 0);
         }
-        public Settings(boolean enabled, float header, float footer, boolean strong) {
+        public Settings(boolean enabled, float header, float footer, float headerTrim, float footerTrim) {
             if (!Float.isFinite(header) || !Float.isFinite(footer) || header < 0 || footer < 0 || header > .4f || footer > .4f)
                 throw new IllegalArgumentException("页眉和页脚范围须在 0–40% 之间");
-            this.enabled = enabled; this.header = header; this.footer = footer; this.strong = strong;
+            if (!Float.isFinite(headerTrim) || !Float.isFinite(footerTrim) || headerTrim < 0 || footerTrim < 0 || headerTrim > 1 || footerTrim > 1)
+                throw new IllegalArgumentException("页眉和页脚裁去比例须在 0–100% 之间");
+            this.enabled = enabled; this.header = header; this.footer = footer; this.headerTrim = headerTrim; this.footerTrim = footerTrim;
         }
     }
     public static Settings defaults() { return new Settings(false, .1f, .1f); }
@@ -38,7 +40,9 @@ public final class PdfPageSections {
     public static Plan plan(int sourceWidth, int sourceHeight, int outputWidth, int outputHeight, Settings settings) {
         int headerEnd = settings.enabled ? Math.round(sourceHeight * settings.header) : 0;
         int footerStart = settings.enabled ? sourceHeight - Math.round(sourceHeight * settings.footer) : sourceHeight;
-        return plan(sourceWidth, sourceHeight, outputWidth, outputHeight, settings, 0, headerEnd, footerStart, sourceHeight);
+        int headerStart = settings.enabled ? Math.round(headerEnd * settings.headerTrim) : 0;
+        int footerEnd = settings.enabled ? sourceHeight - Math.round((sourceHeight - footerStart) * settings.footerTrim) : sourceHeight;
+        return plan(sourceWidth, sourceHeight, outputWidth, outputHeight, settings, headerStart, headerEnd, footerStart, footerEnd);
     }
     /** Body stays intact; trimmed header/footer bounds are independent of their original split lines. */
     public static Plan plan(int sourceWidth, int sourceHeight, int outputWidth, int outputHeight, Settings settings,
