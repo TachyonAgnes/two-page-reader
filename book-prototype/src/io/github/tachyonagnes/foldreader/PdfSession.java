@@ -69,7 +69,7 @@ public final class PdfSession implements Closeable {
                     try { detected = detect(bitmap); crops.put(index, detected); } finally { bitmap.recycle(); }
                 }
             }
-            PageLayout.Bounds crop = settings.bounds(detected);
+            PageLayout.Bounds crop = settings.bounds(detected, index);
             float[] fit = PageLayout.fit(page.getWidth(), page.getHeight(), crop, width, height);
             float scale = fit[0];
             int cropW = Math.max(1, Math.min(width, Math.round(page.getWidth() * (crop.right - crop.left) * scale)));

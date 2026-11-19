@@ -3,13 +3,20 @@ $ErrorActionPreference = 'Stop'
 if (-not $JavaHome) { $JavaHome = 'C:\Program Files (x86)\Android\openjdk\jdk-17.0.14' }
 if (-not $SdkRoot) { $SdkRoot = 'C:\Program Files (x86)\Android\android-sdk' }
 $env:JAVA_HOME = $JavaHome
-$buildDir = Join-Path $PSScriptRoot 'build/apk'
+$buildRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'build'))
+$buildDir = [IO.Path]::GetFullPath((Join-Path $buildRoot 'apk'))
 $toolDir = Join-Path $SdkRoot 'build-tools/35.0.0'
 $platformJar = Join-Path $SdkRoot 'platforms/android-35/android.jar'
 foreach ($requiredPath in @($JavaHome, $toolDir, $platformJar)) {
     if (-not (Test-Path -LiteralPath $requiredPath)) { throw "Missing dependency: $requiredPath" }
 }
-foreach ($name in @('classes','generated','dex')) { New-Item -ItemType Directory -Force -Path (Join-Path $buildDir $name) | Out-Null }
+foreach ($name in @('classes','generated','dex')) {
+    $outputDir = [IO.Path]::GetFullPath((Join-Path $buildDir $name))
+    if (-not $outputDir.StartsWith($buildDir + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid build output path' }
+    # Clean compiler outputs so deleted source files cannot survive in later APKs.
+    if (Test-Path -LiteralPath $outputDir) { Remove-Item -LiteralPath $outputDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+}
 function Check-Tool([string]$step) { if ($LASTEXITCODE -ne 0) { throw "$step failed ($LASTEXITCODE)" } }
 & (Join-Path $toolDir 'aapt2.exe') compile --dir (Join-Path $PSScriptRoot 'res') -o (Join-Path $buildDir 'resources.zip')
 Check-Tool 'Resource compilation'

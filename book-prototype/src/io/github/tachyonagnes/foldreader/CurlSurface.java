@@ -84,7 +84,7 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
     private void disarmWatchdog() { removeCallbacks(watchdog); watchdogArmed = false; }
     private void fail(Throwable error) {
         if (failed.compareAndSet(false, true)) {
-            Log.e("FoldReader", "Paper curl unavailable; reverting to Canvas", error);
+            Log.e("FoldReader", "Paper curl unavailable; showing static pages", error);
             post(() -> { if (!disposed) fallback.run(); });
         }
     }

@@ -26,17 +26,16 @@ public final class PdfSectionsDialog {
     public interface Apply { void save(PdfPageSections.Settings settings); }
     private final ReaderUi ui;
     private final AlertDialog dialog;
-    private final CheckBox enabled;
+    private final CheckBox enabled, strong;
     private final LinearLayout fields;
     private final SectionSlider header, footer;
     private final PreviewView preview;
     private final TextView previewLabel;
-    private final PageLayout.Settings cropSettings;
     private volatile boolean closed;
 
     public PdfSectionsDialog(Activity activity, PdfPageSections.Settings initial, PageLayout.Settings cropSettings,
                              int width, int height, boolean single, String orientation, int page, Apply apply) {
-        this.cropSettings = cropSettings; ui = new ReaderUi(activity);
+        ui = new ReaderUi(activity);
         float viewportRatio = width / (single ? 1f : 2f) / Math.max(1, height);
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
@@ -64,6 +63,9 @@ public final class PdfSectionsDialog {
         text(activity, fields, "在裁边后的页面上设置两条切分线，分出页眉、正文和页脚。", 13);
         header = new SectionSlider(activity, "页眉高度", "从顶部计算", initial.header); fields.addView(header);
         footer = new SectionSlider(activity, "页脚高度", "从底部计算", initial.footer); fields.addView(footer);
+        strong = new CheckBox(activity); strong.setText("强力裁除页眉页脚留白"); strong.setTextSize(15); strong.setTextColor(ui.ink);
+        strong.setButtonTintList(ColorStateList.valueOf(ui.primary)); strong.setMinHeight(ui.dp(48)); strong.setChecked(initial.strong); fields.addView(strong);
+        text(activity, fields, "按页眉、页脚内容去掉四周留白并贴近页面边缘，保留少量安全边缘。浅色内容和复杂背景请核对预览。", 13);
         text(activity, fields, "空出的区域使用本页边缘取样的底色；渐变或图片背景可能出现色差。", 13);
         text(activity, fields, "启用时书页临时跟随屏幕比例，自定义页面比例在关闭后恢复。请同时核对封面。", 13);
         dialog = new AlertDialog.Builder(activity).setTitle("PDF 页眉与页脚").setView(editor)
@@ -73,26 +75,43 @@ public final class PdfSectionsDialog {
             ui.styleDialog(dialog, 640);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> { apply.save(read()); dialog.dismiss(); });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
-                enabled.setChecked(false); header.seek.setProgress(100); footer.seek.setProgress(100); update();
+                enabled.setChecked(false); strong.setChecked(false); header.seek.setProgress(100); footer.seek.setProgress(100); update();
             });
         });
         header.changed = this::update; footer.changed = this::update;
         enabled.setOnCheckedChangeListener((button, checked) -> update());
+        strong.setOnCheckedChangeListener((button, checked) -> update());
         update(); dialog.show();
     }
     private TextView text(Activity activity, LinearLayout parent, String value, int size) {
         TextView view = ui.text(value, size, false); view.setPadding(0, ui.dp(8), 0, ui.dp(8)); parent.addView(view); return view;
     }
-    private PdfPageSections.Settings read() { return new PdfPageSections.Settings(enabled.isChecked(), header.fraction(), footer.fraction()); }
+    private PdfPageSections.Settings read() { return new PdfPageSections.Settings(enabled.isChecked(), header.fraction(), footer.fraction(), strong.isChecked()); }
     private void update() {
         fields.setVisibility(enabled.isChecked() ? View.VISIBLE : View.GONE);
         preview.sections = read(); preview.invalidate();
     }
     public boolean isOpen() { return !closed; }
     public void dismiss() { dialog.dismiss(); }
-    public void setPreview(PdfSession.Preview value) {
+    static final class PreparedPreview {
+        final Bitmap image; final Rect source; final int paper; final PdfSectionPainter.InkRows ink;
+        PreparedPreview(Bitmap image, Rect source, int paper, PdfSectionPainter.InkRows ink) {
+            this.image = image; this.source = source; this.paper = paper; this.ink = ink;
+        }
+    }
+    /** Called on the PDF worker so scanning never blocks slider interaction. */
+    static PreparedPreview preparePreview(PdfSession.Preview value, PageLayout.Settings settings, int pageIndex) {
+        Bitmap image = value.image; PageLayout.Bounds crop = settings.bounds(value.bounds, pageIndex);
+        int left = Math.max(0, Math.min(image.getWidth() - 1, Math.round(crop.left * image.getWidth())));
+        int top = Math.max(0, Math.min(image.getHeight() - 1, Math.round(crop.top * image.getHeight())));
+        int right = Math.max(left + 1, Math.min(image.getWidth(), Math.round(crop.right * image.getWidth())));
+        int bottom = Math.max(top + 1, Math.min(image.getHeight(), Math.round(crop.bottom * image.getHeight())));
+        Rect source = new Rect(left, top, right, bottom); int paper = PdfSectionPainter.sampleBackground(image, source);
+        return new PreparedPreview(image, source, paper, PdfSectionPainter.scanInk(image, source, paper));
+    }
+    public void setPreview(PreparedPreview value) {
         if (closed) { value.image.recycle(); return; }
-        preview.setImage(value.image, cropSettings.bounds(value.bounds));
+        preview.setImage(value);
         previewLabel.setText("裁边后页面与切分线　/　调整后效果");
     }
     public void previewFailed() { if (!closed) previewLabel.setText("预览暂不可用，可取消后重新打开"); }
@@ -139,18 +158,15 @@ public final class PdfSectionsDialog {
         private Bitmap image;
         private Rect source;
         private int paper = Color.WHITE;
+        private PdfSectionPainter.InkRows ink;
         private PdfPageSections.Settings sections = PdfPageSections.defaults();
         PreviewView(Context context, float viewportRatio, float customRatio, int accent) {
             super(context); this.viewportRatio = viewportRatio; this.customRatio = customRatio; this.accent = accent;
             setContentDescription("PDF 页眉页脚预览：左侧绿色线为切分位置，右侧为调整后的单页");
         }
-        void setImage(Bitmap value, PageLayout.Bounds crop) {
-            if (image != null) image.recycle(); image = value;
-            int left = Math.max(0, Math.min(image.getWidth() - 1, Math.round(crop.left * image.getWidth())));
-            int top = Math.max(0, Math.min(image.getHeight() - 1, Math.round(crop.top * image.getHeight())));
-            int right = Math.max(left + 1, Math.min(image.getWidth(), Math.round(crop.right * image.getWidth())));
-            int bottom = Math.max(top + 1, Math.min(image.getHeight(), Math.round(crop.bottom * image.getHeight())));
-            source = new Rect(left, top, right, bottom); paper = PdfSectionPainter.sampleBackground(image, source); invalidate();
+        void setImage(PreparedPreview value) {
+            if (image != null) image.recycle(); image = value.image;
+            source = value.source; paper = value.paper; ink = value.ink; invalidate();
         }
         void release() { if (image != null) { image.recycle(); image = null; } }
         @Override protected void onDraw(Canvas canvas) {
@@ -170,7 +186,7 @@ public final class PdfSectionsDialog {
             float[] leaf = PageLayout.leaf(column, availableHeight, true, ratio);
             int outW = Math.max(1, Math.min(column, Math.round(leaf[0]))), outH = Math.max(1, Math.min(availableHeight, Math.round(leaf[1])));
             int outX = gap * 2 + column + (column - outW) / 2, outY = gap + (availableHeight - outH) / 2;
-            PdfSectionPainter.draw(canvas, image, source, new Rect(outX, outY, outX + outW, outY + outH), sections, sections.enabled ? paper : Color.WHITE);
+            PdfSectionPainter.draw(canvas, image, source, new Rect(outX, outY, outX + outW, outY + outH), sections, sections.enabled ? paper : Color.WHITE, ink);
         }
     }
 }

@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Imports selected documents, making app-owned copies only when access cannot be persisted. */
+public final class LibraryImport {
+    private LibraryImport() { }
+    public interface Source {
+        String title(String uri);
+        InputStream open(String uri) throws IOException;
+    }
+    public static final class Selection {
+        public final String uri;
+        public final boolean persisted;
+        public Selection(String uri, boolean persisted) { this.uri = uri; this.persisted = persisted; }
+    }
+    public static final class Result {
+        public final int added, failed, copied;
+        Result(int added, int failed, int copied) { this.added = added; this.failed = failed; this.copied = copied; }
+    }
+    public static Result files(List<Selection> selections, Source source, LibraryFiles owned, LibraryStore catalog) {
+        List<LibraryStore.Import> imports = new ArrayList<>(); int failed = 0, copied = 0;
+        for (Selection selected : selections) {
+            try {
+                String name = source.title(selected.uri), copyName = null;
+                if (!selected.persisted) {
+                    try (InputStream input = source.open(selected.uri)) {
+                        if (input == null) throw new IOException("Unavailable document");
+                        copyName = owned.copy(input, () -> true).getName(); copied++;
+                    }
+                }
+                imports.add(new LibraryStore.Import(selected.uri, name, copyName, "", "单独添加", true));
+            } catch (IOException | RuntimeException | OutOfMemoryError error) { failed++; }
+        }
+        for (String replaced : catalog.addAll(imports)) owned.remove(replaced);
+        return new Result(imports.size(), failed, copied);
+    }
+}

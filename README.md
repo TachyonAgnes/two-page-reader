@@ -4,7 +4,7 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、左右双页和围绕中缝翻动的真实正反面纸张，例如 2–3 翻到 4–5。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载：[v0.1.8-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.8-prototype)。新增仅针对 PDF 的页眉页脚分离：滑杆确定裁边后的切分位置，将页眉和页脚靠近可用屏幕边缘，并以取样纸张底色填充空隙。保留拖动跳页、纸张卷曲、全屏、裁边及方向设置。新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
+下载：[v0.1.9-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.9-prototype)。新增参考 MJ PDF 的本地书库、可调翻页灵敏度、奇偶页左右裁边镜像和 PDF 页眉页脚强力裁边。当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
 
 以下保留上游 MJ PDF 的介绍，其功能和下载链接属于上游产品。
 

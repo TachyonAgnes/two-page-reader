@@ -34,17 +34,18 @@ public final class CropDialog {
     private final ReaderUi.Choices mode;
     private final ReaderUi ui;
     private final LinearLayout manualFields, ratioFields;
-    private final CheckBox automaticRatio;
+    private final CheckBox automaticRatio, mirrorEven;
     private final MarginSlider[] margins = new MarginSlider[4];
     private final EditText ratioWidth, ratioHeight;
     private final TextView error, previewLabel;
     private final float defaultRatio;
     private final boolean sectionsEnabled;
+    private final int pageIndex;
     private volatile boolean closed;
     private int dp(Context context, int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
     public CropDialog(Activity activity, PageLayout.Settings initial, int width, int height, boolean single, boolean sectionsEnabled,
                       String orientation, int page, Apply apply) {
-        this.sectionsEnabled = sectionsEnabled;
+        this.sectionsEnabled = sectionsEnabled; this.pageIndex = page - 1;
         defaultRatio = width / (single ? 1f : 2f) / Math.max(1, height);
         ui = new ReaderUi(activity);
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 12));
@@ -78,6 +79,9 @@ public final class CropDialog {
             margins[i] = new MarginSlider(activity, labels[i], values[i]);
             manualFields.addView(margins[i]);
         }
+        mirrorEven = new CheckBox(activity); mirrorEven.setText("奇偶页左右裁边镜像"); mirrorEven.setTextSize(15); mirrorEven.setTextColor(ui.ink);
+        mirrorEven.setButtonTintList(ColorStateList.valueOf(ui.primary)); mirrorEven.setMinHeight(dp(activity, 48)); mirrorEven.setChecked(initial.mirrorEven); manualFields.addView(mirrorEven);
+        text(activity, manualFields, "按奇数页设置左右裁边，开启后偶数页互换左右；顶部和底部不变。", 13);
         text(activity, manualFields, "拖动滑杆实时预览；两侧按钮每次微调 0.1%。范围 0–40%，应用于本书所有页。", 13);
         text(activity, body, "自动裁边保留可见页码与边缘标记；请用预览核对。", 13);
         ui.section(body, "页面比例");
@@ -101,7 +105,7 @@ public final class CropDialog {
                 catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
-                mode.select(1); automaticRatio.setChecked(true);
+                mode.select(1); automaticRatio.setChecked(true); mirrorEven.setChecked(false);
                 for (MarginSlider margin : margins) margin.seek.setProgress(0); update();
             });
         });
@@ -113,6 +117,7 @@ public final class CropDialog {
         for (MarginSlider margin : margins) margin.changed = this::update;
         ratioWidth.addTextChangedListener(watcher); ratioHeight.addTextChangedListener(watcher);
         automaticRatio.setOnCheckedChangeListener((button, checked) -> update());
+        mirrorEven.setOnCheckedChangeListener((button, checked) -> update());
         mode.setOnCheckedChangeListener((group, id) -> update());
         update(); dialog.show();
     }
@@ -186,14 +191,14 @@ public final class CropDialog {
         float[] edges = new float[4];
         // Hidden sliders may still hold a draft. Only the active mode can affect the result.
         if (mode.selected() == 2) for (int i = 0; i < 4; i++) edges[i] = margins[i].fraction();
-        return new PageLayout.Settings(mode.selected(), ratio, edges[0], edges[1], edges[2], edges[3]);
+        return new PageLayout.Settings(mode.selected(), ratio, edges[0], edges[1], edges[2], edges[3], mirrorEven.isChecked());
     }
     private void update() {
         manualFields.setVisibility(mode.selected() == 2 ? View.VISIBLE : View.GONE);
         ratioFields.setVisibility(automaticRatio.isChecked() ? View.GONE : View.VISIBLE);
         ratioWidth.setEnabled(!automaticRatio.isChecked()); ratioHeight.setEnabled(!automaticRatio.isChecked());
         try {
-            PageLayout.Settings value = read(); preview.crop = value.bounds(preview.detected);
+            PageLayout.Settings value = read(); preview.crop = value.bounds(preview.detected, pageIndex);
             preview.ratio = sectionsEnabled || value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText(""); error.setVisibility(View.GONE);
         } catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
     }

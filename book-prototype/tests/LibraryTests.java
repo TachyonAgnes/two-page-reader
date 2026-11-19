@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.tachyonagnes.foldreader;
+
+import android.content.SharedPreferences;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Actual catalog persistence exercised with a host-only SharedPreferences implementation. */
+public final class LibraryTests {
+    private static int checks;
+    private static void yes(boolean value) { checks++; if (!value) throw new AssertionError("check " + checks); }
+    public static void main(String[] args) throws Exception {
+        FakePrefs prefs = new FakePrefs(); LibraryStore store = new LibraryStore(prefs);
+        store.migrateLegacy("content://old/book", 17); LibraryStore.Book old = store.find("content://old/book");
+        yes(old != null && old.page == 17 && old.lastOpened > 0);
+        store.remove(old.uri); store.migrateLegacy("content://old/book", 17); yes(store.find(old.uri) == null);
+        Runnable brokenObserver = () -> { throw new IllegalStateException("detached observer"); };
+        LibraryStore.listen(brokenObserver);
+        try { store.addAll(Collections.singletonList(new LibraryStore.Import("observer-test", "Observer", null, "", ""))); }
+        finally { LibraryStore.unlisten(brokenObserver); }
+        yes(store.find("observer-test") != null); store.remove("observer-test");
+        store.addAll(Arrays.asList(new LibraryStore.Import("content://a", "Beta.pdf", null, "root:1", "文学"),
+                new LibraryStore.Import("content://b", "alpha.pdf", null, "root:2", "技术")));
+        store.opened("content://a", "Beta.pdf", 4, 100, 1000);
+        store.saveProgress("content://a", 37, 100); store.favorite("content://a", true);
+        store.status("content://a", LibraryCatalog.Status.ON_HOLD);
+        store.opened("content://b", "alpha.pdf", 8, 20, 2000); store.saveProgress("content://b", 11, 20);
+        store.addAll(Collections.singletonList(new LibraryStore.Import("content://a", "Beta renamed.pdf", null, "root:1", "文学")));
+        LibraryStore.Book a = store.find("content://a"), b = store.find("content://b");
+        yes(a.page == 37 && a.pages == 100 && a.favorite && a.status == LibraryCatalog.Status.ON_HOLD);
+        yes(a.title.equals("Beta renamed.pdf") && b.page == 11 && b.pages == 20);
+        List<LibraryStore.Book> recent = LibraryCatalog.select(store.all(), LibraryCatalog.Filter.RECENT, "", false, null);
+        yes(recent.size() == 2 && recent.get(0).uri.equals("content://b"));
+        List<LibraryStore.Book> byName = LibraryCatalog.select(store.all(), LibraryCatalog.Filter.ALL, "", true, null);
+        yes(byName.get(0).uri.equals("content://b"));
+        yes(LibraryCatalog.select(store.all(), LibraryCatalog.Filter.FAVORITE, "beta", false, null).size() == 1);
+        yes(LibraryCatalog.select(store.all(), LibraryCatalog.Filter.ALL, "", false, "root:2").get(0).uri.equals("content://b"));
+        yes(LibraryCatalog.select(store.all(), LibraryCatalog.Filter.COMPLETED, "", false, null).isEmpty());
+        store.saveProgress("content://missing", 5, 10); yes(store.find("content://missing") == null);
+        store.remove("content://a"); yes(store.find("content://a") == null && store.find("content://b") != null);
+        store.addAll(Collections.singletonList(new LibraryStore.Import("content://copy", "copy.pdf", "owned.pdf", "", "单独添加")));
+        store.addAll(Collections.singletonList(new LibraryStore.Import("content://copy", "copy.pdf", null, "", "单独添加")));
+        yes("owned.pdf".equals(store.find("content://copy").copyName));
+        List<String> replaced = store.addAll(Collections.singletonList(new LibraryStore.Import("content://copy", "copy.pdf", "new.pdf", "", "单独添加")));
+        yes(replaced.size() == 1 && replaced.get(0).equals("owned.pdf") && store.find("content://copy").copyName.equals("new.pdf"));
+        replaced = store.addAll(Collections.singletonList(new LibraryStore.Import("content://copy", "copy.pdf", null, "", "单独添加", true)));
+        yes(replaced.size() == 1 && replaced.get(0).equals("new.pdf") && store.find("content://copy").copyName == null);
+        java.io.File root = java.nio.file.Files.createTempDirectory("fold-library-test").toFile();
+        try {
+            java.io.File external = new java.io.File(root, "original.pdf"); java.nio.file.Files.write(external.toPath(), new byte[] {4, 5, 6});
+            LibraryFiles files = new LibraryFiles(root);
+            java.io.File copy = files.copy(new java.io.ByteArrayInputStream(new byte[] {4, 5, 6}), () -> true);
+            yes(copy.exists() && files.resolve(copy.getName()).equals(copy.getCanonicalFile()));
+            yes(files.resolve("../original.pdf") == null && files.resolve(external.getAbsolutePath()) == null);
+            yes(!files.remove("../original.pdf") && external.exists());
+            yes(files.remove(copy.getName()) && !copy.exists() && external.exists());
+            external.delete(); new java.io.File(root, "library-files").delete();
+        } finally { root.delete(); }
+        ExecutorService pool = Executors.newFixedThreadPool(4); List<Future<?>> jobs = new ArrayList<>();
+        for (int i = 0; i < 40; i++) { final int n = i; jobs.add(pool.submit(() -> store.addAll(Collections.singletonList(
+                new LibraryStore.Import("content://p/" + n, "p" + n, null, "", "单独添加"))))); }
+        for (Future<?> job : jobs) job.get(); pool.shutdown(); yes(store.all().size() == 42);
+        Map<String,List<LibraryScan.Node>> tree = new HashMap<>();
+        tree.put("root", Arrays.asList(new LibraryScan.Node("sub", null, "文学", true, ""),
+                new LibraryScan.Node("a", "content://tree/a", "One.PDF", false, "application/octet-stream"),
+                new LibraryScan.Node("x", "content://tree/x", "notes.txt", false, "text/plain"),
+                new LibraryScan.Node("broken", null, "不可读取", true, "")));
+        tree.put("sub", Arrays.asList(new LibraryScan.Node("root", null, "cycle", true, ""),
+                new LibraryScan.Node("b", "content://tree/b", "Two", false, "application/pdf"),
+                new LibraryScan.Node("b", "content://tree/b", "Two", false, "application/pdf")));
+        LibraryScan.Result scan = LibraryScan.walk("content://tree", "root", "我的书", id -> {
+            if (!tree.containsKey(id)) throw new java.io.IOException("not available"); return tree.get(id);
+        });
+        yes(scan.books.size() == 2 && scan.failures == 1);
+        yes(scan.books.get(0).folderTitle.equals("我的书") && scan.books.get(1).folderTitle.equals("我的书 / 文学"));
+        yes(!scan.books.get(0).folderKey.equals(scan.books.get(1).folderKey));
+        java.io.File importRoot = java.nio.file.Files.createTempDirectory("fold-import-test").toFile();
+        try {
+            LibraryFiles owned = new LibraryFiles(importRoot); LibraryStore imported = new LibraryStore(new FakePrefs());
+            LibraryImport.Source input = new LibraryImport.Source() {
+                public String title(String uri) { return uri + ".pdf"; }
+                public java.io.InputStream open(String uri) throws java.io.IOException {
+                    if (uri.equals("bad")) throw new java.io.IOException("unavailable");
+                    return new java.io.ByteArrayInputStream(new byte[] {7, 8, 9});
+                }
+            };
+            LibraryImport.Result importedResult = LibraryImport.files(Arrays.asList(new LibraryImport.Selection("permanent", true),
+                    new LibraryImport.Selection("temporary", false), new LibraryImport.Selection("bad", false)), input, owned, imported);
+            yes(importedResult.added == 2 && importedResult.failed == 1 && importedResult.copied == 1);
+            yes(imported.find("permanent").copyName == null);
+            String copyName = imported.find("temporary").copyName; java.io.File copy = owned.resolve(copyName);
+            yes(copy != null && Arrays.equals(java.nio.file.Files.readAllBytes(copy.toPath()), new byte[] {7, 8, 9}));
+            LibraryImport.files(Collections.singletonList(new LibraryImport.Selection("temporary", true)), input, owned, imported);
+            yes(imported.find("temporary").copyName == null && !copy.exists());
+            new java.io.File(importRoot, "library-files").delete();
+        } finally { importRoot.delete(); }
+        System.out.println("PASS " + checks + " library persistence, migration, filtering and concurrent import checks");
+    }
+    private static final class FakePrefs implements SharedPreferences {
+        private final Map<String,Object> values = new HashMap<>();
+        public synchronized boolean contains(String key) { return values.containsKey(key); }
+        public synchronized String getString(String key, String def) { Object v = values.get(key); return v instanceof String ? (String)v : def; }
+        @SuppressWarnings("unchecked") public synchronized Set<String> getStringSet(String key, Set<String> def) { Object v = values.get(key); return v instanceof Set ? new HashSet<>((Set<String>)v) : def; }
+        public synchronized int getInt(String key, int def) { Object v = values.get(key); return v instanceof Integer ? (Integer)v : def; }
+        public synchronized long getLong(String key, long def) { Object v = values.get(key); return v instanceof Long ? (Long)v : def; }
+        public synchronized boolean getBoolean(String key, boolean def) { Object v = values.get(key); return v instanceof Boolean ? (Boolean)v : def; }
+        public Editor edit() { return new FakeEditor(); }
+        private final class FakeEditor implements Editor {
+            final Map<String,Object> changes = new HashMap<>(); final Set<String> removed = new HashSet<>();
+            public Editor putString(String key, String v) { changes.put(key, v); return this; }
+            public Editor putStringSet(String key, Set<String> v) { changes.put(key, new HashSet<>(v)); return this; }
+            public Editor putInt(String key, int v) { changes.put(key, v); return this; }
+            public Editor putLong(String key, long v) { changes.put(key, v); return this; }
+            public Editor putBoolean(String key, boolean v) { changes.put(key, v); return this; }
+            public Editor remove(String key) { removed.add(key); return this; }
+            public void apply() { synchronized (FakePrefs.this) { for (String key : removed) values.remove(key); values.putAll(changes); } }
+        }
+    }
+}

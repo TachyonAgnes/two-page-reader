@@ -10,7 +10,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.view.MotionEvent;
@@ -26,7 +25,6 @@ import java.util.HashMap;
 
 public final class BookView extends FrameLayout {
     public interface Listener { void onSpreadChanged(); void onBookSizeChanged(); void onToggleControls(); void onRendererFailed(); void onFrameReady(); void onFrameLost(); }
-    private static final int COLS = 48, ROWS = 8;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF left = new RectF(), right = new RectF();
     private final int slop;
@@ -34,7 +32,7 @@ public final class BookView extends FrameLayout {
     private Map<Integer, Bitmap> pages = Collections.emptyMap();
     private SharedResource<Map<Integer, Bitmap>> images = ownedPages(Collections.emptyMap());
     private CurlSurface curl;
-    private boolean curlEnabled = true, resumed, released;
+    private boolean curlFailed, resumed, released;
     private float gripY = .75f, curlDragY;
     private Bitmap blank;
     private Listener listener;
@@ -45,6 +43,7 @@ public final class BookView extends FrameLayout {
     private float downX, downY;
     private float leafWidth, leafHeight, spine, top;
     private float customRatio;
+    private int turnSensitivity = TurnDrag.DEFAULT_SENSITIVITY;
 
     public BookView(Context context) {
         super(context);
@@ -56,6 +55,7 @@ public final class BookView extends FrameLayout {
     public void setState(SpreadState value) { interrupt(); state = value; redraw(); }
     public void setPageRatio(float ratio) { customRatio = ratio; layoutBook(); redraw(); }
     public void setBusy(boolean value) { busy = value; }
+    public void setTurnSensitivity(int value) { turnSensitivity = Math.max(0, Math.min(100, value)); }
     public boolean isBusy() { return busy; }
     /** Takes ownership of fresh, distinct bitmaps; callers must not reuse them in a later batch. */
     public void setPages(Map<Integer, Bitmap> value) {
@@ -66,17 +66,16 @@ public final class BookView extends FrameLayout {
         return new SharedResource<>(Collections.unmodifiableMap(new HashMap<>(value)),
                 retired -> { for (Bitmap image : retired.values()) image.recycle(); });
     }
-    public void setCurlEnabled(boolean value) { interrupt(); curlEnabled = value; redraw(); }
     public boolean isFrameReady() { return curl == null || curl.ready(images); }
     public void onReaderResume() { resumed = true; if (curl != null) curl.resumeReader(); redraw(); }
     public void onReaderPause() { interrupt(); resumed = false; if (curl != null) curl.pauseReader(); }
     private void redraw() {
         if (released) return;
         layoutBook();
-        boolean show = curlEnabled && state != null && !state.isSinglePage() && getWidth() > 0 && getHeight() > 0;
+        boolean show = !curlFailed && state != null && !state.isSinglePage() && getWidth() > 0 && getHeight() > 0;
         if (show && curl == null) {
             curl = new CurlSurface(getContext(), new ReaderUi(getContext()).ground, () -> {
-                setCurlEnabled(false); if (listener != null) listener.onRendererFailed();
+                curlFailed = true; interrupt(); if (listener != null) listener.onRendererFailed();
             }, () -> { if (listener != null) listener.onFrameReady(); }, () -> { if (listener != null) listener.onFrameLost(); });
             addView(curl, new FrameLayout.LayoutParams(-1, -1));
             if (!resumed) curl.pauseReader();
@@ -137,45 +136,8 @@ public final class BookView extends FrameLayout {
             drawPage(canvas, state.leftPage(), left);
             return;
         }
-        if (!state.turning) {
-            drawPage(canvas, state.leftPage(), left); drawPage(canvas, state.rightPage(), right);
-            drawSpine(canvas); return;
-        }
-        drawPage(canvas, state.underLeftPage(), left); drawPage(canvas, state.underRightPage(), right);
-        drawSpine(canvas);
-        float[] vertices = TurnGeometry.mesh(state.progress, state.direction, leafWidth, leafHeight, COLS, ROWS);
-        boolean back = TurnGeometry.backVisible(state.progress);
-        boolean reverseTexture = (state.direction > 0) == back;
-        if (reverseTexture) {
-            for (int row = 0; row <= ROWS; row++) {
-                for (int column = 0; column < (COLS + 1) / 2; column++) {
-                    int a = (row * (COLS + 1) + column) * 2;
-                    int b = (row * (COLS + 1) + COLS - column) * 2;
-                    float x = vertices[a], y = vertices[a + 1];
-                    vertices[a] = vertices[b]; vertices[a + 1] = vertices[b + 1]; vertices[b] = x; vertices[b + 1] = y;
-                }
-            }
-        }
-        Path outline = new Path();
-        for (int column = 0; column <= COLS; column++) {
-            int i = column * 2;
-            if (column == 0) outline.moveTo(vertices[i], vertices[i + 1]); else outline.lineTo(vertices[i], vertices[i + 1]);
-        }
-        for (int column = COLS; column >= 0; column--) {
-            int i = (ROWS * (COLS + 1) + column) * 2;
-            outline.lineTo(vertices[i], vertices[i + 1]);
-        }
-        outline.close();
-        canvas.save(); canvas.translate(spine, top);
-        float lift = (float) Math.sin(state.progress * Math.PI);
-        canvas.save(); canvas.translate(-state.direction * leafWidth * .025f * lift, leafHeight * .012f * lift);
-        paint.setColor(Color.argb((int) (38 * lift), 0, 0, 0)); paint.setStyle(Paint.Style.FILL);
-        canvas.drawPath(outline, paint); canvas.restore();
-        paint.setColor(Color.WHITE); paint.setAlpha(255);
-        canvas.drawBitmapMesh(image(back ? state.backPage() : state.frontPage()), COLS, ROWS, vertices, 0, null, 0, paint);
-        paint.setColor(Color.argb((int) (40 * lift), 30, 27, 20)); canvas.drawPath(outline, paint);
-        paint.setColor(Color.argb(90, 80, 75, 65)); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(.6f);
-        canvas.drawPath(outline, paint); paint.setStyle(Paint.Style.FILL); canvas.restore();
+        // If GPU paper curl is unavailable, retain the current spread until the turn commits.
+        drawPage(canvas, state.leftPage(), left); drawPage(canvas, state.rightPage(), right); drawSpine(canvas);
     }
     private void drawSpine(Canvas canvas) {
         float shade = Math.max(3, leafWidth * .025f);
@@ -196,7 +158,7 @@ public final class BookView extends FrameLayout {
     }
     private void animateTo(boolean complete) {
         if (state == null || !state.turning) return;
-        if (state.isSinglePage() || !ValueAnimator.areAnimatorsEnabled()) {
+        if (state.isSinglePage() || curlFailed || !ValueAnimator.areAnimatorsEnabled()) {
             state.settle(complete); redraw(); if (listener != null) listener.onSpreadChanged(); return;
         }
         final float target = complete ? 1 : 0;
@@ -219,7 +181,7 @@ public final class BookView extends FrameLayout {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = event.getX(); downY = event.getY(); dragged = false; touching = true; tracking = false;
-                layoutBook(); drag = new TurnDrag(downX, getWidth(), leafWidth, slop);
+                layoutBook(); drag = new TurnDrag(downX, getWidth(), leafWidth, slop, turnSensitivity);
                 gripY = Math.max(0, Math.min(1, (downY - top) / Math.max(1, leafHeight))); curlDragY = 0;
                 velocity = VelocityTracker.obtain(); velocity.addMovement(event); return true;
             case MotionEvent.ACTION_POINTER_DOWN:
@@ -239,6 +201,11 @@ public final class BookView extends FrameLayout {
             case MotionEvent.ACTION_UP:
                 if (!touching) return true;
                 touching = false;
+                // A quick swipe may have its final movement only in ACTION_UP.
+                drag.update(event.getX() - downX, event.getY() - downY);
+                if (drag.cancelled) { interrupt(); return true; }
+                if (!dragged && drag.direction != 0) { dragged = true; tracking = begin(drag.direction); }
+                if (tracking) { curlDragY = event.getY() - downY; state.setProgress(drag.progress); redraw(); }
                 boolean tap = !dragged && Math.abs(event.getX() - downX) <= slop && Math.abs(event.getY() - downY) <= slop;
                 if (tap && downX >= getWidth() * .35f && downX <= getWidth() * .65f) {
                     if (velocity != null) { velocity.recycle(); velocity = null; }

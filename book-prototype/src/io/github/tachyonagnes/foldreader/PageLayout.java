@@ -16,15 +16,26 @@ public final class PageLayout {
     public static final class Settings {
         public final int cropMode; // 0 original, 1 automatic, 2 manual.
         public final float ratio, left, top, right, bottom; // ratio = width / height, zero = viewport.
+        public final boolean mirrorEven;
         public Settings(int mode, float ratio, float l, float t, float r, float b) {
+            this(mode, ratio, l, t, r, b, false);
+        }
+        public Settings(int mode, float ratio, float l, float t, float r, float b, boolean mirrorEven) {
             if (mode < 0 || mode > 2 || !Float.isFinite(ratio) || (ratio != 0 && (ratio < .15f || ratio > 4)))
                 throw new IllegalArgumentException("单页宽高比须在 0.15–4 之间");
             for (float v : new float[] {l, t, r, b})
                 if (!Float.isFinite(v) || v < 0 || v > .4f) throw new IllegalArgumentException("每边裁去比例须在 0–40% 之间");
-            cropMode = mode; this.ratio = ratio; left = l; top = t; right = r; bottom = b;
+            cropMode = mode; this.ratio = ratio; left = l; top = t; right = r; bottom = b; this.mirrorEven = mirrorEven;
         }
         public Bounds bounds(Bounds detected) {
-            return cropMode == 0 ? FULL : cropMode == 1 ? detected : new Bounds(left, top, 1 - right, 1 - bottom);
+            return bounds(detected, 0);
+        }
+        /** Page index is zero-based: the second, fourth, ... PDF pages mirror the first page's margins. */
+        public Bounds bounds(Bounds detected, int pageIndex) {
+            if (cropMode == 0) return FULL;
+            if (cropMode == 1) return detected;
+            boolean swap = mirrorEven && (pageIndex & 1) == 1;
+            return new Bounds(swap ? right : left, top, 1 - (swap ? left : right), 1 - bottom);
         }
     }
     public static Settings defaults() { return new Settings(1, 0, 0, 0, 0, 0); }

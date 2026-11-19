@@ -16,7 +16,7 @@ Evaluate paper-like two-page reading: turn the right-hand sheet around the middl
 
 ## Capabilities and Constraints
 
-This is a native interaction prototype in a derivative of MJ PDF V3.1.0. It opens local PDFs, uses the actual following page as the back of a sheet, supports drag/cancel/reverse and the cover-pairing choice. Full MJ PDF integration follows user evaluation. No document edits, telemetry or network permission.
+This is a native interaction prototype in a derivative of MJ PDF V3.1.0. It opens local PDFs, uses the actual following page as the back of a sheet, supports drag/cancel/reverse and the cover-pairing choice. An independent bookshelf borrows MJ's core organization and tracks progress per book; it is not the full MJ integration. No document edits, telemetry or network permission.
 
 ## Product Principles
 

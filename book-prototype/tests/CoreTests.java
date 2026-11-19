@@ -43,25 +43,6 @@ public final class CoreTests {
         boolean rejected = false;
         try { new SpreadState(0, true); } catch (IllegalArgumentException expected) { rejected = true; }
         yes(rejected);
-        for (int direction : new int[] {1, -1}) {
-            float[] start = TurnGeometry.mesh(0, direction, 100, 160, 16, 4);
-            float[] end = TurnGeometry.mesh(1, direction, 100, 160, 16, 4);
-            near(0, start[0]); near(0, end[0]);
-            near(direction * 100, start[32]); near(-direction * 100, end[32]);
-            near(0, start[1]); near(160, start[start.length - 1]);
-            for (float p : new float[] {0, .25f, .5f, .75f, 1}) {
-                float[] mesh = TurnGeometry.mesh(p, direction, 100, 160, 16, 4);
-                for (float v : mesh) yes(Float.isFinite(v));
-                for (int row = 0; row <= 4; row++) near(0, mesh[row * 17 * 2]);
-            }
-        }
-        float[] forward = TurnGeometry.mesh(.4f, 1, 100, 160, 16, 4);
-        float[] reverse = TurnGeometry.mesh(.4f, -1, 100, 160, 16, 4);
-        yes(Math.abs(forward[1 + 32]) > .1f); // Perspective deforms outer top edge.
-        for (int i = 0; i < forward.length; i += 2) {
-            near(forward[i], -reverse[i]); near(forward[i + 1], reverse[i + 1]);
-        }
-        yes(!TurnGeometry.backVisible(.4f)); yes(TurnGeometry.backVisible(.6f));
         java.io.File directory = java.nio.file.Files.createTempDirectory("fold-reader-test").toFile();
         try {
             byte[] firstBytes = new byte[] {1, 2, 3};
@@ -243,6 +224,17 @@ public final class CoreTests {
         vertical.update(5, 20); yes(vertical.cancelled); vertical.update(-400, 20); eq(0, vertical.direction);
         TurnDrag flick = new TurnDrag(750, 1000, 500, 8);
         flick.update(40, 0); yes(flick.shouldComplete(1000, 1)); yes(!flick.shouldComplete(-1000, 1));
+        TurnDrag normal = new TurnDrag(750, 1000, 500, 8, TurnDrag.DEFAULT_SENSITIVITY);
+        normal.update(-230, 0); yes(normal.shouldComplete(0, 1)); // Former .28 threshold rejected this deliberate slow swipe.
+        TurnDrag steady = new TurnDrag(750, 1000, 500, 8, 0);
+        TurnDrag sensitive = new TurnDrag(750, 1000, 500, 8, 100);
+        steady.update(-150, 0); sensitive.update(-150, 0);
+        yes(!steady.shouldComplete(0, 1)); yes(sensitive.shouldComplete(0, 1));
+        sensitive.update(30, 0); yes(!sensitive.shouldComplete(-3000, 1)); // Reversal returns the same leaf.
+        TurnDrag lowClamped = new TurnDrag(750, 1000, 500, 8, -5);
+        TurnDrag highClamped = new TurnDrag(750, 1000, 500, 8, 105);
+        lowClamped.update(-150, 0); highClamped.update(-150, 0);
+        yes(!lowClamped.shouldComplete(0, 1)); yes(highClamped.shouldComplete(0, 1));
         SpreadState first = new SpreadState(8, true);
         TurnDrag boundary = new TurnDrag(750, 1000, 500, 8); boundary.update(200, 0);
         yes(!first.begin(boundary.direction)); eq(0, first.rightPage());
@@ -269,6 +261,12 @@ public final class CoreTests {
         near(.3f, sparse.left); near(.7f, sparse.right); // Do not enlarge a tiny mark to fill the screen.
         PageLayout.Settings manual = new PageLayout.Settings(2, .75f, .1f, .2f, .05f, .15f);
         PageLayout.Bounds cut = manual.bounds(PageLayout.FULL);
+        PageLayout.Settings mirrored = new PageLayout.Settings(2, 0, .1f, .05f, .25f, .02f, true);
+        PageLayout.Bounds first = mirrored.bounds(PageLayout.FULL, 0), second = mirrored.bounds(PageLayout.FULL, 1);
+        near(.1f, first.left); near(.75f, first.right); near(.25f, second.left); near(.9f, second.right);
+        near(first.top, second.top); near(first.bottom, second.bottom);
+        PageLayout.Settings autoMirror = new PageLayout.Settings(1, 0, .1f, 0, .25f, 0, true);
+        near(text.left, autoMirror.bounds(text, 1).left); near(text.right, autoMirror.bounds(text, 1).right);
         near(.1f, cut.left); near(.85f, cut.bottom);
         PageLayout.Settings original = new PageLayout.Settings(0, 0, .1f, .1f, .1f, .1f);
         near(0, original.bounds(text).left); near(1, original.bounds(text).right);

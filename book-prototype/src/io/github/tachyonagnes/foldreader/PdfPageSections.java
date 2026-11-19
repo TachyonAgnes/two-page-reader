@@ -7,41 +7,55 @@ import java.util.Arrays;
 public final class PdfPageSections {
     private PdfPageSections() { }
     public static final class Settings {
-        public final boolean enabled;
+        public final boolean enabled, strong;
         public final float header, footer;
         public Settings(boolean enabled, float header, float footer) {
+            this(enabled, header, footer, false);
+        }
+        public Settings(boolean enabled, float header, float footer, boolean strong) {
             if (!Float.isFinite(header) || !Float.isFinite(footer) || header < 0 || footer < 0 || header > .4f || footer > .4f)
                 throw new IllegalArgumentException("页眉和页脚范围须在 0–40% 之间");
-            this.enabled = enabled; this.header = header; this.footer = footer;
+            this.enabled = enabled; this.header = header; this.footer = footer; this.strong = strong;
         }
     }
     public static Settings defaults() { return new Settings(false, .1f, .1f); }
     /** Full safe viewport is needed for edge alignment; stored custom ratio remains untouched. */
     public static float effectiveRatio(Settings settings, float savedRatio) { return settings.enabled ? 0 : savedRatio; }
     public static final class Plan {
-        public final int width, height, left, sourceHeaderEnd, sourceFooterStart;
+        public final int width, height, left, sourceHeaderStart, sourceHeaderEnd, sourceBodyStart, sourceBodyEnd, sourceFooterStart, sourceFooterEnd;
         public final int headerHeight, bodyTop, bodyHeight, footerTop, footerHeight;
-        private Plan(int width, int height, int left, int sourceHeaderEnd, int sourceFooterStart,
+        private Plan(int width, int height, int left, int sourceHeaderStart, int sourceHeaderEnd, int sourceBodyStart, int sourceBodyEnd, int sourceFooterStart, int sourceFooterEnd,
                      int headerHeight, int bodyTop, int bodyHeight, int footerTop, int footerHeight) {
             this.width = width; this.height = height; this.left = left;
-            this.sourceHeaderEnd = sourceHeaderEnd; this.sourceFooterStart = sourceFooterStart;
+            this.sourceHeaderStart = sourceHeaderStart; this.sourceHeaderEnd = sourceHeaderEnd;
+            this.sourceBodyStart = sourceBodyStart; this.sourceBodyEnd = sourceBodyEnd;
+            this.sourceFooterStart = sourceFooterStart; this.sourceFooterEnd = sourceFooterEnd;
             this.headerHeight = headerHeight; this.bodyTop = bodyTop; this.bodyHeight = bodyHeight;
             this.footerTop = footerTop; this.footerHeight = footerHeight;
         }
     }
     /** All three source slices remain in order and use one uniform fit; only empty space is inserted. */
     public static Plan plan(int sourceWidth, int sourceHeight, int outputWidth, int outputHeight, Settings settings) {
+        int headerEnd = settings.enabled ? Math.round(sourceHeight * settings.header) : 0;
+        int footerStart = settings.enabled ? sourceHeight - Math.round(sourceHeight * settings.footer) : sourceHeight;
+        return plan(sourceWidth, sourceHeight, outputWidth, outputHeight, settings, 0, headerEnd, footerStart, sourceHeight);
+    }
+    /** Body stays intact; trimmed header/footer bounds are independent of their original split lines. */
+    public static Plan plan(int sourceWidth, int sourceHeight, int outputWidth, int outputHeight, Settings settings,
+                            int headerStart, int headerEnd, int footerStart, int footerEnd) {
         if (sourceWidth < 1 || sourceHeight < 1 || outputWidth < 1 || outputHeight < 1) throw new IllegalArgumentException("Invalid section size");
+        int bodyStart = settings.enabled ? Math.round(sourceHeight * settings.header) : 0;
+        int bodyEnd = settings.enabled ? sourceHeight - Math.round(sourceHeight * settings.footer) : sourceHeight;
+        if (headerStart < 0 || headerStart > headerEnd || headerEnd > bodyStart || footerStart < bodyEnd || footerStart > footerEnd || footerEnd > sourceHeight)
+            throw new IllegalArgumentException("Invalid section bounds");
         double scale = Math.min(outputWidth / (double) sourceWidth, outputHeight / (double) sourceHeight);
         int width = Math.max(1, Math.min(outputWidth, (int)Math.round(sourceWidth * scale)));
         int height = Math.max(1, Math.min(outputHeight, (int)Math.round(sourceHeight * scale)));
-        int header = settings.enabled ? Math.round(sourceHeight * settings.header) : 0;
-        int footer = settings.enabled ? sourceHeight - Math.round(sourceHeight * settings.footer) : sourceHeight;
-        int headerHeight = Math.round(height * (header / (float) sourceHeight));
-        int footerStart = Math.round(height * (footer / (float) sourceHeight));
-        int bodyHeight = footerStart - headerHeight, footerHeight = height - footerStart;
-        int bodyTop = headerHeight + (outputHeight - height) / 2;
-        return new Plan(width, height, (outputWidth - width) / 2, header, footer,
+        int headerHeight = Math.round(height * (headerEnd / (float) sourceHeight)) - Math.round(height * (headerStart / (float) sourceHeight));
+        int bodyHeight = Math.round(height * (bodyEnd / (float)sourceHeight)) - Math.round(height * (bodyStart / (float)sourceHeight));
+        int footerHeight = Math.round(height * (footerEnd / (float) sourceHeight)) - Math.round(height * (footerStart / (float) sourceHeight));
+        int bodyTop = headerHeight + (outputHeight - headerHeight - bodyHeight - footerHeight) / 2;
+        return new Plan(width, height, (outputWidth - width) / 2, headerStart, headerEnd, bodyStart, bodyEnd, footerStart, footerEnd,
                 headerHeight, bodyTop, bodyHeight, outputHeight - footerHeight, footerHeight);
     }
     /** Median sampled edge channels resist individual marks; transparent input is not expected. */

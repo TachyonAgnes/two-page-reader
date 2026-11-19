@@ -46,7 +46,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public final class MainActivity extends Activity {
-    private static final int OPEN_PDF = 1;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicInteger generation = new AtomicInteger();
     private final ReadyGate readyGate = new ReadyGate();
@@ -58,7 +57,6 @@ public final class MainActivity extends Activity {
     private View previous, next;
     private Button position;
     private ReaderUi ui;
-    private ReaderUi.Choices effects;
     private FrameLayout readerRoot;
     private LinearLayout settingsPanel;
     private ImageButton settingsToggle;
@@ -71,6 +69,7 @@ public final class MainActivity extends Activity {
     private ScrollView controls;
     private ProgressBar loading;
     private SharedPreferences preferences;
+    private LibraryStore library;
     private int mode; // 0 auto, 1 single, 2 dual.
     private int orientationMode; // 0 system, 1 landscape, 2 portrait.
     private boolean controlsVisible, seekTouching, seekCancelled;
@@ -81,14 +80,19 @@ public final class MainActivity extends Activity {
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // Keep the existing launcher component so installed shortcuts survive the bookshelf update.
+        if (Intent.ACTION_MAIN.equals(getIntent().getAction()) && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            startActivity(new Intent(this, LibraryActivity.class)); finish(); return;
+        }
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
+        library = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE));
         mode = preferences.getInt("mode", 0); coverAlone = preferences.getBoolean("cover", true);
         orientationMode = preferences.getInt("orientation", 0);
         applyOrientation();
         ui = new ReaderUi(this);
         FrameLayout root = new FrameLayout(this); readerRoot = root; root.setBackgroundColor(ui.ground);
         book = new BookView(this);
-        book.setCurlEnabled(preferences.getInt("effect", 0) == 0);
+        book.setTurnSensitivity(preferences.getInt("turnSensitivity", TurnDrag.DEFAULT_SENSITIVITY));
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
             @Override public void onBookSizeChanged() {
@@ -100,9 +104,7 @@ public final class MainActivity extends Activity {
             }
             @Override public void onToggleControls() { setControlsVisible(!controlsVisible); }
             @Override public void onRendererFailed() {
-                preferences.edit().putInt("effect", 1).apply();
-                if (effects != null) effects.select(1);
-                Toast.makeText(MainActivity.this, "纸张效果暂不可用，已切换到旧版翻页", Toast.LENGTH_LONG).show();
+                Toast.makeText(MainActivity.this, "纸张效果暂不可用，已切换为无动画翻页", Toast.LENGTH_LONG).show();
                 finishReadyFrame();
             }
             @Override public void onFrameReady() { finishReadyFrame(); }
@@ -123,10 +125,9 @@ public final class MainActivity extends Activity {
         LinearLayout top = row();
         title = ui.text("折页", 18, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton open = ui.icon("open", "打开 PDF"); open.setOnClickListener(view -> {
-            Intent request = new Intent(Intent.ACTION_OPEN_DOCUMENT); request.setType("application/pdf");
-            request.addCategory(Intent.CATEGORY_OPENABLE); request.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            startActivityForResult(request, OPEN_PDF);
+        ImageButton open = ui.icon("open", "返回书库"); open.setOnClickListener(view -> {
+            Intent request = new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(request); finish();
         }); addIcon(top, open, true);
         ImageButton close = ui.icon("close", "收起阅读工具"); close.setOnClickListener(view -> setControlsVisible(false)); addIcon(top, close, true); panel.addView(top);
         readingProgress = new SeekBar(this);
@@ -190,13 +191,32 @@ public final class MainActivity extends Activity {
                 preferences.edit().putInt("orientation", value).apply(); applyOrientation();
             }
         });
-        ui.section(settingsPanel, "双页翻动效果");
-        effects = ui.choices(new String[] {"纸张卷曲", "旧版翻页"}, preferences.getInt("effect", 0)); settingsPanel.addView(effects);
-        effects.setOnCheckedChangeListener((group, id) -> {
-            int effect = effects.selected(); preferences.edit().putInt("effect", effect).apply(); book.setCurlEnabled(effect == 0);
-            waitForReadyFrame();
-            finishReadyFrame();
+        ui.section(settingsPanel, "翻页灵敏度");
+        LinearLayout sensitivityRow = row();
+        ImageButton lessSensitive = ui.icon("minus", "降低翻页灵敏度"); sensitivityRow.addView(lessSensitive);
+        SeekBar sensitivity = new SeekBar(this); sensitivity.setMax(100); sensitivity.setKeyProgressIncrement(1);
+        sensitivity.setProgress(preferences.getInt("turnSensitivity", TurnDrag.DEFAULT_SENSITIVITY));
+        sensitivity.setProgressTintList(ColorStateList.valueOf(ui.primary)); sensitivity.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
+        sensitivity.setThumbTintList(ColorStateList.valueOf(ui.primary)); sensitivity.setSplitTrack(false);
+        LinearLayout.LayoutParams sensitivityParams = new LinearLayout.LayoutParams(0, dp(48), 1); sensitivityParams.setMargins(dp(8), 0, dp(8), 0);
+        sensitivityRow.addView(sensitivity, sensitivityParams);
+        ImageButton moreSensitive = ui.icon("plus", "提高翻页灵敏度"); sensitivityRow.addView(moreSensitive); settingsPanel.addView(sensitivityRow);
+        TextView sensitivityValue = ui.text("", 13, false); settingsPanel.addView(sensitivityValue);
+        Runnable updateSensitivity = () -> {
+            int value = sensitivity.getProgress(); sensitivityValue.setText("当前 " + value + " / 100 · 越高，短距离滑动越容易翻页");
+            sensitivity.setContentDescription("翻页灵敏度，" + value + "，越高越容易翻页");
+            if (Build.VERSION.SDK_INT >= 30) sensitivity.setStateDescription(value + " / 100");
+            lessSensitive.setEnabled(value > 0); moreSensitive.setEnabled(value < 100);
+            book.setTurnSensitivity(value); preferences.edit().putInt("turnSensitivity", value).apply();
+        };
+        lessSensitive.setOnClickListener(view -> sensitivity.setProgress(sensitivity.getProgress() - 5));
+        moreSensitive.setOnClickListener(view -> sensitivity.setProgress(sensitivity.getProgress() + 5));
+        sensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { updateSensitivity.run(); }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
+        updateSensitivity.run();
         ui.section(settingsPanel, "PDF 页面");
         cropSettings = ui.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); settingsPanel.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
         pdfSectionsSettings = ui.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
@@ -230,8 +250,12 @@ public final class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
                     () -> { if (controlsVisible) setControlsVisible(false); else finish(); });
         }
-        String lastSource = preferences.getString("source", "demo");
-        openDocument("demo".equals(lastSource) ? null : Uri.parse(lastSource), true);
+        String requested = getIntent().getStringExtra(LibraryActivity.EXTRA_URI);
+        if (getIntent().getBooleanExtra(LibraryActivity.EXTRA_DEMO, false)) openDocument(null, true);
+        else {
+            String lastSource = requested != null ? requested : preferences.getString("source", "demo");
+            openDocument("demo".equals(lastSource) ? null : Uri.parse(lastSource), true);
+        }
     }
     private void applyOrientation() {
         setRequestedOrientation(orientationMode == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE :
@@ -313,15 +337,6 @@ public final class MainActivity extends Activity {
     private Button button(String text) {
         return ui.button(text, false);
     }
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request == OPEN_PDF && result == RESULT_OK && data != null && data.getData() != null) {
-            Uri uri = data.getData();
-            try { getContentResolver().takePersistableUriPermission(uri, data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-            catch (SecurityException ignored) { /* Some providers grant only this session. */ }
-            openDocument(uri, true);
-        }
-    }
     private void openDocument(Uri uri, boolean restore) {
         savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); setLoading(true);
         title.setText(uri == null ? "翻书示例" : "正在打开 PDF"); status.setText("正在准备书页…"); status.setVisibility(View.VISIBLE); updateControls();
@@ -332,18 +347,18 @@ public final class MainActivity extends Activity {
             File staged = null;
             try {
                 if (session != null) { session.close(); session = null; }
+                final LibraryStore.Book savedBook = uri == null ? null : library.find(key);
                 String name = "原创示例 · 真实 PDF";
                 if (uri == null) {
                     staged = File.createTempFile("fold-demo-", ".pdf", getCacheDir());
                     DemoPdf.create(staged);
                 } else {
-                    try (InputStream input = getContentResolver().openInputStream(uri)) {
-                        if (input == null) throw new java.io.IOException("文件不可读取");
+                    try (InputStream input = LibraryAccess.open(getApplicationContext(), savedBook, uri)) {
                         staged = DocumentFiles.copy(input, getCacheDir(), () -> generation.get() == token);
                     }
-                    name = "本地 PDF";
+                    name = savedBook == null ? "本地 PDF" : savedBook.title;
                     try (Cursor cursor = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                        if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
+                        if (cursor != null && cursor.moveToFirst()) { String found = cursor.getString(0); if (found != null && !found.trim().isEmpty()) name = found; }
                     } catch (RuntimeException ignored) { }
                 }
                 if (generation.get() != token) return;
@@ -354,8 +369,11 @@ public final class MainActivity extends Activity {
                     if (generation.get() != token || isDestroyed()) return;
                     sourceKey = key; documentName = label; state = new SpreadState(count, coverAlone);
                     int initial = key.equals("demo") && count > 2 ? 1 : 0;
-                    if (restore && key.equals(preferences.getString("source", ""))) initial = preferences.getInt("page", initial);
-                    state.jumpTo(initial); book.setState(state); title.setText(label); renderCurrent();
+                    if (restore && savedBook != null) initial = savedBook.page;
+                    else if (restore && key.equals(preferences.getString("source", ""))) initial = preferences.getInt("page", initial);
+                    state.jumpTo(initial);
+                    if (uri != null) library.opened(key, label, state.focusedPage(), count, System.currentTimeMillis());
+                    book.setState(state); title.setText(label); renderCurrent();
                 });
             } catch (Exception | OutOfMemoryError error) {
                 if (session != null) { session.close(); session = null; }
@@ -425,13 +443,14 @@ public final class MainActivity extends Activity {
         try {
             return new PageLayout.Settings(preferences.getInt(key + "crop", 1), preferences.getFloat(key + "ratio", 0),
                     preferences.getFloat(key + "left", 0), preferences.getFloat(key + "top", 0),
-                    preferences.getFloat(key + "right", 0), preferences.getFloat(key + "bottom", 0));
+                    preferences.getFloat(key + "right", 0), preferences.getFloat(key + "bottom", 0), preferences.getBoolean(key + "mirrorEven", false));
         } catch (IllegalArgumentException error) { return PageLayout.defaults(); }
     }
     private PdfPageSections.Settings loadPdfSections(String key) {
         try {
             return new PdfPageSections.Settings(preferences.getBoolean(key + "pdf.sections.enabled", false),
-                    preferences.getFloat(key + "pdf.sections.header", .1f), preferences.getFloat(key + "pdf.sections.footer", .1f));
+                    preferences.getFloat(key + "pdf.sections.header", .1f), preferences.getFloat(key + "pdf.sections.footer", .1f),
+                    preferences.getBoolean(key + "pdf.sections.strong", false));
         } catch (IllegalArgumentException invalid) { return PdfPageSections.defaults(); }
     }
     private void showCropSettings() {
@@ -443,7 +462,8 @@ public final class MainActivity extends Activity {
                 "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
                     preferences.edit().putInt(profile + "crop", value.cropMode).putFloat(profile + "ratio", value.ratio)
                             .putFloat(profile + "left", value.left).putFloat(profile + "top", value.top)
-                            .putFloat(profile + "right", value.right).putFloat(profile + "bottom", value.bottom).apply();
+                            .putFloat(profile + "right", value.right).putFloat(profile + "bottom", value.bottom)
+                            .putBoolean(profile + "mirrorEven", value.mirrorEven).apply();
                     setControlsVisible(false); renderCurrent();
                 });
         cropDialog = editor;
@@ -462,11 +482,13 @@ public final class MainActivity extends Activity {
         if (state == null || book.getWidth() <= 0 || book.getHeight() <= 0) return;
         book.interrupt();
         final String profile = pageProfile(); final int token = generation.get(), page = state.focusedPage();
-        final PdfSectionsDialog editor = new PdfSectionsDialog(this, loadPdfSections(profile), loadPageSettings(profile),
+        final PageLayout.Settings pageSettings = loadPageSettings(profile);
+        final PdfSectionsDialog editor = new PdfSectionsDialog(this, loadPdfSections(profile), pageSettings,
                 book.getWidth(), book.getHeight(), state.isSinglePage(),
                 "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
                     preferences.edit().putBoolean(profile + "pdf.sections.enabled", value.enabled)
-                            .putFloat(profile + "pdf.sections.header", value.header).putFloat(profile + "pdf.sections.footer", value.footer).apply();
+                            .putFloat(profile + "pdf.sections.header", value.header).putFloat(profile + "pdf.sections.footer", value.footer)
+                            .putBoolean(profile + "pdf.sections.strong", value.strong).apply();
                     setControlsVisible(false); renderCurrent();
                 });
         sectionsDialog = editor;
@@ -474,9 +496,12 @@ public final class MainActivity extends Activity {
             if (!editor.isOpen() || generation.get() != token || session == null) return;
             try {
                 PdfSession.Preview value = session.preview(page);
+                PdfSectionsDialog.PreparedPreview prepared;
+                try { prepared = PdfSectionsDialog.preparePreview(value, pageSettings, page); }
+                catch (RuntimeException | OutOfMemoryError error) { value.image.recycle(); throw error; }
                 runOnUiThread(() -> {
-                    if (generation.get() != token || isDestroyed()) { value.image.recycle(); editor.previewFailed(); }
-                    else editor.setPreview(value);
+                    if (generation.get() != token || isDestroyed()) { prepared.image.recycle(); editor.previewFailed(); }
+                    else editor.setPreview(prepared);
                 });
             } catch (Exception | OutOfMemoryError error) { runOnUiThread(editor::previewFailed); }
         });
@@ -538,7 +563,10 @@ public final class MainActivity extends Activity {
         }); pageDialog = dialog; dialog.show();
     }
     private void savePosition() {
-        if (state != null && preferences != null) preferences.edit().putString("source", sourceKey).putInt("page", state.focusedPage()).apply();
+        if (state != null && preferences != null) {
+            preferences.edit().putString("source", sourceKey).putInt("page", state.focusedPage()).apply();
+            if (library != null && !"demo".equals(sourceKey)) library.saveProgress(sourceKey, state.focusedPage(), state.pageCount);
+        }
     }
     @Override protected void onResume() {
         super.onResume();
@@ -550,7 +578,9 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
     @Override public void onConfigurationChanged(Configuration configuration) {
-        super.onConfigurationChanged(configuration); cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
+        super.onConfigurationChanged(configuration);
+        if (book == null) return; // The launcher may be finishing after opening the library.
+        cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
     }
     @Override public boolean onKeyDown(int key, KeyEvent event) {
         if (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP) {
@@ -563,7 +593,7 @@ public final class MainActivity extends Activity {
         if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
         if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
         if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();
-        generation.incrementAndGet(); book.release();
+        generation.incrementAndGet(); if (book != null) book.release();
         worker.execute(() -> { if (session != null) { session.close(); session = null; } }); worker.shutdown();
         super.onDestroy();
     }

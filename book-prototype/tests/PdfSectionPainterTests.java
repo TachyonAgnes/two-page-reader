@@ -42,6 +42,33 @@ public final class PdfSectionPainterTests {
         sample.setPixel(0, 0, 0xff000000); sample.setPixel(19, 19, 0xffffffff);
         equal(paper, PdfSectionPainter.sampleBackground(sample, new Rect(0, 0, 20, 20)), "robust page color");
         equal(paper, PdfSectionPainter.sampleBackground(sample, new Rect(4, 4, 16, 16)), "sample within crop");
+        Bitmap padded = new Bitmap(10, 20); padded.eraseColor(paper);
+        for (int y = 5; y < 15; y++) for (int x = 0; x < 10; x++) padded.setPixel(x, y, body);
+        padded.setPixel(2, 2, header); padded.setPixel(7, 17, footer);
+        PdfPageSections.Settings strong = new PdfPageSections.Settings(true, .25f, .25f, true);
+        Bitmap trimmed = new Bitmap(10, 30);
+        Rect full = new Rect(0, 0, 10, 20);
+        PdfSectionPainter.InkRows ink = PdfSectionPainter.scanInk(padded, full, paper);
+        PdfSectionPainter.draw(new Canvas(trimmed), padded, full, new Rect(0, 0, 10, 30), strong, paper, ink);
+        equal(header, trimmed.getPixel(2, 1), "trimmed header keeps horizontal position");
+        equal(footer, trimmed.getPixel(7, 28), "trimmed footer keeps horizontal position");
+        equal(body, trimmed.getPixel(4, 15), "strong mode preserves body");
+        equal(paper, trimmed.getPixel(2, 0), "header antialias safety fringe");
+        equal(paper, trimmed.getPixel(7, 29), "footer antialias safety fringe");
+        Bitmap allBlank = new Bitmap(10, 20); allBlank.eraseColor(paper);
+        for (int y = 5; y < 15; y++) for (int x = 0; x < 10; x++) allBlank.setPixel(x, y, body);
+        Bitmap blankResult = new Bitmap(10, 30);
+        PdfSectionPainter.draw(new Canvas(blankResult), allBlank, full, new Rect(0, 0, 10, 30), strong, paper);
+        equal(paper, blankResult.getPixel(0, 0), "empty header"); equal(paper, blankResult.getPixel(0, 29), "empty footer");
+        equal(body, blankResult.getPixel(0, 15), "empty sections do not alter body");
+        Bitmap offset = new Bitmap(18, 24); offset.eraseColor(0xff123456);
+        for (int y = 2; y < 22; y++) for (int x = 4; x < 14; x++) offset.setPixel(x, y, paper);
+        for (int y = 7; y < 17; y++) for (int x = 4; x < 14; x++) offset.setPixel(x, y, body);
+        offset.setPixel(6, 4, header); offset.setPixel(11, 19, footer);
+        Bitmap offsetResult = new Bitmap(10, 30);
+        PdfSectionPainter.draw(new Canvas(offsetResult), offset, new Rect(4, 2, 14, 22), new Rect(0, 0, 10, 30), strong, paper);
+        equal(header, offsetResult.getPixel(2, 1), "strong mode cropped source offset header");
+        equal(footer, offsetResult.getPixel(7, 28), "strong mode cropped source offset footer");
         System.out.println("PASS PDF section painter: cropped slices, edge alignment, no lost rows and paper-colored gaps");
     }
     private static void equal(int expected, int actual, String where) {
