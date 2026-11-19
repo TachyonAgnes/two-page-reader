@@ -419,6 +419,7 @@ public final class MainActivity extends Activity {
         try {
             created = new ReaderMagnifier(this, snapshot, page.leftMargin, page.topMargin, book.getWidth(), book.getHeight(),
                     safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier);
+            readerRoot.setMotionEventSplittingEnabled(false);
             created.setElevation(dp(20)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
             updateMagnifierButton();
             prepareMagnifier(created, snapshot);
@@ -426,6 +427,7 @@ public final class MainActivity extends Activity {
         } catch (RuntimeException | OutOfMemoryError error) {
             magnifier = null;
             if (created == null) snapshot.close(); else { readerRoot.removeView(created); created.close(); }
+            readerRoot.setMotionEventSplittingEnabled(true);
             updateMagnifierButton();
             Toast.makeText(this, "放大镜暂不可用，请稍后重试", Toast.LENGTH_SHORT).show();
             return false;
@@ -440,7 +442,8 @@ public final class MainActivity extends Activity {
         if (magnifier == null) return;
         magnifierGeneration.incrementAndGet();
         ReaderMagnifier previous = magnifier; magnifier = null;
-        if (readerRoot != null) readerRoot.removeView(previous); previous.close();
+        if (readerRoot != null) { readerRoot.removeView(previous); readerRoot.setMotionEventSplittingEnabled(true); }
+        previous.close();
         pullingMagnifier = false; updateMagnifierButton();
     }
     private void refreshMagnifier() {

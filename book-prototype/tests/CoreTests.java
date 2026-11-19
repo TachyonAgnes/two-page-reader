@@ -103,6 +103,13 @@ public final class CoreTests {
         near(762, placed[0]); near(1342, placed[1]); near(200, placed[2]); near(990, lens.targetX()); near(1590, lens.targetY());
         placed = lens.layout(150, 300, 0, 0, 0, 0, 200, 8);
         near(8, placed[0]); near(134, placed[2]);
+        yes(LensGeometry.contains(100, 100, 200, 200, 14));
+        yes(LensGeometry.contains(0, 100, 200, 200, 14));
+        yes(LensGeometry.contains(14, 0, 200, 200, 14));
+        yes(!LensGeometry.contains(0, 0, 200, 200, 14));
+        yes(!LensGeometry.contains(199, 1, 200, 200, 14));
+        yes(!LensGeometry.contains(-1, 100, 200, 200, 14));
+        yes(LensGeometry.contains(3, 3, 8, 8, 14));
         lens.setBookFrame(0, 0, 2000, 1000); near(1980, lens.targetX()); near(993.75f, lens.targetY());
         lens.aim(-100, 2000); near(0, lens.targetX()); near(1000, lens.targetY());
         java.util.concurrent.atomic.AtomicInteger retired = new java.util.concurrent.atomic.AtomicInteger();

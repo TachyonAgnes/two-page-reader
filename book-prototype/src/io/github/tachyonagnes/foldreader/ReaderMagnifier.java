@@ -10,7 +10,6 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -38,7 +37,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         this.bookLeft = bookLeft; this.bookTop = bookTop; this.bookWidth = bookWidth; this.bookHeight = bookHeight;
         this.safeLeft = safeLeft; this.safeTop = safeTop; this.safeRight = safeRight; this.safeBottom = safeBottom;
         geometry = new LensGeometry(bookLeft, bookTop, bookWidth, bookHeight); geometry.aim(targetX, targetY);
-        setClipChildren(false); setClipToPadding(false); setClickable(false);
+        setClipChildren(false); setClipToPadding(false); setClickable(false); setMotionEventSplittingEnabled(false);
         lens = new LensView(context); addView(lens, new LayoutParams(ui.dp(200), ui.dp(200), Gravity.TOP | Gravity.LEFT));
         marker = new AimMarker(context, ui.primary); marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(marker, new LayoutParams(ui.dp(18), ui.dp(18), Gravity.TOP | Gravity.LEFT));
@@ -94,67 +93,34 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private final class LensView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Path clip = new Path();
-        private final ScaleGestureDetector scale;
-        private int pointer = -1;
-        private float lastX, lastY;
+        private final RectF outline = new RectF();
+        private final LensGesture gesture;
         private boolean disposed;
         LensView(Context context) {
             super(context); setFocusable(true);
             setContentDescription("浮动放大镜，可拖动到想看的位置，双指调整放大倍数；松手后保留。");
-            scale = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                @Override public boolean onScale(ScaleGestureDetector detector) {
-                    float factor = detector.getScaleFactor();
-                    if (Float.isFinite(factor) && factor > 0) magnification = Math.max(1.5f, Math.min(5, magnification * factor));
-                    invalidate(); return true;
+            gesture = new LensGesture(this, ui.dp(24), new LensGesture.Target() {
+                @Override public void drag(float dx, float dy) { aim(geometry.targetX() + dx, geometry.targetY() + dy); }
+                @Override public void zoom(float factor) {
+                    magnification = LensGesture.magnify(magnification, factor); invalidate();
                 }
+                @Override public void click() { performClick(); }
             });
         }
         void dispose() { disposed = true; }
-        private float rawX(MotionEvent e, int index) { return e.getRawX() - e.getX(0) + e.getX(index); }
-        private float rawY(MotionEvent e, int index) { return e.getRawY() - e.getY(0) + e.getY(index); }
         @Override public boolean onTouchEvent(MotionEvent event) {
-            scale.onTouchEvent(event);
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    float dx = event.getX() - getWidth() / 2f, dy = event.getY() - getHeight() / 2f;
-                    float radius = Math.min(getWidth(), getHeight()) / 2f;
-                    if (dx * dx + dy * dy > radius * radius) return false;
-                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                    pointer = event.getPointerId(0); lastX = rawX(event, 0); lastY = rawY(event, 0); return true;
-                case MotionEvent.ACTION_MOVE:
-                    int index = event.findPointerIndex(pointer);
-                    if (index >= 0) {
-                        float x = rawX(event, index), y = rawY(event, index);
-                        if (event.getPointerCount() == 1 && !scale.isInProgress()) aim(geometry.targetX() + x - lastX, geometry.targetY() + y - lastY);
-                        lastX = x; lastY = y;
-                    }
-                    return true;
-                case MotionEvent.ACTION_POINTER_UP:
-                    int leaving = event.getActionIndex();
-                    if (event.getPointerId(leaving) == pointer) {
-                        int next = leaving == 0 ? 1 : 0;
-                        if (next < event.getPointerCount()) { pointer = event.getPointerId(next); lastX = rawX(event, next); lastY = rawY(event, next); }
-                        else pointer = -1;
-                    } else {
-                        int active = event.findPointerIndex(pointer);
-                        if (active >= 0) { lastX = rawX(event, active); lastY = rawY(event, active); }
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                    int active = event.findPointerIndex(pointer);
-                    if (active >= 0 && event.getPointerCount() == 1 && !scale.isInProgress()) {
-                        aim(geometry.targetX() + rawX(event, active) - lastX, geometry.targetY() + rawY(event, active) - lastY);
-                    }
-                    pointer = -1; performClick(); return true;
-                case MotionEvent.ACTION_CANCEL: pointer = -1; return true;
-                default: return true;
-            }
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&
+                    !LensGeometry.contains(event.getX(), event.getY(), getWidth(), getHeight(), ui.dp(14))) return false;
+            return gesture.touch(event);
         }
         @Override public boolean performClick() { super.performClick(); return true; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (disposed || getWidth() == 0 || getHeight() == 0) return;
-            float x = getWidth() / 2f, y = getHeight() / 2f, radius = Math.max(1, Math.min(x, y) - ui.dp(2));
-            clip.reset(); clip.addCircle(x, y, radius, Path.Direction.CW); canvas.save(); canvas.clipPath(clip); canvas.drawColor(ui.ground);
+            float x = getWidth() / 2f, y = getHeight() / 2f;
+            float inset = Math.min(ui.dp(2), Math.min(x, y) / 2f);
+            outline.set(inset, inset, getWidth() - inset, getHeight() - inset);
+            float radius = Math.min(ui.dp(14), Math.min(outline.width(), outline.height()) / 2f);
+            clip.reset(); clip.addRoundRect(outline, radius, radius, Path.Direction.CW); canvas.save(); canvas.clipPath(clip); canvas.drawColor(ui.ground);
             canvas.save(); canvas.translate(x, y); canvas.scale(magnification, magnification);
             canvas.translate(-(geometry.targetX() - bookLeft), -(geometry.targetY() - bookTop));
             float[] size = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
@@ -166,7 +132,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             }
             canvas.restore();
             canvas.restore();
-            paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(ui.dp(2)); paint.setColor(ui.primary); canvas.drawCircle(x, y, radius, paint);
+            paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(ui.dp(2)); paint.setColor(ui.primary); canvas.drawRoundRect(outline, radius, radius, paint);
             paint.setAlpha(150); float shortGap = ui.dp(5), arm = ui.dp(10);
             canvas.drawLine(x - arm, y, x - shortGap, y, paint); canvas.drawLine(x + shortGap, y, x + arm, y, paint);
             canvas.drawLine(x, y - arm, x, y - shortGap, paint); canvas.drawLine(x, y + shortGap, x, y + arm, paint);

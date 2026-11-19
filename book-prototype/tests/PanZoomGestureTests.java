@@ -8,6 +8,7 @@ import android.view.View;
 public final class PanZoomGestureTests {
     private static int checks;
     private static void yes(boolean value) { checks++; if (!value) throw new AssertionError("gesture check " + checks); }
+    private static void near(float actual, float expected) { yes(Math.abs(actual - expected) < .001f); }
     private static MotionEvent event(int action, int index, int[] ids, float[] xs, float[] ys, float factor) {
         return new MotionEvent(action,index,ids,xs,ys,factor);
     }
@@ -47,6 +48,45 @@ public final class PanZoomGestureTests {
         pull.touch(event(2,0,new int[]{1},new float[]{800},new float[]{100},1));
         pull.touch(event(3,0,new int[]{1},new float[]{800},new float[]{100},1));
         yes(visible[0] && !corner.pressed && finishes[0]==3 && corner.clicks==1);
+        View glass = new View(); final float[] zoom = {2.5f}, offset = {0,0}; final int[] glassClicks = {0};
+        LensGesture lens = new LensGesture(glass, 24, new LensGesture.Target() {
+            public void drag(float x, float y) { offset[0] += x; offset[1] += y; }
+            public void zoom(float factor) { zoom[0] = LensGesture.magnify(zoom[0], factor); }
+            public void click() { glassClicks[0]++; }
+        });
+        lens.touch(event(0,0,new int[]{7},new float[]{100},new float[]{100},1));
+        lens.touch(event(2,0,new int[]{7},new float[]{110},new float[]{105},1));
+        near(offset[0],10); near(offset[1],5);
+        lens.touch(event(5,1,new int[]{7,9},new float[]{110,190},new float[]{105,105},1));
+        lens.touch(event(2,0,new int[]{7,9},new float[]{100,200},new float[]{105,105},1)); near(zoom[0],3.125f);
+        lens.touch(event(2,0,new int[]{7,9},new float[]{120,180},new float[]{105,105},1)); near(zoom[0],1.875f);
+        lens.touch(event(2,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1)); near(zoom[0],1);
+        lens.touch(event(2,0,new int[]{7,9},new float[]{141,159},new float[]{105,105},1)); near(zoom[0],1);
+        lens.touch(event(2,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1)); near(zoom[0],1 + 2f/24);
+        lens.touch(event(2,0,new int[]{7,9},new float[]{145,155},new float[]{105,105},1)); near(zoom[0],1);
+        lens.touch(event(2,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1)); near(zoom[0],1 + 10f/24);
+        near(offset[0],10); near(offset[1],5); // Pinching never drags the lens.
+        lens.touch(event(6,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1));
+        lens.touch(event(2,0,new int[]{9},new float[]{163},new float[]{109},1)); near(offset[0],13); near(offset[1],9);
+        lens.touch(event(1,0,new int[]{9},new float[]{165},new float[]{110},1)); near(offset[0],15); near(offset[1],10); yes(glassClicks[0]==1);
+        near(LensGesture.magnify(2, Float.NaN),2); near(LensGesture.magnify(4, 4),5); near(LensGesture.magnify(5, .99f),4.95f);
+        lens.touch(event(0,0,new int[]{11},new float[]{10},new float[]{20},1));
+        lens.touch(event(5,1,new int[]{11,22},new float[]{10,50},new float[]{20,20},1));
+        lens.touch(event(5,2,new int[]{11,22,33},new float[]{10,50,80},new float[]{20,20,20},1));
+        lens.touch(event(6,0,new int[]{11,22,33},new float[]{10,50,80},new float[]{20,20,20},1));
+        float beforeHandoff = zoom[0];
+        lens.touch(event(2,0,new int[]{22,33},new float[]{50,80},new float[]{20,20},1)); near(zoom[0],beforeHandoff);
+        lens.touch(event(6,1,new int[]{22,33},new float[]{50,80},new float[]{20,20},1));
+        lens.touch(event(2,0,new int[]{22},new float[]{55},new float[]{22},1)); near(offset[0],20); near(offset[1],12);
+        lens.touch(event(3,0,new int[]{22},new float[]{55},new float[]{22},1));
+        lens.touch(event(2,0,new int[]{22},new float[]{100},new float[]{100},1)); near(offset[0],20); yes(glassClicks[0]==1);
+        zoom[0] = 2.5f;
+        lens.touch(event(0,0,new int[]{5},new float[]{0},new float[]{0},1));
+        lens.touch(event(5,1,new int[]{5,6},new float[]{0,40},new float[]{0,0},1));
+        lens.touch(event(2,0,new int[]{5,6},new float[]{0,200},new float[]{0,0},1)); near(zoom[0],5);
+        lens.touch(event(2,0,new int[]{5,6},new float[]{0,210},new float[]{0,0},1)); near(zoom[0],5);
+        lens.touch(event(2,0,new int[]{5,6},new float[]{0,200},new float[]{0,0},1)); near(zoom[0],5 * 200f/210);
+        lens.touch(event(6,1,new int[]{5,6},new float[]{0,190},new float[]{0,0},1)); near(zoom[0],5 * 190f/210);
         System.out.println("PASS " + checks + " pan, pinch and pointer-handoff checks");
     }
 }

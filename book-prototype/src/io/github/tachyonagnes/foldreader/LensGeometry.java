@@ -18,7 +18,14 @@ final class LensGeometry {
         left = newLeft; top = newTop; width = Math.max(1, newWidth); height = Math.max(1, newHeight);
         aim(left + x * width, top + y * height);
     }
-    /** Returns lens left, top and diameter. Target is not changed by lens clamping. */
+    /** Hit-test the rounded glass so touches in the clipped corners reach the page. */
+    static boolean contains(float x, float y, float width, float height, float radius) {
+        if (width <= 0 || height <= 0 || x < 0 || y < 0 || x > width || y > height) return false;
+        float r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
+        float dx = x - clamp(x, r, width - r), dy = y - clamp(y, r, height - r);
+        return dx * dx + dy * dy <= r * r;
+    }
+    /** Returns lens left, top and side length. Target is not changed by lens clamping. */
     float[] layout(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom, float preferred, float inset) {
         float safeWidth = Math.max(1, rootWidth - safeLeft - safeRight), safeHeight = Math.max(1, rootHeight - safeTop - safeBottom);
         float gap = Math.max(0, Math.min(inset, Math.min(safeWidth, safeHeight) / 4));
