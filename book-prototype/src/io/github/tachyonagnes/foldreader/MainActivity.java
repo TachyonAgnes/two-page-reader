@@ -24,7 +24,6 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.FrameLayout;
@@ -57,6 +56,9 @@ public final class MainActivity extends Activity {
     private View previous, next;
     private Button position;
     private ReaderUi ui;
+    private ReaderUi.Choices pairing;
+    private TextView pairingSummary;
+    private boolean updatingPairing;
     private FrameLayout readerRoot;
     private LinearLayout settingsPanel;
     private ImageButton settingsToggle;
@@ -183,12 +185,19 @@ public final class MainActivity extends Activity {
             int value = layout.selected();
             if (mode != value) { cancelPageScrub(); mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
         });
-        CheckBox cover = new CheckBox(this); cover.setText("封面单独显示"); cover.setTextSize(14); cover.setTextColor(ui.ink); cover.setMinimumHeight(dp(48)); cover.setChecked(coverAlone);
-        cover.setButtonTintList(ColorStateList.valueOf(ui.primary));
-        cover.setOnCheckedChangeListener((button, checked) -> {
-            cancelPageScrub(); coverAlone = checked; preferences.edit().putBoolean("cover", checked).apply();
-            if (state != null) { book.interrupt(); state.setCoverAlone(checked); renderCurrent(); }
-        }); settingsPanel.addView(cover);
+        ui.section(settingsPanel, "双页配对 · 按书保存");
+        pairing = ui.choices(new String[] {"首页在右", "首页在左"}, coverAlone ? 0 : 1); settingsPanel.addView(pairing);
+        pairing.getChildAt(0).setContentDescription("首页在右，第一页单独显示，之后第二页与第三页配对");
+        pairing.getChildAt(1).setContentDescription("首页在左，第一页与第二页配对，之后第三页与第四页配对");
+        pairingSummary = ui.text("", 13, false); pairingSummary.setPadding(0, dp(8), 0, 0); settingsPanel.addView(pairingSummary);
+        updatePairingSummary();
+        pairing.setOnCheckedChangeListener((group, id) -> {
+            if (updatingPairing || state == null) return;
+            boolean firstPageRight = pairing.selected() == 0;
+            if (coverAlone == firstPageRight) return;
+            cancelPageScrub(); coverAlone = firstPageRight; PagePairingPreferences.save(preferences, sourceKey, coverAlone);
+            updatePairingSummary(); book.interrupt(); state.setCoverAlone(coverAlone); renderCurrent();
+        });
         ui.section(settingsPanel, "屏幕方向");
         ReaderUi.Choices orientation = ui.choices(new String[] {"跟随系统", "横屏", "竖屏"}, orientationMode); settingsPanel.addView(orientation);
         orientation.setOnCheckedChangeListener((group, id) -> {
@@ -388,7 +397,10 @@ public final class MainActivity extends Activity {
                 if (count < 1) throw new java.io.IOException("文档没有页面");
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
-                    sourceKey = key; documentName = label; state = new SpreadState(count, coverAlone);
+                    sourceKey = key; documentName = label; coverAlone = PagePairingPreferences.load(preferences, key);
+                    updatingPairing = true;
+                    try { pairing.select(coverAlone ? 0 : 1); } finally { updatingPairing = false; }
+                    updatePairingSummary(); state = new SpreadState(count, coverAlone);
                     int initial = key.equals("demo") && count > 2 ? 1 : 0;
                     if (restore && savedBook != null) initial = savedBook.page;
                     else if (restore && key.equals(preferences.getString("source", ""))) initial = preferences.getInt("page", initial);
@@ -530,6 +542,7 @@ public final class MainActivity extends Activity {
     private void updateControls() {
         if (previous == null) return;
         boolean ready = state != null && !book.isBusy() && !pageScrub.active();
+        if (pairing != null) for (int i = 0; i < pairing.getChildCount(); i++) pairing.getChildAt(i).setEnabled(state != null);
         cropSettings.setEnabled(state != null); pdfSectionsSettings.setEnabled(state != null);
         previous.setEnabled(ready && state.canTurn(-1)); next.setEnabled(ready && state.canTurn(1)); position.setEnabled(ready);
         readingProgress.setEnabled(state != null && state.pageCount > 1);
@@ -543,6 +556,9 @@ public final class MainActivity extends Activity {
             readingProgress.setProgress(state.focusedPage()); updateSeekDescription(state.focusedPage());
         }
         book.setContentDescription(documentName + "，第 " + range + " 页。双击显示或收起工具栏，也可向前或向后翻页。");
+    }
+    private void updatePairingSummary() {
+        if (pairingSummary != null) pairingSummary.setText(coverAlone ? "左页｜右页：空｜1，2｜3，4｜5" : "左页｜右页：1｜2，3｜4，5｜6");
     }
     private void showScrubTarget(int page) {
         if (state == null) return;

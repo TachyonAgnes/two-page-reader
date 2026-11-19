@@ -34,9 +34,13 @@ public final class PageLayout {
         public Bounds bounds(Bounds detected, int pageIndex) {
             if (cropMode == 0) return FULL;
             if (cropMode == 1) return detected;
-            boolean swap = mirrorEven && (pageIndex & 1) == 1;
+            boolean swap = mirrored(cropMode, mirrorEven, pageIndex);
             return new Bounds(swap ? right : left, top, 1 - (swap ? left : right), 1 - bottom);
         }
+    }
+    /** Mirroring is applied only to manual crops on even-numbered PDF pages. */
+    public static boolean mirrored(int cropMode, boolean mirrorEven, int pageIndex) {
+        return cropMode == 2 && mirrorEven && (pageIndex & 1) == 1;
     }
     public static Settings defaults() { return new Settings(1, 0, 0, 0, 0, 0); }
     public static String orientationKey(int width, int height) { return width > height ? "landscape" : "portrait"; }

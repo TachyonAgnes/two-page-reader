@@ -72,8 +72,35 @@ public final class CoreTests {
         safeRenderTests();
         readyGateTests();
         pageScrubTests();
+        pairingTests();
         pdfSectionTests();
         System.out.println("PASS: " + assertions + " page-state, geometry, document-copy, crop/layout and drag assertions");
+    }
+    private static void pairingTests() {
+        for (int count = 1; count <= 12; count++) for (boolean firstPageRight : new boolean[] {true, false}) {
+            SpreadState state = new SpreadState(count, firstPageRight);
+            eq(firstPageRight ? -1 : 0, state.leftPage());
+            eq(firstPageRight ? 0 : count > 1 ? 1 : -1, state.rightPage());
+            for (int target = 0; target < count; target++) {
+                state.jumpTo(target); eq(target, state.focusedPage());
+                int left = firstPageRight ? ((target + 1) / 2) * 2 - 1 : (target / 2) * 2;
+                eq(left, state.leftPage()); eq(left + 1 < count ? left + 1 : -1, state.rightPage());
+                boolean canAdvance = left + 2 < count;
+                yes(state.canTurn(1) == canAdvance);
+                if (canAdvance) {
+                    yes(state.begin(1)); eq(left + 1, state.frontPage());
+                    eq(left + 2, state.backPage()); eq(left + 3 < count ? left + 3 : -1, state.underRightPage());
+                    state.settle(true); eq(left + 2, state.leftPage());
+                    yes(state.begin(-1)); eq(left + 2, state.frontPage()); eq(left + 1, state.backPage());
+                    state.settle(true); eq(left, state.leftPage());
+                }
+                state.jumpTo(target); state.setCoverAlone(!firstPageRight); eq(target, state.focusedPage());
+                int alternate = !firstPageRight ? ((target + 1) / 2) * 2 - 1 : (target / 2) * 2;
+                eq(alternate, state.leftPage());
+                state.setSinglePage(true); eq(target, state.leftPage()); state.setSinglePage(false); eq(target, state.focusedPage());
+                state.setCoverAlone(firstPageRight);
+            }
+        }
     }
     private static void pdfSectionTests() {
         PdfPageSections.Settings defaults = PdfPageSections.defaults();
@@ -267,6 +294,8 @@ public final class CoreTests {
         near(first.top, second.top); near(first.bottom, second.bottom);
         PageLayout.Settings autoMirror = new PageLayout.Settings(1, 0, .1f, 0, .25f, 0, true);
         near(text.left, autoMirror.bounds(text, 1).left); near(text.right, autoMirror.bounds(text, 1).right);
+        yes(!PageLayout.mirrored(2, true, 0)); yes(PageLayout.mirrored(2, true, 1));
+        yes(!PageLayout.mirrored(2, false, 1)); yes(!PageLayout.mirrored(1, true, 1)); yes(!PageLayout.mirrored(0, true, 1));
         near(.1f, cut.left); near(.85f, cut.bottom);
         PageLayout.Settings original = new PageLayout.Settings(0, 0, .1f, .1f, .1f, .1f);
         near(0, original.bounds(text).left); near(1, original.bounds(text).right);

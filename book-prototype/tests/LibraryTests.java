@@ -10,6 +10,15 @@ public final class LibraryTests {
     private static int checks;
     private static void yes(boolean value) { checks++; if (!value) throw new AssertionError("check " + checks); }
     public static void main(String[] args) throws Exception {
+        FakePrefs pairing = new FakePrefs();
+        yes(PagePairingPreferences.load(pairing, "content://a"));
+        pairing.edit().putBoolean("cover", false).apply();
+        yes(!PagePairingPreferences.load(pairing, "content://a") && !PagePairingPreferences.load(pairing, "content://b"));
+        PagePairingPreferences.save(pairing, "content://a", true);
+        yes(PagePairingPreferences.load(pairing, "content://a") && !PagePairingPreferences.load(pairing, "content://b"));
+        PagePairingPreferences.save(pairing, "content://b", false); pairing.edit().putBoolean("cover", true).apply();
+        yes(PagePairingPreferences.load(pairing, "content://a") && !PagePairingPreferences.load(pairing, "content://b"));
+        yes(PagePairingPreferences.load(pairing, "content://new"));
         FakePrefs prefs = new FakePrefs(); LibraryStore store = new LibraryStore(prefs);
         store.migrateLegacy("content://old/book", 17); LibraryStore.Book old = store.find("content://old/book");
         yes(old != null && old.page == 17 && old.lastOpened > 0);

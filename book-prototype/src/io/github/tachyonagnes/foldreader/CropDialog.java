@@ -41,6 +41,8 @@ public final class CropDialog {
     private final float defaultRatio;
     private final boolean sectionsEnabled;
     private final int pageIndex;
+    private boolean previewMirrored;
+    private int previewStatus; // 0 loading, 1 ready, 2 failed.
     private volatile boolean closed;
     private int dp(Context context, int value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
     public CropDialog(Activity activity, PageLayout.Settings initial, int width, int height, boolean single, boolean sectionsEnabled,
@@ -53,7 +55,7 @@ public final class CropDialog {
         text(activity, body, "本书的" + orientation + "设置，应用后生效。", 14);
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 8));
-        previewLabel = text(activity, previewPanel, "正在加载第 " + page + " 页预览…", 14);
+        previewLabel = text(activity, previewPanel, "", 14);
         preview = new PreviewView(activity); preview.ratio = sectionsEnabled || initial.ratio == 0 ? defaultRatio : initial.ratio;
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
         previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 160)));
@@ -199,17 +201,29 @@ public final class CropDialog {
         ratioWidth.setEnabled(!automaticRatio.isChecked()); ratioHeight.setEnabled(!automaticRatio.isChecked());
         try {
             PageLayout.Settings value = read(); preview.crop = value.bounds(preview.detected, pageIndex);
+            previewMirrored = PageLayout.mirrored(value.cropMode, value.mirrorEven, pageIndex);
             preview.ratio = sectionsEnabled || value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText(""); error.setVisibility(View.GONE);
         } catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
+        updatePreviewLabel();
+    }
+    private void updatePreviewLabel() {
+        String page = "第 " + (pageIndex + 1) + " 页 · " + ((pageIndex & 1) == 0 ? "奇数页" : "偶数页") + (previewMirrored ? "（镜像）" : "");
+        String detail = previewStatus == 0 ? "预览加载中…" : previewStatus == 2 ? "预览暂不可用" :
+                sectionsEnabled ? "原页与裁后效果（不显示分离）" : "原页与裁后效果";
+        String label = page + "　/　" + detail;
+        if (!label.contentEquals(previewLabel.getText())) {
+            previewLabel.setText(label);
+            preview.setContentDescription(page + "，裁边预览：左侧框内内容保留，右侧显示裁后单页");
+        }
     }
     public boolean isOpen() { return !closed; }
     public void dismiss() { dialog.dismiss(); }
     public void setPreview(PdfSession.Preview value) {
         if (closed) { value.image.recycle(); return; }
         preview.image = value.image; preview.detected = value.bounds;
-        previewLabel.setText(sectionsEnabled ? "原页与保留范围　/　裁后效果（不显示分离）" : "原页与保留范围　/　裁后效果"); update();
+        previewStatus = 1; update();
     }
-    public void previewFailed() { if (!closed) previewLabel.setText("预览暂不可用，可取消后重新打开"); }
+    public void previewFailed() { if (!closed) { previewStatus = 2; updatePreviewLabel(); } }
     private static final class PreviewView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         Bitmap image;
