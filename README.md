@@ -4,7 +4,9 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载 [v0.1.29 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.29-prototype/fold-reader-v0.1.29-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.29-prototype)。
+下载 [v0.1.30 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.30-prototype/fold-reader-v0.1.30-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.30-prototype)。
+
+阅读设置分为“本书”和“全局”。全局设置按阅读、文字、圆柄和 PDF 分类。PDF 的裁边、滤镜和页眉页脚可设置全局默认值，本书专属设置优先，也可以让本书恢复跟随全局默认值。
 
 长按右上角放大镜可选择顶部或底部固定，分区以 2 倍显示半屏宽的书页内容。双击阅读圆柄，再把它拖到拇指顺手的位置。即使把放大区切到顶部，圆柄也可以留在下方。横屏和竖屏可各记一个位置。
 

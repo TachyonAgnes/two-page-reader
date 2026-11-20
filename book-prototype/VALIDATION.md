@@ -352,3 +352,9 @@ Host tests verify that the previous horizontal setting 88 and movement speed 100
 The floating lens uses the available screen width when following screen width, including while a two-page spread is open. Tests cover retaining custom widths above the previous 1,200 dp limit and the full-width selection.
 
 The package builds with versionCode 30 and the existing signing key. No Android device was attached, so the resized control, position editor, floating window width, upgrade installation and Find N5 touch feel remain unverified on device.
+
+## v0.1.30 categorized settings (2026-11-21)
+
+Host tests cover global and per-book pairing, PDF crop, filter and section defaults, book-specific overrides, resetting to the global default, separate orientation profiles and legacy partial records. The library, gesture, page geometry, PDF section and filter, reflow, preview layout and magnifier painter suites passed.
+
+The package builds with versionCode 31 and the existing signing key. No Android device was attached. The categorized settings layout, dialog interaction, upgrade installation and Find N5 display remain unverified on device.

@@ -111,7 +111,9 @@ public final class PdfSectionsDialog {
         previewStatus = 1; updatePreviewLabel();
     }
     public void previewFailed() { if (!closed) { previewStatus = 2; updatePreviewLabel(); } }
+    public void previewUnavailable() { if (!closed) { previewStatus = 3; updatePreviewLabel(); } }
     private void updatePreviewLabel() {
+        if (previewStatus == 3) { previewLabel.setText("打开 PDF 后可预览默认设置"); return; }
         String text = previewStatus == 0 ? "正在加载第 " + page + " 页预览…" : previewStatus == 2 ? "预览暂不可用，可取消后重新打开" :
                 preview.vertical ? "上：切分线　下：调整后" : "左：切分线　右：调整后";
         if (!text.contentEquals(previewLabel.getText())) previewLabel.setText(text);

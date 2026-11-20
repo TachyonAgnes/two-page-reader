@@ -7,7 +7,7 @@ $platformJar = Join-Path $SdkRoot 'platforms/android-35/android.jar'
 $stubBuild = Join-Path $testBuild 'platform'
 $classBuild = Join-Path $testBuild 'classes'
 New-Item -ItemType Directory -Force -Path $stubBuild,$classBuild | Out-Null
-$appSources = @('LibraryCatalog.java','LibraryStore.java','LibraryFiles.java','LibraryScan.java','LibraryImport.java','DocumentFiles.java','DocumentFormat.java','PagePairingPreferences.java','PdfImageFilter.java','PdfFilterPreferences.java','PdfPageSections.java','PdfSectionsPreferences.java','TextReadingStyle.java','TextStylePreferences.java','LensGeometry.java','LensSizePreferences.java') | ForEach-Object { Join-Path $PSScriptRoot ('src/io/github/tachyonagnes/foldreader/' + $_) }
+$appSources = @('LibraryCatalog.java','LibraryStore.java','LibraryFiles.java','LibraryScan.java','LibraryImport.java','DocumentFiles.java','DocumentFormat.java','PagePairingPreferences.java','PageLayout.java','PageSettingsPreferences.java','PdfImageFilter.java','PdfFilterPreferences.java','PdfPageSections.java','PdfSectionsPreferences.java','TextReadingStyle.java','TextStylePreferences.java','LensGeometry.java','LensSizePreferences.java') | ForEach-Object { Join-Path $PSScriptRoot ('src/io/github/tachyonagnes/foldreader/' + $_) }
 & (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -cp $platformJar -d $classBuild @appSources
 if ($LASTEXITCODE -ne 0) { throw 'Library compilation failed' }
 $stubSources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tests/library-platform') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)

@@ -13,4 +13,6 @@ final class PagePairingPreferences {
     static void save(SharedPreferences prefs, String source, boolean firstPageRight) {
         prefs.edit().putBoolean(key(source), firstPageRight).apply();
     }
+    static boolean hasOverride(SharedPreferences prefs, String source) { return prefs.contains(key(source)); }
+    static void clear(SharedPreferences prefs, String source) { prefs.edit().remove(key(source)).apply(); }
 }

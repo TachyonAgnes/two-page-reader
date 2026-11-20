@@ -198,6 +198,7 @@ public final class CropDialog {
         updatePreviewLabel();
     }
     private void updatePreviewLabel() {
+        if (previewStatus == 3) { previewLabel.setText("打开 PDF 后可预览默认设置"); return; }
         String page = "第 " + (pageIndex + 1) + " 页 · " + ((pageIndex & 1) == 0 ? "奇数页" : "偶数页") + (previewMirrored ? "（镜像）" : "");
         String detail = previewStatus == 0 ? "预览加载中…" : previewStatus == 2 ? "预览暂不可用" :
                 preview.vertical ? "上：原页　下：裁后" : "左：原页　右：裁后";
@@ -216,6 +217,7 @@ public final class CropDialog {
         previewStatus = 1; update();
     }
     public void previewFailed() { if (!closed) { previewStatus = 2; updatePreviewLabel(); } }
+    public void previewUnavailable() { if (!closed) { previewStatus = 3; updatePreviewLabel(); } }
     private static final class PreviewView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         Bitmap image;

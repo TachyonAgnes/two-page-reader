@@ -152,6 +152,7 @@ public final class PdfFilterDialog {
         source = value; preview.setSource(value); update();
     }
     public void previewFailed() { if (!closed) previewLabel.setText("第 " + page + " 页 · 预览暂不可用"); }
+    public void previewUnavailable() { if (!closed) previewLabel.setText("打开 PDF 后可预览默认设置"); }
 
     static final class PreparedPreview {
         final int width, height; final int[] pixels; final Bitmap image;
