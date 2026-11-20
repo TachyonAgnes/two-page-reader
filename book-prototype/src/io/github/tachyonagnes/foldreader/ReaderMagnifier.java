@@ -171,15 +171,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         if (source == null || closed || positionMode == LensGeometry.FLOATING) return false;
         MagnifierTarget next = new MagnifierTarget(source.left + dx / activeZoom, source.top + dy / activeZoom,
                 source.width, source.height);
-        if (sideLayout(getWidth(), getHeight())) {
-            float slot = bookWidth / 2f;
-            float seam = bookLeft + slot;
-            boolean right = source.centerX() >= seam;
-            if (!right && dx > 0 && next.right() > seam) right = true;
-            else if (right && dx < 0 && next.left < seam) right = false;
-            float slotLeft = bookLeft + (right ? slot : 0);
-            next = next.inside(slotLeft, bookTop, slot, bookHeight);
-        } else next = next.inside(bookLeft, bookTop, bookWidth, bookHeight);
+        next = next.insideReadingArea(bookLeft, bookTop, bookWidth, bookHeight, sideLayout(getWidth(), getHeight()), true);
         if (next.left == source.left && next.top == source.top) return false;
         float distance = (float)Math.hypot(next.left - source.left, next.top - source.top) * activeZoom;
         source = next; turnDirection = 0; selectedSide = 0; atReadingEdge = false;
@@ -390,11 +382,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 x = bookLeft + (right ? bookWidth - sourceWidth / 2f : sourceWidth / 2f);
             }
             source = MagnifierTarget.atCenter(x, geometry.targetY(), sourceWidth, sourceHeight);
-            if (fixed && side) {
-                float slot = bookWidth / 2f;
-                float slotLeft = bookLeft + (source.centerX() >= bookLeft + slot ? slot : 0);
-                source = source.inside(slotLeft, bookTop, slot, bookHeight);
-            } else if (fixed) source = source.inside(bookLeft, bookTop, bookWidth, bookHeight);
+            if (fixed) source = source.insideReadingArea(bookLeft, bookTop, bookWidth, bookHeight, side, freeTrackball());
         }
         if (fixed) {
             boolean right = !snapshot.single && snapshot.right >= 0 && (snapshot.left < 0 || source.centerX() >= bookLeft + bookWidth / 2f);
@@ -615,8 +603,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final LensGesture gesture = dragToAim(this);
         private final PanZoomGesture freeGesture;
+        private final TapCandidate tap;
         FixedDisplay(Context context) {
             super(context); setFocusable(true);
+            tap = new TapCandidate(ViewConfiguration.get(context).getScaledTouchSlop());
             freeGesture = new PanZoomGesture(this, context, new PanZoomGesture.Target() {
                 @Override public void pan(float dx, float dy) {
                     if (dx != 0 || dy != 0) aim(geometry.targetX() + dx, geometry.targetY() + dy);
@@ -632,7 +622,19 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             drawSource(canvas, paint);
             canvas.restore();
         }
-        @Override public boolean onTouchEvent(MotionEvent event) { return freeTrackball() ? freeGesture.touch(event) : gesture.touch(event); }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                tap.down(event.getRawX(), event.getRawY(), sideLayout(ReaderMagnifier.this.getWidth(), ReaderMagnifier.this.getHeight()));
+            } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL) tap.cancel();
+            else if (action == MotionEvent.ACTION_MOVE) tap.move(event.getRawX(), event.getRawY());
+            boolean handled = freeTrackball() ? freeGesture.touch(event) : gesture.touch(event);
+            if (action == MotionEvent.ACTION_UP) {
+                int[] location = new int[2]; ReaderMagnifier.this.getLocationOnScreen(location);
+                if (tap.up(event.getRawX(), event.getRawY()) && SplitViewport.centerTap(tap.startX() - location[0], ReaderMagnifier.this.getWidth())) book.performClick();
+            }
+            return handled;
+        }
         @Override public boolean performClick() { super.performClick(); return true; }
     }
     private final class LensView extends View {

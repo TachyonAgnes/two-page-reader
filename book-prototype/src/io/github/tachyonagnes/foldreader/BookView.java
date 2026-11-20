@@ -40,7 +40,7 @@ public final class BookView extends FrameLayout {
     private ValueAnimator animator;
     private VelocityTracker velocity;
     private TurnDrag drag;
-    private boolean busy = true, tracking, dragged, touching, cancelAnimation;
+    private boolean busy = true, tracking, dragged, touching, cancelAnimation, viewportMenuTap;
     private float downX, downY;
     private float leafWidth, leafHeight, spine, top;
     private float customRatio;
@@ -54,6 +54,7 @@ public final class BookView extends FrameLayout {
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
     }
     public void setListener(Listener value) { listener = value; }
+    void setViewportMenuTap(boolean value) { viewportMenuTap = value; }
     public void setState(SpreadState value) { interrupt(); state = value; redraw(); }
     public void setPageRatio(float ratio) {
         if (Float.compare(customRatio, ratio) != 0) preservePageAspect();
@@ -249,7 +250,10 @@ public final class BookView extends FrameLayout {
                 if (!dragged && drag.direction != 0) { dragged = true; tracking = begin(drag.direction); }
                 if (tracking) { curlDragY = event.getY() - downY; state.setProgress(drag.progress); redraw(); }
                 boolean tap = !dragged && Math.abs(event.getX() - downX) <= slop && Math.abs(event.getY() - downY) <= slop;
-                if (tap && downX >= getWidth() * .35f && downX <= getWidth() * .65f) {
+                View parent = getParent() instanceof View ? (View)getParent() : null;
+                boolean menuTap = viewportMenuTap && parent != null ?
+                        SplitViewport.centerTap(downX + getLeft(), parent.getWidth()) : SplitViewport.centerTap(downX, getWidth());
+                if (tap && menuTap) {
                     if (velocity != null) { velocity.recycle(); velocity = null; }
                     performClick(); return true;
                 }

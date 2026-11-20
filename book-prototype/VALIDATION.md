@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.42 landscape menu and free magnifier (2026-11-21)
+
+The host gesture tests cover window-centered menu tap geometry, tap cancellation during movement and multi-touch, crossing the spread's spine in free mode, and constrained placement in two-page mode. `test-gestures.ps1` and `test.ps1` passed. No Android device or emulator was connected; the actual touch routing, cross-page drag and appearance need verification on a physical phone.
+
 ## v0.1.41 trackball flick calibration (2026-11-21)
 
 At the midpoint, the horizontal flick velocity threshold follows the previous 0–100 curve extrapolated to 120; movements of at most 3 dp are still rejected. Existing saved slider values remain unchanged and use the more sensitive curve. `test-gestures.ps1` covered both directions, the new threshold, taps, diagonal rejection and opposing velocity; `test-library.ps1` covered existing preference handling. The prototype APK compiled and passed v2/v3 signature verification. No Android device or emulator was connected for this revision, so actual Find N5 touch feel remains to be verified.

@@ -569,6 +569,7 @@ public final class MainActivity extends Activity {
         if (book == null) return;
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
         boolean side = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
+        book.setViewportMenuTap(side);
         int[] vertical = magnifier == null || side ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(readerRoot.getWidth(), readerRoot.getHeight(), bookCutoutTop, bookCutoutBottom);
         int left = side ? SplitViewport.sideBookLeft(readerRoot.getWidth() - bookCutoutRight,
                 readerRoot.getHeight() - vertical[0] - vertical[1], safeLeft + dp(100), dp(FixedSplitControls.DIVIDER_DP), sidePageRatio) :

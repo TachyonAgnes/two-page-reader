@@ -4,6 +4,10 @@ package io.github.tachyonagnes.foldreader;
 /** Calculates fixed magnifier and book placement within the reader viewport. */
 final class SplitViewport {
     private SplitViewport() { }
+    /** The menu tap band is measured against the whole reader, not a split book view. */
+    static boolean centerTap(float x, float width) {
+        return width > 0 && x >= width * .35f && x <= width * .65f;
+    }
     /** The default top/bottom display samples half the reader width at 2×. */
     static float sourceWidth(float screenWidth) { return Math.max(1, screenWidth) / 2f; }
     static float fixedZoom() { return 2f; }

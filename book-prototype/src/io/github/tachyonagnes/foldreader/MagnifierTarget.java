@@ -21,6 +21,13 @@ final class MagnifierTarget {
         return new MagnifierTarget(Math.max(x, Math.min(left, x + w - width)),
                 Math.max(y, Math.min(top, y + h - height)), width, height);
     }
+    MagnifierTarget insideReadingArea(float x, float y, float w, float h, boolean sideBySide, boolean free) {
+        if (sideBySide && !free) {
+            float slot = w / 2f;
+            return inside(x + (centerX() >= x + slot ? slot : 0), y, slot, h);
+        }
+        return inside(x, y, w, h);
+    }
     static boolean usesLeft(int direction, boolean single, int leftPage, int rightPage) {
         return single || (direction > 0 ? leftPage >= 0 : rightPage < 0);
     }
