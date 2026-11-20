@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.39 Markdown reading (2026-11-21)
+
+The Markdown host tests exercise paragraphs, headings, lists, quotes, inline emphasis and fenced code while checking that HTML input stays escaped. `test-reflow.ps1` and `test-reflow-session.ps1` passed; `test.ps1` passed its page and geometry checks. The prototype APK compiled and passed v2/v3 signature verification. No Android device or emulator was available for this revision, so the rendered typography, gestures and Find N5 performance still require device verification. Markdown images, tables and interactive links remain unsupported; EPUB remains text-only.
+
 Date: 2026-11-16 (Asia/Shanghai)
 
 ## Verified

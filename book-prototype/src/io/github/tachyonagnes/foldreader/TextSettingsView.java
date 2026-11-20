@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.text.Html;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -34,9 +35,15 @@ final class TextSettingsView extends LinearLayout {
     TextSettingsView(Activity activity, ReaderUi ui, TextReadingStyle initial, Listener listener) {
         super(activity); this.activity = activity; this.ui = ui; this.listener = listener; style = initial;
         setOrientation(VERTICAL); ui.section(this, "文字排版 · 文字书共用");
-        sample = ui.text("文字预览 · Aa 123\n阅读时，可按自己的习惯调整。", 18, false);
+        sample = ui.text("", 18, false);
+        sample.setText(Html.fromHtml("<b>阅读的节奏</b><br>留一点空间，让文字慢下来。<br>Quiet reading · Aa 123", Html.FROM_HTML_MODE_COMPACT));
         sample.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12)); addView(sample, new LayoutParams(-1, -2));
         warning = ui.text("", 13, false); warning.setTextColor(ui.error); warning.setPadding(0, ui.dp(6), 0, 0); addView(warning);
+        Button quiet = ui.button("应用静雅排版预设", false);
+        LayoutParams quietParams = new LayoutParams(-1, -2); quietParams.topMargin = ui.dp(8); addView(quiet, quietParams);
+        quiet.setOnClickListener(view -> choose(style.withSpacing(180).withFont(1).withPaper(2).withInk(1)));
+        TextView quietHelp = ui.text("白纸、深色字与宽松行距；应用于所有文字书，字号保持不变。", 13, false);
+        quietHelp.setPadding(0, ui.dp(6), 0, 0); addView(quietHelp);
         sizeLabel = label(); sizeBar = slider(16, "文字大小", true);
         spacingLabel = label(); spacingBar = slider(20, "行间距", false);
         TextView fontLabel = label(); fontLabel.setText("字体");

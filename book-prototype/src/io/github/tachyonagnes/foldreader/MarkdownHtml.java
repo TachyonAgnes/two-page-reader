@@ -1,38 +1,105 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.tachyonagnes.foldreader;
 
-/** A deliberately small Markdown subset. Unsupported inline markup remains visible. */
+/** Converts a conservative Markdown subset to the tags Android's Html reader understands. */
 final class MarkdownHtml {
     private MarkdownHtml() { }
+
     static String convert(String source) {
-        StringBuilder html = new StringBuilder(); boolean code = false;
-        for (String line : source.split("\n", -1)) {
-            if (line.trim().startsWith("```")) { html.append(code ? "</pre>" : "<pre>"); code = !code; continue; }
-            String escaped = escape(line);
-            if (code) { html.append(escaped).append('\n'); continue; }
-            int marks = 0; while (marks < line.length() && line.charAt(marks) == '#') marks++;
-            if (marks > 0 && marks <= 6 && marks < line.length() && line.charAt(marks) == ' ') {
-                int size = Math.min(6, marks); html.append("<h").append(size).append('>')
-                        .append(inline(escape(line.substring(marks + 1)))).append("</h").append(size).append('>');
-            } else if (line.startsWith("> ")) html.append("<blockquote>").append(inline(escape(line.substring(2)))).append("</blockquote>");
-            else if (line.startsWith("- ") || line.startsWith("* ")) html.append("<p>• ").append(inline(escape(line.substring(2)))).append("</p>");
-            else if (line.trim().isEmpty()) html.append("<br>");
-            else html.append("<p>").append(inline(escaped)).append("</p>");
+        StringBuilder html = new StringBuilder(), paragraph = new StringBuilder();
+        String[] lines = source.split("\n", -1);
+        boolean code = false; char fence = 0; int fenceLength = 0;
+        for (String line : lines) {
+            String trimmed = line.trim();
+            int run = fenceRun(trimmed);
+            if (code) {
+                if (run >= fenceLength && trimmed.charAt(0) == fence && trimmed.substring(run).trim().isEmpty()) {
+                    html.append("</pre>"); code = false;
+                } else html.append(escape(line)).append('\n');
+                continue;
+            }
+            if (run >= 3) {
+                flush(html, paragraph); code = true; fence = trimmed.charAt(0); fenceLength = run;
+                html.append("<pre>"); continue;
+            }
+            if (trimmed.isEmpty()) { flush(html, paragraph); continue; }
+            int heading = headingLength(line);
+            if (heading > 0) {
+                flush(html, paragraph);
+                html.append("<h").append(heading).append('>').append(inline(line.substring(heading).trim()))
+                        .append("</h").append(heading).append('>');
+                continue;
+            }
+            if (trimmed.startsWith(">") && (trimmed.length() == 1 || Character.isWhitespace(trimmed.charAt(1)))) {
+                flush(html, paragraph);
+                html.append("<blockquote>").append(inline(trimmed.substring(1).trim())).append("</blockquote>");
+                continue;
+            }
+            int item = listPrefix(trimmed);
+            if (item > 0) {
+                flush(html, paragraph);
+                String marker = Character.isDigit(trimmed.charAt(0)) ? escape(trimmed.substring(0, item).trim()) : "•";
+                html.append("<p>").append(marker).append(' ').append(inline(trimmed.substring(item).trim())).append("</p>");
+                continue;
+            }
+            if (paragraph.length() > 0) paragraph.append(' ');
+            paragraph.append(trimmed);
         }
-        if (code) html.append("</pre>"); return html.toString();
+        flush(html, paragraph);
+        if (code) html.append("</pre>");
+        return html.toString();
     }
-    private static String inline(String value) {
+
+    private static void flush(StringBuilder html, StringBuilder paragraph) {
+        if (paragraph.length() == 0) return;
+        html.append("<p>").append(inline(paragraph.toString())).append("</p>");
+        paragraph.setLength(0);
+    }
+    private static int fenceRun(String text) {
+        if (text.isEmpty() || (text.charAt(0) != '`' && text.charAt(0) != '~')) return 0;
+        int count = 1; while (count < text.length() && text.charAt(count) == text.charAt(0)) count++;
+        return count;
+    }
+    private static int headingLength(String line) {
+        int n = 0; while (n < line.length() && line.charAt(n) == '#') n++;
+        return n > 0 && n <= 6 && n < line.length() && Character.isWhitespace(line.charAt(n)) ? n : 0;
+    }
+    private static int listPrefix(String s) {
+        if (s.length() >= 2 && (s.charAt(0) == '-' || s.charAt(0) == '*' || s.charAt(0) == '+') && Character.isWhitespace(s.charAt(1))) return 2;
+        int i = 0; while (i < s.length() && i < 9 && Character.isDigit(s.charAt(i))) i++;
+        return i > 0 && i + 1 < s.length() && (s.charAt(i) == '.' || s.charAt(i) == ')') && Character.isWhitespace(s.charAt(i + 1)) ? i + 2 : 0;
+    }
+    private static String inline(String text) {
         StringBuilder out = new StringBuilder(); int i = 0;
-        while (i < value.length()) {
-            if (value.startsWith("**", i)) {
-                int end = value.indexOf("**", i + 2);
-                if (end > i + 2) { out.append("<b>").append(value, i + 2, end).append("</b>"); i = end + 2; continue; }
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c == '\\' && i + 1 < text.length() && "\\`*_{}[]()#+-.!>".indexOf(text.charAt(i + 1)) >= 0) {
+                out.append(escape(text.substring(i + 1, i + 2))); i += 2; continue;
             }
-            if (value.charAt(i) == '`') {
-                int end = value.indexOf('`', i + 1);
-                if (end > i + 1) { out.append("<tt>").append(value, i + 1, end).append("</tt>"); i = end + 1; continue; }
+            if (c == '`') {
+                int end = text.indexOf('`', i + 1);
+                if (end > i + 1) { out.append("<tt>").append(escape(text.substring(i + 1, end))).append("</tt>"); i = end + 1; continue; }
             }
-            out.append(value.charAt(i++));
+            if (c == '*' || c == '_') {
+                int count = i + 1 < text.length() && text.charAt(i + 1) == c ? 2 : 1;
+                String mark = count == 2 ? "" + c + c : "" + c;
+                int end = text.indexOf(mark, i + count);
+                // Underscores inside identifiers are literal, and unmatched markers stay visible.
+                boolean identifier = c == '_' && i > 0 && Character.isLetterOrDigit(text.charAt(i - 1));
+                if (!identifier && end > i + count && !Character.isWhitespace(text.charAt(i + count)) && !Character.isWhitespace(text.charAt(end - 1))) {
+                    String tag = count == 2 ? "b" : "i";
+                    out.append('<').append(tag).append('>').append(escape(text.substring(i + count, end))).append("</").append(tag).append('>');
+                    i = end + count; continue;
+                }
+            }
+            switch (c) {
+                case '&': out.append("&amp;"); break;
+                case '<': out.append("&lt;"); break;
+                case '>': out.append("&gt;"); break;
+                case '"': out.append("&quot;"); break;
+                default: out.append(c);
+            }
+            i++;
         }
         return out.toString();
     }

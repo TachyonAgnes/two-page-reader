@@ -76,6 +76,13 @@ public final class ReflowTests {
         String markdown = MarkdownHtml.convert("# 标题\n普通 **重点** 和 `代码`\n<script>\n- 列表");
         yes(markdown.contains("<h1>标题</h1>") && markdown.contains("<b>重点</b>") && markdown.contains("<tt>代码</tt>"));
         yes(markdown.contains("&lt;script&gt;") && markdown.contains("• 列表"));
+        String prose = MarkdownHtml.convert("第一行\n第二行\n\n下一段\n1. 有序\n+ 无序\n> 引用\n~~~java\n<x> **原样**\n~~~");
+        yes(prose.contains("<p>第一行 第二行</p><p>下一段</p>"));
+        yes(prose.contains("<p>1. 有序</p>") && prose.contains("<p>• 无序</p>") && prose.contains("<blockquote>引用</blockquote>"));
+        yes(prose.contains("<pre>&lt;x&gt; **原样**\n</pre>"));
+        String inline = MarkdownHtml.convert("*斜体* _强调_ **粗体** snake_case \\*原样* `a<b`\n\n```\n未闭合");
+        yes(inline.contains("<i>斜体</i>") && inline.contains("<i>强调</i>") && inline.contains("<b>粗体</b>"));
+        yes(inline.contains("snake_case") && inline.contains("*原样*") && inline.contains("<tt>a&lt;b</tt>") && inline.endsWith("</pre>"));
         String clean = EpubMarkup.clean("<HEAD><title>隐藏</title></HEAD><p>正文</p><img alt='a > b' src='x'><svg><path/></svg><script>隐藏</script>");
         yes(clean.contains("正文") && clean.contains("[插图暂不支持]") && clean.contains("[矢量插图暂不支持]") && !clean.contains("隐藏"));
         DocumentBuilderFactory androidLike = new DocumentBuilderFactory() {
