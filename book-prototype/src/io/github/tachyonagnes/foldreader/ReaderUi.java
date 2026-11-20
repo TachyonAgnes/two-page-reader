@@ -33,8 +33,10 @@ import android.widget.TextView;
 public final class ReaderUi {
     public final Context context;
     public final int ground, surface, tonal, ink, secondary, primary, onPrimary, outline, error;
-    public ReaderUi(Context context) {
-        this.context = context;
+    private final boolean compact;
+    public ReaderUi(Context context) { this(context, false); }
+    public ReaderUi(Context context, boolean compact) {
+        this.context = context; this.compact = compact;
         boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         ground = Color.parseColor(dark ? "#171D1A" : "#EAE7DF");
         surface = Color.parseColor(dark ? "#252D28" : "#FAF9F5");
@@ -59,15 +61,15 @@ public final class ReaderUi {
         return new RippleDrawable(ColorStateList.valueOf((primary & 0x00ffffff) | 0x26000000), states, shape(Color.WHITE, radius));
     }
     public TextView text(String text, int size, boolean heading) {
-        TextView view = new TextView(context); view.setText(text); view.setTextSize(size); view.setTextColor(heading ? ink : secondary);
+        TextView view = new TextView(context); view.setText(text); view.setTextSize(compact && size >= 13 ? size - 1 : size); view.setTextColor(heading ? ink : secondary);
         view.setTypeface(Typeface.create(heading ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
-        view.setLetterSpacing(0); view.setLineSpacing(dp(2), heading ? 1.12f : 1.4f); return view;
+        view.setLetterSpacing(0); view.setLineSpacing(dp(2), heading ? 1.12f : compact ? 1.3f : 1.4f); return view;
     }
     public Button button(String label, boolean filled) {
         Button view = new Button(context); view.setText(label); styleButton(view, filled); return view;
     }
     public void styleButton(Button view, boolean filled) {
-        view.setTextSize(14); view.setAllCaps(false); view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTextSize(compact ? 13 : 14); view.setAllCaps(false); view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         view.setMinHeight(dp(48)); view.setMinimumHeight(dp(48)); view.setMinWidth(0); view.setMinimumWidth(0);
         view.setPadding(dp(16), dp(10), dp(16), dp(10)); view.setGravity(Gravity.CENTER); view.setStateListAnimator(null);
         view.setTextColor(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}},
@@ -77,7 +79,8 @@ public final class ReaderUi {
     public ImageButton icon(String symbol, String description) {
         ImageButton view = new ImageButton(context); view.setImageDrawable(new LineIcon(symbol, primary));
         view.setImageTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
-        view.setContentDescription(description); view.setTooltipText(description); view.setPadding(dp(12), dp(12), dp(12), dp(12));
+        int inset = dp(compact ? 14 : 12);
+        view.setContentDescription(description); view.setTooltipText(description); view.setPadding(inset, inset, inset, inset);
         view.setBackgroundTintList(null); view.setBackground(interactive(Color.TRANSPARENT, 12)); view.setMinimumWidth(dp(48)); view.setMinimumHeight(dp(48));
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48))); return view;
     }
@@ -89,7 +92,7 @@ public final class ReaderUi {
     }
     public Drawable toggleBackground(boolean selected) { return interactive(selected ? tonal : Color.TRANSPARENT, 12); }
     public void section(LinearLayout parent, String label) {
-        TextView title = text(label, 14, true); title.setPadding(0, dp(20), 0, dp(8)); parent.addView(title);
+        TextView title = text(label, 14, true); title.setPadding(0, dp(compact ? 16 : 20), 0, dp(compact ? 6 : 8)); parent.addView(title);
     }
     public static final class Choices extends RadioGroup {
         public Choices(Context context) { super(context); }
@@ -103,7 +106,7 @@ public final class ReaderUi {
         group.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         for (int i = 0; i < labels.length; i++) {
             RadioButton option = new RadioButton(context); option.setId(View.generateViewId()); option.setButtonDrawable((Drawable) null);
-            option.setText(labels[i]); option.setTextSize(14); option.setGravity(Gravity.CENTER); option.setMinHeight(dp(48));
+            option.setText(labels[i]); option.setTextSize(compact ? 13 : 14); option.setGravity(Gravity.CENTER); option.setMinHeight(dp(48));
             option.setPadding(dp(4), dp(10), dp(4), dp(10)); option.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             StateListDrawable states = new StateListDrawable();
             GradientDrawable checked = shape(tonal, 10); checked.setStroke(dp(1.5f), primary);
@@ -112,7 +115,7 @@ public final class ReaderUi {
             states.addState(new int[] {android.R.attr.state_checked}, checked); states.addState(new int[] {}, interactive(surface, 10));
             option.setBackground(states); option.setTextColor(primary);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(vertical ? -1 : 0, -2, vertical ? 0 : 1);
-            if (i > 0) { if (vertical) params.topMargin = dp(8); else params.leftMargin = dp(8); }
+            if (i > 0) { if (vertical) params.topMargin = dp(compact ? 6 : 8); else params.leftMargin = dp(compact ? 4 : 8); }
             group.addView(option, params);
         }
         group.select(selected); return group;
@@ -127,7 +130,7 @@ public final class ReaderUi {
         for (int i = 0; i < labels.length; i++) {
             RadioButton option = (RadioButton) group.getChildAt(i);
             Drawable icon = new LineIcon(symbols[i], primary);
-            icon.setBounds(0, 0, dp(18), dp(18));
+            icon.setBounds(0, 0, dp(compact ? 16 : 18), dp(compact ? 16 : 18));
             SpannableString text = new SpannableString("\ufffc\u2002" + labels[i]);
             text.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             option.setText(text); option.setContentDescription(labels[i]);

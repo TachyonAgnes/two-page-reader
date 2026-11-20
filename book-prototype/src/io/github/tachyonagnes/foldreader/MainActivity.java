@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
     private TextView title, status, loadingMessage;
     private View previous, next;
     private Button position;
-    private ReaderUi ui;
+    private ReaderUi ui, settingsUi;
     private ReaderUi.Choices pairing;
     private boolean updatingPairing;
     private FrameLayout readerRoot;
@@ -135,7 +135,7 @@ public final class MainActivity extends Activity {
         textStyle = TextStylePreferences.load(preferences);
         orientationMode = preferences.getInt("orientation", 0);
         applyOrientation();
-        ui = new ReaderUi(this);
+        ui = new ReaderUi(this); settingsUi = new ReaderUi(this, true);
         FrameLayout root = new FrameLayout(this); readerRoot = root; root.setBackgroundColor(ui.ground);
         book = new BookView(this);
         book.setTurnSensitivity(preferences.getInt("turnSensitivity", TurnDrag.DEFAULT_SENSITIVITY));
@@ -185,13 +185,13 @@ public final class MainActivity extends Activity {
         });
         LinearLayout top = row();
         top.setPadding(dp(20), dp(12), dp(20), 0);
-        title = ui.text("折页", 18, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
+        title = settingsUi.text("折页", 17, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton open = ui.icon("open", "返回书库"); open.setOnClickListener(view -> {
+        ImageButton open = settingsUi.icon("open", "返回书库"); open.setOnClickListener(view -> {
             Intent request = new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(request); finish();
         }); addIcon(top, open, true);
-        ImageButton close = ui.icon("close", "收起阅读工具"); close.setOnClickListener(view -> setControlsVisible(false)); addIcon(top, close, true); controls.addView(top);
+        ImageButton close = settingsUi.icon("close", "收起阅读工具"); close.setOnClickListener(view -> setControlsVisible(false)); addIcon(top, close, true); controls.addView(top);
         controlsScroll = new ScrollView(this); controlsScroll.setVerticalScrollBarEnabled(false);
         controls.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
@@ -306,20 +306,20 @@ public final class MainActivity extends Activity {
         root.addView(pagePreview, new FrameLayout.LayoutParams(dp(124), dp(174), Gravity.TOP | Gravity.LEFT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         settingsHeader = row(); settingsHeader.setPadding(dp(20), 0, dp(20), 0); settingsHeader.setVisibility(View.GONE);
-        settingsScope = ui.scopeChoices(0);
+        settingsScope = settingsUi.scopeChoices(0);
         settingsHeader.addView(settingsScope, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton closeSettings = ui.icon("settings", "返回阅读工具");
+        ImageButton closeSettings = settingsUi.icon("settings", "返回阅读工具");
         closeSettings.setOnClickListener(view -> setSettingsExpanded(false)); addIcon(settingsHeader, closeSettings, true);
         controls.addView(settingsHeader, 1);
         bookSettings = new LinearLayout(this); bookSettings.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(bookSettings);
-        TextView bookScopeHint = ui.text("只影响当前书籍，可单独调整首页位置和 PDF 页面。", 13, false);
+        TextView bookScopeHint = settingsUi.text("只影响当前书籍，可单独调整首页位置和 PDF 页面。", 13, false);
         bookScopeHint.setPadding(0, dp(8), 0, dp(8)); bookSettings.addView(bookScopeHint);
-        bookCategory = ui.choices(new String[] {"首页位置", "本书 PDF"}, 0); bookSettings.addView(bookCategory);
+        bookCategory = settingsUi.choices(new String[] {"首页位置", "本书 PDF"}, 0); bookSettings.addView(bookCategory);
         bookPairing = new LinearLayout(this); bookPairing.setOrientation(LinearLayout.VERTICAL); bookSettings.addView(bookPairing);
         globalSettings = new LinearLayout(this); globalSettings.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(globalSettings);
-        TextView globalScopeHint = ui.text("应用于所有书籍；首页位置和 PDF 滤镜可为单本书单独设置。", 13, false);
+        TextView globalScopeHint = settingsUi.text("应用于所有书籍；首页位置和 PDF 滤镜可为单本书单独设置。", 13, false);
         globalScopeHint.setPadding(0, dp(8), 0, dp(8)); globalSettings.addView(globalScopeHint);
-        globalCategory = ui.choices(new String[] {"阅读", "控制手柄", "PDF 文档", "文字文档"}, 0); globalSettings.addView(globalCategory);
+        globalCategory = settingsUi.choices(new String[] {"阅读", "控制手柄", "PDF 文档", "文字文档"}, 0); globalSettings.addView(globalCategory);
         globalReading = new LinearLayout(this); globalReading.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalReading);
         globalText = new LinearLayout(this); globalText.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalText);
         globalGrip = new LinearLayout(this); globalGrip.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalGrip);
@@ -327,15 +327,15 @@ public final class MainActivity extends Activity {
         settingsScope.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
         bookCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
         globalCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
-        ui.section(globalReading, "页面布局");
-        ReaderUi.Choices layout = ui.choices(new String[] {"自动", "单页", "双页"}, mode); globalReading.addView(layout);
+        settingsUi.section(globalReading, "页面布局");
+        ReaderUi.Choices layout = settingsUi.choices(new String[] {"自动", "单页", "双页"}, mode); globalReading.addView(layout);
         layout.setOnCheckedChangeListener((group, id) -> {
             int value = layout.selected();
             if (mode != value) { cancelPageScrub(); mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
         });
-        ui.section(bookPairing, "首页位置");
-        bookPairing.addView(ui.text("首页在右时单独显示；首页在左时与第二页并排。", 13, false));
-        pairing = ui.choices(new String[] {"首页在右", "首页在左"}, coverAlone ? 0 : 1); bookPairing.addView(pairing);
+        settingsUi.section(bookPairing, "首页位置");
+        bookPairing.addView(settingsUi.text("首页在右时单独显示；首页在左时与第二页并排。", 13, false));
+        pairing = settingsUi.choices(new String[] {"首页在右", "首页在左"}, coverAlone ? 0 : 1); bookPairing.addView(pairing);
         pairing.getChildAt(0).setContentDescription("首页在右，第一页单独显示，之后第二页与第三页配对");
         pairing.getChildAt(1).setContentDescription("首页在左，第一页与第二页配对，之后第三页与第四页配对");
         pairing.setOnCheckedChangeListener((group, id) -> {
@@ -345,32 +345,32 @@ public final class MainActivity extends Activity {
             cancelPageScrub(); coverAlone = firstPageRight; PagePairingPreferences.save(preferences, sourceKey, coverAlone);
             book.interrupt(); state.setCoverAlone(coverAlone); renderCurrent();
         });
-        useGlobalPairing = ui.button("本书跟随全局默认", false);
+        useGlobalPairing = settingsUi.button("本书跟随全局默认", false);
         useGlobalPairing.setOnClickListener(view -> {
             PagePairingPreferences.clear(preferences, sourceKey);
             applyGlobalPairing();
         });
         LinearLayout.LayoutParams pairingReset = new LinearLayout.LayoutParams(-1, -2); pairingReset.topMargin = dp(8); bookPairing.addView(useGlobalPairing, pairingReset);
-        ui.section(globalReading, "默认首页位置");
-        globalReading.addView(ui.text("用于未单独设置的书籍。首页在右时单独显示，首页在左时与第二页并排。", 13, false));
-        globalPairing = ui.choices(new String[] {"首页在右", "首页在左"}, preferences.getBoolean("cover", true) ? 0 : 1);
+        settingsUi.section(globalReading, "默认首页位置");
+        globalReading.addView(settingsUi.text("用于未单独设置的书籍。首页在右时单独显示，首页在左时与第二页并排。", 13, false));
+        globalPairing = settingsUi.choices(new String[] {"首页在右", "首页在左"}, preferences.getBoolean("cover", true) ? 0 : 1);
         globalReading.addView(globalPairing);
         globalPairing.setOnCheckedChangeListener((group, id) -> {
             preferences.edit().putBoolean("cover", globalPairing.selected() == 0).apply();
             if (!PagePairingPreferences.hasOverride(preferences, sourceKey)) applyGlobalPairing();
         });
         LinearLayout turnOptions = new LinearLayout(this); turnOptions.setOrientation(LinearLayout.VERTICAL);
-        ui.section(turnOptions, "翻页灵敏度");
+        settingsUi.section(turnOptions, "翻页灵敏度");
         LinearLayout sensitivityRow = row();
-        ImageButton lessSensitive = ui.icon("minus", "降低翻页灵敏度"); sensitivityRow.addView(lessSensitive);
+        ImageButton lessSensitive = settingsUi.icon("minus", "降低翻页灵敏度"); sensitivityRow.addView(lessSensitive);
         SeekBar sensitivity = new SeekBar(this); sensitivity.setMax(100); sensitivity.setKeyProgressIncrement(1);
         sensitivity.setProgress(preferences.getInt("turnSensitivity", TurnDrag.DEFAULT_SENSITIVITY));
-        sensitivity.setProgressTintList(ColorStateList.valueOf(ui.primary)); sensitivity.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-        sensitivity.setThumbTintList(ColorStateList.valueOf(ui.primary)); sensitivity.setSplitTrack(false);
+        sensitivity.setProgressTintList(ColorStateList.valueOf(settingsUi.primary)); sensitivity.setProgressBackgroundTintList(ColorStateList.valueOf(settingsUi.tonal));
+        sensitivity.setThumbTintList(ColorStateList.valueOf(settingsUi.primary)); sensitivity.setSplitTrack(false);
         LinearLayout.LayoutParams sensitivityParams = new LinearLayout.LayoutParams(0, dp(48), 1); sensitivityParams.setMargins(dp(8), 0, dp(8), 0);
         sensitivityRow.addView(sensitivity, sensitivityParams);
-        ImageButton moreSensitive = ui.icon("plus", "提高翻页灵敏度"); sensitivityRow.addView(moreSensitive); turnOptions.addView(sensitivityRow);
-        TextView sensitivityValue = ui.text("", 13, false); turnOptions.addView(sensitivityValue);
+        ImageButton moreSensitive = settingsUi.icon("plus", "提高翻页灵敏度"); sensitivityRow.addView(moreSensitive); turnOptions.addView(sensitivityRow);
+        TextView sensitivityValue = settingsUi.text("", 13, false); turnOptions.addView(sensitivityValue);
         Runnable updateSensitivity = () -> {
             int value = sensitivity.getProgress(); sensitivityValue.setText("当前 " + value + " / 100 · 越高，短距离滑动越容易翻页");
             sensitivity.setContentDescription("翻页灵敏度，" + value + "，越高越容易翻页");
@@ -387,14 +387,14 @@ public final class MainActivity extends Activity {
         });
         updateSensitivity.run();
         pdfOptions = new LinearLayout(this); pdfOptions.setOrientation(LinearLayout.VERTICAL); bookSettings.addView(pdfOptions);
-        ui.section(pdfOptions, "本书 PDF 设置");
-        cropSettings = ui.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); pdfOptions.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
-        pdfFilterSettings = ui.button("扫描滤镜", false); pdfFilterSettings.setOnClickListener(view -> showPdfFilter());
+        settingsUi.section(pdfOptions, "本书 PDF 设置");
+        cropSettings = settingsUi.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); pdfOptions.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
+        pdfFilterSettings = settingsUi.button("扫描滤镜", false); pdfFilterSettings.setOnClickListener(view -> showPdfFilter());
         LinearLayout.LayoutParams filterButton = new LinearLayout.LayoutParams(-1, -2); filterButton.topMargin = dp(8); pdfOptions.addView(pdfFilterSettings, filterButton);
-        pdfSectionsSettings = ui.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
+        pdfSectionsSettings = settingsUi.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
         LinearLayout.LayoutParams sectionsButton = new LinearLayout.LayoutParams(-1, -2); sectionsButton.topMargin = dp(8); pdfOptions.addView(pdfSectionsSettings, sectionsButton);
-        TextView helper = ui.text("裁边和页眉页脚按方向保存；滤镜横竖屏共用。原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); pdfOptions.addView(helper);
-        Button resetPdf = ui.button("清除本书 PDF 设置", false);
+        TextView helper = settingsUi.text("裁边和页眉页脚按方向保存；滤镜横竖屏共用。原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); pdfOptions.addView(helper);
+        Button resetPdf = settingsUi.button("清除本书 PDF 设置", false);
         resetPdf.setOnClickListener(view -> new AlertDialog.Builder(this).setTitle("清除本书 PDF 设置")
                 .setMessage("清除本书当前方向的裁边、页眉页脚设置，以及本书的扫描滤镜设置。滤镜将跟随全局默认。")
                 .setNegativeButton("取消", null).setPositiveButton("应用", (dialog, which) -> {
@@ -404,16 +404,16 @@ public final class MainActivity extends Activity {
                     PdfFilterPreferences.clear(edit, sourceKey); edit.apply(); renderCurrent();
                 }).show());
         pdfOptions.addView(resetPdf, new LinearLayout.LayoutParams(-1, -2));
-        bookPdfUnavailable = ui.text("当前书籍不需要 PDF 页面设置。", 14, false); bookSettings.addView(bookPdfUnavailable);
-        textOptions = new TextSettingsView(this, ui, textStyle, value -> {
+        bookPdfUnavailable = settingsUi.text("当前书籍不需要 PDF 页面设置。", 14, false); bookSettings.addView(bookPdfUnavailable);
+        textOptions = new TextSettingsView(this, settingsUi, textStyle, value -> {
             textStyle = value; TextStylePreferences.save(preferences, value);
             if (documentFormat.reflowable() && state != null) renderCurrent();
         });
         globalText.addView(textOptions);
-        ui.section(globalGrip, "操控模式");
-        ReaderUi.Choices trackballMode = ui.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences));
+        settingsUi.section(globalGrip, "操控模式");
+        ReaderUi.Choices trackballMode = settingsUi.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences));
         globalGrip.addView(trackballMode);
-        TextView trackballHelp = ui.text("自动模式在单页时自由移动，双页时左右快拨切换书页。", 13, false);
+        TextView trackballHelp = settingsUi.text("自动模式在单页时自由移动，双页时左右快拨切换书页。", 13, false);
         trackballHelp.setPadding(0, dp(8), 0, 0); globalGrip.addView(trackballHelp);
         trackballMode.setOnCheckedChangeListener((group, id) -> {
             LensSizePreferences.saveTrackballMode(preferences, trackballMode.selected());
@@ -429,7 +429,7 @@ public final class MainActivity extends Activity {
             LensSizePreferences.saveTrackballSize(preferences, LensSizePreferences.MIN_TRACKBALL_SIZE + Math.round(value * sizeRange / 100f));
             if (magnifier != null) magnifier.trackballSizeChanged();
         });
-        positionGripButton = ui.button("调整手柄位置", false);
+        positionGripButton = settingsUi.button("调整手柄位置", false);
         positionGripButton.setOnClickListener(view -> {
             if (magnifier == null || !magnifier.usesScreenWidth()) return;
             setControlsVisible(false);
@@ -437,21 +437,21 @@ public final class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams gripPositionParams = new LinearLayout.LayoutParams(-1, -2);
         gripPositionParams.topMargin = dp(8); globalGrip.addView(positionGripButton, gripPositionParams);
-        TextView positionHint = ui.text("开启固定放大区后，可拖动手柄到顺手的位置。", 13, false);
+        TextView positionHint = settingsUi.text("开启固定放大区后，可拖动手柄到顺手的位置。", 13, false);
         positionHint.setPadding(0, dp(8), 0, 0); globalGrip.addView(positionHint);
         globalReading.addView(turnOptions);
-        ui.section(globalReading, "声音与触感");
-        Switch pageSound = new Switch(this); pageSound.setText("翻页音效"); pageSound.setTextColor(ui.ink);
+        settingsUi.section(globalReading, "声音与触感");
+        Switch pageSound = new Switch(this); pageSound.setText("翻页音效"); pageSound.setTextSize(13); pageSound.setTextColor(settingsUi.ink);
         pageSound.setMinHeight(dp(48)); pageSound.setChecked(FeedbackPreferences.pageSound(preferences));
         pageSound.setOnCheckedChangeListener((button, checked) -> FeedbackPreferences.savePageSound(preferences, checked));
         globalReading.addView(pageSound);
-        Switch magnifierHaptic = new Switch(this); magnifierHaptic.setText("放大镜移动震动"); magnifierHaptic.setTextColor(ui.ink);
+        Switch magnifierHaptic = new Switch(this); magnifierHaptic.setText("放大镜移动震动"); magnifierHaptic.setTextSize(13); magnifierHaptic.setTextColor(settingsUi.ink);
         magnifierHaptic.setMinHeight(dp(48)); magnifierHaptic.setChecked(FeedbackPreferences.magnifierHaptic(preferences));
         magnifierHaptic.setOnCheckedChangeListener((button, checked) -> FeedbackPreferences.saveMagnifierHaptic(preferences, checked));
         globalReading.addView(magnifierHaptic);
-        ui.section(globalPdf, "PDF 文档");
-        TextView globalPdfHint = ui.text("扫描滤镜默认用于没有单独设置滤镜的 PDF。", 13, false); globalPdf.addView(globalPdfHint);
-        globalFilter = ui.button("默认扫描滤镜", false); globalFilter.setOnClickListener(view -> showPdfFilter(true));
+        settingsUi.section(globalPdf, "PDF 文档");
+        TextView globalPdfHint = settingsUi.text("扫描滤镜默认用于没有单独设置滤镜的 PDF。", 13, false); globalPdf.addView(globalPdfHint);
+        globalFilter = settingsUi.button("默认扫描滤镜", false); globalFilter.setOnClickListener(view -> showPdfFilter(true));
         for (Button option : new Button[] {globalFilter}) {
             LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(-1, -2);
             optionParams.topMargin = dp(8); globalPdf.addView(option, optionParams);
@@ -730,17 +730,17 @@ public final class MainActivity extends Activity {
         });
     }
     private void addTrackballSlider(LinearLayout parent, String label, String hint, int initial, java.util.function.IntConsumer save) {
-        ui.section(parent, label);
+        settingsUi.section(parent, label);
         LinearLayout controls = row();
-        ImageButton less = ui.icon("minus", "降低" + label); controls.addView(less);
+        ImageButton less = settingsUi.icon("minus", "降低" + label); controls.addView(less);
         SeekBar slider = new SeekBar(this); slider.setMax(100); slider.setKeyProgressIncrement(1);
-        slider.setProgressTintList(ColorStateList.valueOf(ui.primary));
-        slider.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-        slider.setThumbTintList(ColorStateList.valueOf(ui.primary)); slider.setSplitTrack(false);
+        slider.setProgressTintList(ColorStateList.valueOf(settingsUi.primary));
+        slider.setProgressBackgroundTintList(ColorStateList.valueOf(settingsUi.tonal));
+        slider.setThumbTintList(ColorStateList.valueOf(settingsUi.primary)); slider.setSplitTrack(false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
         params.setMargins(dp(8), 0, dp(8), 0); controls.addView(slider, params);
-        ImageButton more = ui.icon("plus", "提高" + label); controls.addView(more); parent.addView(controls);
-        TextView status = ui.text("", 13, false); parent.addView(status);
+        ImageButton more = settingsUi.icon("plus", "提高" + label); controls.addView(more); parent.addView(controls);
+        TextView status = settingsUi.text("", 13, false); parent.addView(status);
         Runnable refresh = () -> {
             int value = slider.getProgress();
             status.setText(value + " / 100 · " + hint);
