@@ -69,6 +69,11 @@ public final class PageLayout {
         float width = Math.min(maxWidth, maxHeight * ratio);
         return new float[] {width, width / ratio};
     }
+    /** Keep an existing bitmap's width and proportions while a resized page is rendering. */
+    static float[] retainedLeaf(float viewportWidth, boolean single, float previousWidth, float bitmapRatio) {
+        float width = Math.min(previousWidth, Math.max(1, viewportWidth) / (single ? 1f : 2f));
+        return new float[] {width, width / bitmapRatio};
+    }
     public static int[] raster(float width, float height) {
         float scale = Math.min(1, Math.min(1200 / width, 1800 / height));
         return new int[] {Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))};

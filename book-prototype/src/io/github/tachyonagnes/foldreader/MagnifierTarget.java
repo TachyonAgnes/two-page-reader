@@ -32,6 +32,20 @@ final class MagnifierTarget {
         float y = start ? pageTop + pageHeight * section.top : pageTop + pageHeight * section.bottom - sampleHeight;
         return Math.max(top, Math.min(top + height - sampleHeight, y));
     }
+    /** Test the actual page and rendered body edges, including separated headers and footers. */
+    boolean atReadingBoundary(int direction, boolean single, int leftPage, int rightPage,
+                              float bookLeft, float bookTop, float bookWidth, float bookHeight,
+                              float leafWidth, float leafHeight, PageBody leftBody, PageBody rightBody, float tolerance) {
+        if (direction != -1 && direction != 1 || leftPage < 0 && rightPage < 0) return false;
+        boolean right = !single && (direction > 0 ? rightPage >= 0 : leftPage < 0);
+        float pageLeft = single ? bookLeft + (bookWidth - leafWidth) / 2f :
+                right ? bookLeft + bookWidth / 2f : bookLeft + bookWidth / 2f - leafWidth;
+        PageBody body = right ? rightBody : leftBody;
+        float edge = bodyEdge(direction < 0, bookTop, bookHeight, leafHeight, height, body);
+        float epsilon = Math.max(0, tolerance);
+        return direction > 0 ? right() >= pageLeft + leafWidth - epsilon && top >= edge - epsilon :
+                left <= pageLeft + epsilon && top <= edge + epsilon;
+    }
     static MagnifierTarget afterTurn(int direction, boolean single, int leftPage, int rightPage,
                              float left, float top, float width, float height, float leafWidth, float leafHeight,
                              float sampleWidth, float sampleHeight, PageBody body) {

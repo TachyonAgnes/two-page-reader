@@ -34,6 +34,13 @@ final class SplitViewport {
         float sourceLimit = (float)Math.floor(available * zoom / (1 + zoom));
         return Math.max(1, Math.min(available - minBook, sourceLimit));
     }
+    /** Largest vertical panel that retains the cropped PDF page's full slot width. */
+    static float widthPreservingPanelLimit(float rootWidth, float rootHeight, float top, float bottom,
+                                           float divider, boolean single, float pageRatio) {
+        if (!Float.isFinite(pageRatio) || pageRatio <= 0) return Float.POSITIVE_INFINITY;
+        float slotWidth = Math.max(1, rootWidth) / (single ? 1f : 2f);
+        return (float)Math.floor(Math.max(0, rootHeight - top - bottom - divider - slotWidth / pageRatio));
+    }
     /** Returns left, top, full reader width and bounded image height. */
     static float[] filledPanel(float rootWidth, float rootHeight, float safeTop, float safeBottom,
                                float desiredHeight, float divider, float minimumBookHeight, int mode) {

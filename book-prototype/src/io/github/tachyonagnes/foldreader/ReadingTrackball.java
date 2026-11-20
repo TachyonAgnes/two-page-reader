@@ -18,6 +18,7 @@ final class ReadingTrackball implements Runnable {
     private final float density;
     private final int slop, doubleTapSlop;
     private boolean pressed, moved, posted, placing, secondTap;
+    private boolean startAtFirst, startAtLast;
     private float touchX, touchY, dx, dy, speed, speedX;
     private float lastTapX, lastTapY, originalLeft, originalTop;
     private long pressedAt, lastFrame, lastTap;
@@ -35,6 +36,7 @@ final class ReadingTrackball implements Runnable {
                 releaseTouch(); pressed = true;
                 velocity = VelocityTracker.obtain(); velocity.addMovement(event);
                 touchX = event.getRawX(); touchY = event.getRawY();
+                startAtFirst = reader.canTurnAtReadingBoundary(-1); startAtLast = reader.canTurnAtReadingBoundary(1);
                 pressedAt = SystemClock.uptimeMillis(); grip.setPressed(true);
                 secondTap = lastTap != 0 && pressedAt - lastTap <= ViewConfiguration.getDoubleTapTimeout()
                         && Math.hypot(touchX - lastTapX, touchY - lastTapY) <= doubleTapSlop;
@@ -54,7 +56,9 @@ final class ReadingTrackball implements Runnable {
                     velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
                     float vx = velocity.getXVelocity() / density, vy = velocity.getYVelocity() / density;
                     int side = TrackballMotion.flick(dx, dy, vx, vy, reader.trackballFlickSensitivity());
-                    if (!reader.freeTrackball() && side != 0) reader.selectSourceSide(side > 0);
+                    if (side != 0 && (side < 0 ? startAtFirst : startAtLast) && reader.canTurnAtReadingBoundary(side))
+                        reader.turnFromTrackball(side);
+                    else if (!reader.freeTrackball() && side != 0) reader.selectSourceSide(side > 0);
                     if (!moved && SystemClock.uptimeMillis() - pressedAt < ViewConfiguration.getLongPressTimeout()) {
                         lastTap = SystemClock.uptimeMillis(); lastTapX = touchX; lastTapY = touchY;
                     }
@@ -68,7 +72,7 @@ final class ReadingTrackball implements Runnable {
     }
     boolean isPlacing() { return placing; }
     private void beginPlacement() {
-        placing = true; reader.placementFeedback(grip);
+        placing = true;
         Toast.makeText(grip.getContext(), "拖动圆柄到顺手的位置，松手固定", Toast.LENGTH_SHORT).show();
         grip.invalidate();
     }

@@ -44,6 +44,7 @@ public final class BookView extends FrameLayout {
     private float downX, downY;
     private float leafWidth, leafHeight, spine, top;
     private float customRatio;
+    private float retainedPageRatio, retainedPageWidth;
     private int turnSensitivity = TurnDrag.DEFAULT_SENSITIVITY;
 
     public BookView(Context context) {
@@ -54,11 +55,15 @@ public final class BookView extends FrameLayout {
     }
     public void setListener(Listener value) { listener = value; }
     public void setState(SpreadState value) { interrupt(); state = value; redraw(); }
-    public void setPageRatio(float ratio) { customRatio = ratio; layoutBook(); redraw(); }
+    public void setPageRatio(float ratio) {
+        if (Float.compare(customRatio, ratio) != 0) preservePageAspect();
+        customRatio = ratio; layoutBook(); redraw();
+    }
     float pageRatio() { return customRatio; }
     public void setBusy(boolean value) { busy = value; }
     public void setTurnSensitivity(int value) { turnSensitivity = Math.max(0, Math.min(100, value)); }
     public boolean isBusy() { return busy; }
+    boolean canTurn(int direction) { return !busy && state != null && state.canTurn(direction) && animator == null && isFrameReady(); }
     /** Takes ownership of fresh, distinct bitmaps; callers must not reuse them in a later batch. */
     public void setPages(Map<Integer, Bitmap> value) {
         setPages(value, Collections.emptyMap());
@@ -66,7 +71,18 @@ public final class BookView extends FrameLayout {
     void setPages(Map<Integer, Bitmap> value, Map<Integer, PageBody> bodies) {
         SharedResource<Map<Integer, Bitmap>> old = images;
         images = ownedPages(value); pages = images.value();
+        retainedPageRatio = retainedPageWidth = 0;
         pageBodies = Collections.unmodifiableMap(new HashMap<>(bodies)); old.close(); redraw();
+    }
+    /** Keep old page pixels uniformly scaled until replacement pages arrive after a viewport change. */
+    void preservePageAspect() {
+        if (retainedPageRatio > 0 || state == null) return;
+        Bitmap image = pages.get(state.leftPage());
+        if (image == null) image = pages.get(state.rightPage());
+        if (image != null && image.getWidth() > 0 && image.getHeight() > 0) {
+            layoutBook(); retainedPageWidth = leafWidth;
+            retainedPageRatio = image.getWidth() / (float)image.getHeight();
+        }
     }
     private static SharedResource<Map<Integer, Bitmap>> ownedPages(Map<Integer, Bitmap> value) {
         return new SharedResource<>(Collections.unmodifiableMap(new HashMap<>(value)),
@@ -107,15 +123,23 @@ public final class BookView extends FrameLayout {
     }
     private void layoutBook() {
         boolean single = state != null && state.isSinglePage();
-        float[] size = PageLayout.leaf(getWidth(), getHeight(), single, customRatio);
+        float[] size;
+        if (retainedPageRatio > 0) {
+            // Clip the old, undistorted page while the new viewport is rendered; never squeeze it.
+            size = PageLayout.retainedLeaf(getWidth(), single, retainedPageWidth, retainedPageRatio);
+        } else size = PageLayout.leaf(getWidth(), getHeight(), single, customRatio);
         leafWidth = size[0]; leafHeight = size[1];
         spine = getWidth() * .5f; top = (getHeight() - leafHeight) * .5f;
         left.set(spine - leafWidth, top, spine, top + leafHeight);
         right.set(spine, top, spine + leafWidth, top + leafHeight);
         if (single) left.set(spine - leafWidth / 2, top, spine + leafWidth / 2, top + leafHeight);
     }
-    public int rasterWidth() { layoutBook(); return PageLayout.raster(leafWidth, leafHeight)[0]; }
-    public int rasterHeight() { layoutBook(); return PageLayout.raster(leafWidth, leafHeight)[1]; }
+    private int[] targetRaster() {
+        float[] target = PageLayout.leaf(getWidth(), getHeight(), state != null && state.isSinglePage(), customRatio);
+        return PageLayout.raster(target[0], target[1]);
+    }
+    public int rasterWidth() { return targetRaster()[0]; }
+    public int rasterHeight() { return targetRaster()[1]; }
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         interrupt(); layoutBook();

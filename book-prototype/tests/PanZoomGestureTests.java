@@ -55,6 +55,15 @@ public final class PanZoomGestureTests {
         MagnifierTarget leftLeaf = new MagnifierTarget(0, 300, 500, 100);
         yes(leftLeaf.atSide(false, 0, 1000) && !leftLeaf.atSide(true, 0, 1000));
         MagnifierTarget rightLeaf = new MagnifierTarget(500, 200, 500, 100);
+        PageBody body = new PageBody(.12f, .88f);
+        MagnifierTarget firstEdge = new MagnifierTarget(0, 158, 500, 100);
+        MagnifierTarget lastEdge = new MagnifierTarget(500, 742, 500, 100);
+        yes(firstEdge.atReadingBoundary(-1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
+        yes(lastEdge.atReadingBoundary(1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
+        yes(!new MagnifierTarget(0, 200, 500, 100).atReadingBoundary(-1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
+        yes(!new MagnifierTarget(500, 700, 500, 100).atReadingBoundary(1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
+        yes(!firstEdge.atReadingBoundary(1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
+        yes(new MagnifierTarget(500, 158, 500, 100).atReadingBoundary(-1, false, -1, 0, 0, 0, 1000, 1000, 500, 900, body, body, 1));
         yes(rightLeaf.atSide(true, 0, 1000) && !rightLeaf.atSide(false, 0, 1000));
         near(SplitViewport.freeZoom(2, 1000, 300, 1000, 1200), 2);
         near(SplitViewport.freeZoom(.5f, 1000, 300, 1000, 1200), 1);
@@ -71,6 +80,14 @@ public final class PanZoomGestureTests {
         near(SplitViewport.pageRatio(0, false, .72f), .72f);
         near(SplitViewport.pageRatio(.6f, false, .72f), .6f);
         near(SplitViewport.pageRatio(.6f, true, .72f), .72f);
+        near(SplitViewport.widthPreservingPanelLimit(1200, 1200, 0, 0, 4, false, .75f), 396);
+        near(SplitViewport.widthPreservingPanelLimit(720, 1280, 0, 0, 4, true, .75f), 316);
+        near(SplitViewport.widthPreservingPanelLimit(720, 900, 0, 0, 4, true, .75f), 0);
+        yes(Float.isInfinite(SplitViewport.widthPreservingPanelLimit(720, 900, 0, 0, 4, true, 0)));
+        float[] retained = PageLayout.retainedLeaf(1240, false, 620, .62f);
+        near(retained[0], 620); near(retained[1], 1000);
+        retained = PageLayout.retainedLeaf(800, false, 620, .62f);
+        near(retained[0], 400); near(retained[1], 400 / .62f);
         View view = new View(); final boolean[] locked = {false}; view.parent = value -> locked[0] = value;
         final float[] pan = {0,0}, scale = {0,0,0}; final int[] scaleCount = {0};
         PanZoomGesture gesture = new PanZoomGesture(view, new Context(), new PanZoomGesture.Target() {

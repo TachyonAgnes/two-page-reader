@@ -447,8 +447,10 @@ public final class MainActivity extends Activity {
         globalReading.addView(pageSound);
         Switch magnifierHaptic = new Switch(this); magnifierHaptic.setText("放大镜移动震动"); magnifierHaptic.setTextSize(13); magnifierHaptic.setTextColor(settingsUi.ink);
         magnifierHaptic.setMinHeight(dp(48)); magnifierHaptic.setChecked(FeedbackPreferences.magnifierHaptic(preferences));
-        magnifierHaptic.setOnCheckedChangeListener((button, checked) -> FeedbackPreferences.saveMagnifierHaptic(preferences, checked));
+        magnifierHaptic.setOnCheckedChangeListener((button, checked) -> { FeedbackPreferences.saveMagnifierHaptic(preferences, checked); feedback.resetHaptics(); });
         globalReading.addView(magnifierHaptic);
+        addTrackballSlider(globalReading, "放大镜震动频率", "数值越高，相同移动距离内的反馈越多",
+                FeedbackPreferences.hapticFrequency(preferences), value -> { FeedbackPreferences.saveHapticFrequency(preferences, value); feedback.resetHaptics(); });
         settingsUi.section(globalPdf, "PDF 文档");
         TextView globalPdfHint = settingsUi.text("扫描滤镜默认用于没有单独设置滤镜的 PDF。", 13, false); globalPdf.addView(globalPdfHint);
         globalFilter = settingsUi.button("默认扫描滤镜", false); globalFilter.setOnClickListener(view -> showPdfFilter(true));
@@ -567,12 +569,14 @@ public final class MainActivity extends Activity {
         if (book == null) return;
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
         boolean side = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
-        int[] vertical = magnifier == null || side ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(readerRoot.getHeight(), bookCutoutTop, bookCutoutBottom);
+        int[] vertical = magnifier == null || side ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(readerRoot.getWidth(), readerRoot.getHeight(), bookCutoutTop, bookCutoutBottom);
         int left = side ? SplitViewport.sideBookLeft(readerRoot.getWidth() - bookCutoutRight,
                 readerRoot.getHeight() - vertical[0] - vertical[1], safeLeft + dp(100), dp(FixedSplitControls.DIVIDER_DP), sidePageRatio) :
                 magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutLeft;
         int right = side ? bookCutoutRight : magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutRight;
         if (page.leftMargin != left || page.topMargin != vertical[0] || page.rightMargin != right || page.bottomMargin != vertical[1]) {
+            if (page.leftMargin + page.rightMargin != left + right || page.topMargin + page.bottomMargin != vertical[0] + vertical[1])
+                book.preservePageAspect();
             page.setMargins(left, vertical[0], right, vertical[1]); book.setLayoutParams(page);
         }
     }
@@ -654,7 +658,13 @@ public final class MainActivity extends Activity {
         ReaderMagnifier created = null;
         try {
             created = new ReaderMagnifier(this, preferences, snapshot, book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(),
-                    safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged, feedback, book);
+                    safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged, feedback, book,
+                    () -> documentFormat == DocumentFormat.PDF ? sidePageRatio : 0);
+            if (!created.currentFixedFits(readerRoot.getWidth(), readerRoot.getHeight())) {
+                created.close();
+                Toast.makeText(this, "空间不足以保持书页宽度，请先裁边或选择悬浮放大镜", Toast.LENGTH_LONG).show();
+                return false;
+            }
             readerRoot.setMotionEventSplittingEnabled(false);
             created.setElevation(dp(7)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
             if (created.usesScreenWidth()) magnifierSplitChanged();
@@ -673,7 +683,7 @@ public final class MainActivity extends Activity {
     }
     private void syncMagnifierGeometry() {
         if (magnifier == null || book == null || book.getWidth() < 1 || book.getHeight() < 1) return;
-        magnifier.updateGeometry(book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(), safeLeft, safeTop, safeRight, safeBottom);
+        magnifier.updateGeometry(book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(), safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom);
     }
     private void closeMagnifier() {
         if (magnifier == null) return;
@@ -878,6 +888,18 @@ public final class MainActivity extends Activity {
                     boolean activeSide = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
                     if (resultAspect > 0 && Float.compare(resultAspect, sidePageRatio) != 0) {
                         sidePageRatio = resultAspect;
+                        if (magnifier != null && magnifier.usesScreenWidth() && !activeSide) {
+                            if (!magnifier.currentFixedFits(readerRoot.getWidth(), readerRoot.getHeight())) {
+                                closeMagnifier();
+                                Toast.makeText(this, "裁边后空间不足以保持书页宽度，已关闭固定放大区", Toast.LENGTH_LONG).show();
+                                recycle(result); renderCurrent(); return;
+                            }
+                            FrameLayout.LayoutParams before = (FrameLayout.LayoutParams)book.getLayoutParams();
+                            int oldTop = before.topMargin, oldBottom = before.bottomMargin;
+                            magnifier.contentRatioChanged();
+                            FrameLayout.LayoutParams after = (FrameLayout.LayoutParams)book.getLayoutParams();
+                            if (after.topMargin != oldTop || after.bottomMargin != oldBottom) { recycle(result); return; }
+                        }
                         if (activeSide) {
                             int oldMargin = ((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin;
                             updateBookBounds(); recycle(result);
