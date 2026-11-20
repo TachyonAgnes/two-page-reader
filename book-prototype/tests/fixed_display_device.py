@@ -81,7 +81,7 @@ def main():
             book = find(tree, "原创示例")
             assert (book.attrib["content-desc"] != initial) == forward, "Page turn did not settle"
             bx, by, br, bb = bounds(book)
-            x, y, right, bottom = bounds(find(tree, "放大区域，拖动"))
+            x, y, right, bottom = bounds(find(tree, "放大区域，按住后拖动"))
             dx, dy, dr, db = bounds(find(tree, "固定放大区"))
             screenshot = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p")))
             if args.screenshots is not None:
@@ -117,7 +117,7 @@ def main():
             drag(find(nodes(), "阅读圆柄"), dx, dy, 100)
             result = nodes()
             assert find(result, "原创示例").attrib["content-desc"] == initial
-            return bounds(find(result, "放大区域，拖动"))
+            return bounds(find(result, "放大区域，按住后拖动"))
 
         step = round(48 * density)
         # Horizontal commands align the indicated corner with that leaf's body edge.
@@ -131,10 +131,10 @@ def main():
         assert move_reading_grip(step, 3) == again
         slow = nodes()
         drag(find(slow, "阅读圆柄"), -step, 0, 900)
-        assert bounds(find(nodes(), "放大区域，拖动")) == again
+        assert bounds(find(nodes(), "放大区域，按住后拖动")) == again
         diagonal = nodes()
         drag(find(diagonal, "阅读圆柄"), -step, round(step * .75), 100)
-        assert bounds(find(nodes(), "放大区域，拖动"))[0] == again[0]
+        assert bounds(find(nodes(), "放大区域，按住后拖动"))[0] == again[0]
 
         def right_marker_y():
             # The demo leaves the outer paper margin empty. Read the dashed top-right corner
@@ -181,10 +181,10 @@ def main():
               f"reversed {centered_y} -> {up_y} -> {last_y}. Centering and release stopped it.")
 
         tree = nodes()
-        marker = bounds(find(tree, "放大区域，拖动"))
+        marker = bounds(find(tree, "放大区域，按住后拖动"))
         custom = (round(width * (.24 if gx > width / 2 else .78)), round(height * .69))
         tree = move_ball_to(tree, custom)
-        assert bounds(find(tree, "放大区域，拖动")) == marker
+        assert bounds(find(tree, "放大区域，按住后拖动")) == marker
         assert find(tree, "原创示例").attrib["content-desc"] == initial
 
         if args.rotate:
@@ -195,7 +195,7 @@ def main():
                     rotated = nodes()
                     rw = bounds(find(rotated, "固定放大区"))[2]
                     if rw != width:
-                        rx, _, rr, _ = bounds(find(rotated, "放大区域，拖动"))
+                        rx, _, rr, _ = bounds(find(rotated, "放大区域，按住后拖动"))
                         assert rr == rw and abs(2 * (rr - rx) - rw) <= 2
                         rgx, rgy = center(find(rotated, "阅读圆柄"))
                         assert 0 < rgx < rw and 0 < rgy < width
@@ -206,7 +206,7 @@ def main():
             finally:
                 adb("shell", "wm", "user-rotation", *old_rotation)
             restored = nodes()
-            assert bounds(find(restored, "放大区域，拖动"))[2] == width
+            assert bounds(find(restored, "放大区域，按住后拖动"))[2] == width
             assert center(find(restored, "阅读圆柄")) == custom
 
         # The book follows the seam when resizing, and a tap swaps edges at the same height.

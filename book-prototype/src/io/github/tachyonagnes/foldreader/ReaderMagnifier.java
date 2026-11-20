@@ -33,6 +33,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private final SharedPreferences preferences;
     private final Runnable onSplitChanged;
     private final ReaderFeedback feedback;
+    private final BookView book;
     private final LensGeometry geometry;
     private final LensView lens;
     private final FixedDisplay display;
@@ -64,9 +65,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     ReaderMagnifier(Context context, SharedPreferences preferences, PageSnapshot<Map<Integer, Bitmap>> snapshot,
                     int bookLeft, int bookTop, int bookWidth, int bookHeight,
                     int safeLeft, int safeTop, int safeRight, int safeBottom,
-                    float targetX, float targetY, Runnable onClose, Runnable onSplitChanged, ReaderFeedback feedback) {
+                    float targetX, float targetY, Runnable onClose, Runnable onSplitChanged, ReaderFeedback feedback, BookView book) {
         super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot; this.onSplitChanged = onSplitChanged;
         this.feedback = feedback;
+        this.book = book;
         preferredWidth = LensSizePreferences.width(preferences) * density(); preferredHeight = LensSizePreferences.height(preferences) * density();
         followPageWidth = LensSizePreferences.pageWidth(preferences); positionMode = LensSizePreferences.mode(preferences);
         committedMode = positionMode; committedHeight = preferredHeight;
@@ -422,7 +424,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         LinearLayout content = new LinearLayout(getContext()); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(8));
         ScrollView scroll = new ScrollView(getContext()); scroll.setVerticalScrollBarEnabled(false); scroll.addView(content);
-        TextView hint = ui.text("按住圆柄轻推可持续移动。双页模式下左右快拨切换书页，双击圆柄后可拖到顺手的位置。", 14, false); content.addView(hint);
+        TextView hint = ui.text("按住手柄轻推可持续移动。双页模式下左右快拨切换书页，双击手柄后可拖到顺手的位置。", 14, false); content.addView(hint);
         ui.section(content, "显示方式");
         ReaderUi.Choices modes = ui.choices(new String[] {"悬浮", "顶部固定", "底部固定"}, positionMode); content.addView(modes);
         LinearLayout widthOptions = new LinearLayout(getContext()); widthOptions.setOrientation(LinearLayout.VERTICAL); content.addView(widthOptions);
@@ -491,15 +493,25 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path corners = new Path();
         private final LensGesture gesture;
+        private final AimTouch touch;
         private final int moveLeft = R.id.lens_target_left, moveRight = R.id.lens_target_right;
         private final int moveUp = R.id.lens_target_up, moveDown = R.id.lens_target_down;
         private float sampleWidth, sampleHeight;
         AimArea(Context context) {
             super(context); setFocusable(true); setClickable(true);
-            setContentDescription("放大区域，拖动虚线四角内的书页可移动位置。");
+            setContentDescription("放大区域，按住后拖动可移动，直接滑动可翻页。");
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setPathEffect(new DashPathEffect(new float[] {ui.dp(5), ui.dp(3)}, 0));
             gesture = dragToAim(this);
+            touch = new AimTouch(ViewConfiguration.get(context).getScaledTouchSlop(), new AimTouch.Receiver() {
+                @Override public void book(MotionEvent event) {
+                    int[] location = new int[2]; book.getLocationOnScreen(location);
+                    MotionEvent local = MotionEvent.obtain(event);
+                    local.offsetLocation(event.getRawX() - event.getX() - location[0], event.getRawY() - event.getY() - location[1]);
+                    book.dispatchTouchEvent(local); local.recycle();
+                }
+                @Override public void aim(MotionEvent event) { gesture.touch(event); }
+            });
             setAccessibilityDelegate(new AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(host, info);
@@ -519,7 +531,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         void setSample(float width, float height) {
             if (sampleWidth != width || sampleHeight != height) { sampleWidth = width; sampleHeight = height; invalidate(); }
         }
-        @Override public boolean onTouchEvent(MotionEvent event) { return positionMode != LensGeometry.FLOATING && gesture.touch(event); }
+        @Override public boolean onTouchEvent(MotionEvent event) { return positionMode != LensGeometry.FLOATING && touch.touch(event); }
         @Override public boolean performClick() { super.performClick(); return true; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (sampleWidth <= 0 || sampleHeight <= 0) return;

@@ -146,6 +146,10 @@ public final class ReaderUi {
                 paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 5, 1.4f, paint); canvas.drawCircle(12, 12, 1.4f, paint); canvas.drawCircle(12, 19, 1.4f, paint); paint.setStyle(Paint.Style.STROKE);
             } else if (symbol.equals("magnify")) {
                 canvas.drawCircle(10.5f, 10.5f, 6.5f, paint); path.moveTo(15.5f, 15.5f); path.lineTo(21, 21);
+            } else if (symbol.equals("rotate")) {
+                canvas.drawRoundRect(7, 5, 17, 19, 2, 2, paint);
+                path.moveTo(3, 10); path.cubicTo(3, 6, 5, 3, 9, 2); path.moveTo(6, 2); path.lineTo(9, 2); path.lineTo(9, 5);
+                path.moveTo(21, 14); path.cubicTo(21, 18, 19, 21, 15, 22); path.moveTo(18, 22); path.lineTo(15, 22); path.lineTo(15, 19);
             } else if (symbol.equals("resize")) {
                 path.moveTo(6, 6); path.lineTo(18, 18); path.moveTo(11, 18); path.lineTo(18, 18); path.lineTo(18, 11);
             } else if (symbol.equals("height")) {

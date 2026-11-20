@@ -12,7 +12,32 @@ public final class PanZoomGestureTests {
     private static MotionEvent event(int action, int index, int[] ids, float[] xs, float[] ys, float factor) {
         return new MotionEvent(action,index,ids,xs,ys,factor);
     }
+    private static MotionEvent timed(int action, float x, float y, long time) {
+        MotionEvent value = event(action, 0, new int[] {1}, new float[] {x}, new float[] {y}, 1);
+        value.eventTime = time; return value;
+    }
     public static void main(String[] args) {
+        StringBuilder routes = new StringBuilder();
+        AimTouch targetTouch = new AimTouch(8, new AimTouch.Receiver() {
+            public void book(MotionEvent e) { routes.append("b").append(e.getActionMasked()); }
+            public void aim(MotionEvent e) { routes.append("a").append(e.getActionMasked()); }
+        });
+        targetTouch.touch(timed(0, 100, 100, 1000));
+        targetTouch.touch(timed(2, 60, 100, 1100));
+        targetTouch.touch(timed(1, 20, 100, 1180));
+        yes(routes.toString().equals("b0b2b1"));
+        routes.setLength(0);
+        targetTouch.touch(timed(0, 100, 100, 2000));
+        targetTouch.touch(timed(2, 100, 100, 2100));
+        targetTouch.touch(timed(2, 80, 100, 2210));
+        targetTouch.touch(timed(1, 70, 100, 2250));
+        yes(routes.toString().equals("b0b2b3a0a2a1"));
+        routes.setLength(0);
+        targetTouch.touch(timed(0, 100, 100, 3000));
+        targetTouch.touch(timed(2, 70, 100, 3100));
+        targetTouch.touch(timed(2, 50, 100, 3300));
+        targetTouch.touch(timed(1, 30, 100, 3400));
+        yes(routes.toString().equals("b0b2b2b1"));
         yes(TrackballMotion.flick(40, 4, 500, 20, 50) == 1);
         yes(TrackballMotion.flick(-40, 4, -500, 20, 50) == -1);
         yes(TrackballMotion.flick(40, 25, 500, 20, 50) == 0);

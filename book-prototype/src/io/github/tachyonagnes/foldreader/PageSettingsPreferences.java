@@ -3,9 +3,12 @@ package io.github.tachyonagnes.foldreader;
 
 import android.content.SharedPreferences;
 
-/** Per-book PDF layout settings inherit the global defaults for the same orientation. */
+/** PDF page-layout persistence, including legacy global values. */
 final class PageSettingsPreferences {
     private PageSettingsPreferences() { }
+    static PageLayout.Settings loadBook(SharedPreferences prefs, String profile) {
+        return read(prefs, profile, PageLayout.defaults());
+    }
     static String globalProfile(String orientation) { return "page.global." + orientation + "."; }
     static PageLayout.Settings load(SharedPreferences prefs, String profile, String globalProfile) {
         PageLayout.Settings defaults = read(prefs, globalProfile, PageLayout.defaults());

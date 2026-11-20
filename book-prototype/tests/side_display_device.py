@@ -44,7 +44,7 @@ def main():
         adb("shell", "input", "tap", *center(node))
 
     def sample(tree):
-        return bounds(find(tree, "放大区域，拖动"))
+        return bounds(find(tree, "放大区域，按住后拖动"))
 
     def verify(tree, edge, body):
         book = bounds(find(tree, "原创示例"))

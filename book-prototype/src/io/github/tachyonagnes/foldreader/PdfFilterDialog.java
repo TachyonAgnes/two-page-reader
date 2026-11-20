@@ -41,7 +41,7 @@ public final class PdfFilterDialog {
     private PreparedPreview source;
     private volatile boolean closed;
 
-    public PdfFilterDialog(Activity activity, PdfImageFilter.Settings initial, int height, int page, Apply apply) {
+    public PdfFilterDialog(Activity activity, PdfImageFilter.Settings initial, int height, int page, boolean global, Apply apply) {
         this.activity = activity; this.page = page; ui = new ReaderUi(activity);
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
@@ -78,7 +78,7 @@ public final class PdfFilterDialog {
             }
         };
         editor.setOrientation(LinearLayout.VERTICAL); editor.addView(previewPanel); editor.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        text(body, "仅用于本书 PDF，横竖屏共用；只改变阅读显示，不修改原文件。", 13);
+        text(body, global ? "用于未单独设置滤镜的 PDF，横竖屏共用。" : "仅用于本书 PDF，横竖屏共用。", 13);
         ui.section(body, "滤镜");
         mode = ui.choices(new String[] {"原图", "彩色增强", "灰度增强"}, initial.mode); body.addView(mode);
         fields = new LinearLayout(activity); fields.setOrientation(LinearLayout.VERTICAL); body.addView(fields);

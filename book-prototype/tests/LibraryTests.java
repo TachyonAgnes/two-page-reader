@@ -91,6 +91,7 @@ public final class LibraryTests {
         String bookPage = "page.1:a.portrait.";
         PageLayout.Settings globalLayout = new PageLayout.Settings(2, .7f, .1f, .2f, .1f, .2f, true);
         PageSettingsPreferences.save(pagePrefs, globalPage, globalLayout);
+        yes(PageSettingsPreferences.loadBook(pagePrefs, bookPage).cropMode == 1);
         yes(PageSettingsPreferences.load(pagePrefs, bookPage, globalPage).cropMode == 2);
         pagePrefs.edit().putFloat("page.1:c.portrait.left", .1f).apply();
         yes(PageSettingsPreferences.load(pagePrefs, "page.1:c.portrait.", globalPage).cropMode == 1);
@@ -103,6 +104,7 @@ public final class LibraryTests {
         yes(PageSettingsPreferences.load(pagePrefs, bookPage, globalPage).cropMode == 2);
         PdfPageSections.Settings globalSections = new PdfPageSections.Settings(true, .2f, .1f, .3f, .4f);
         PdfSectionsPreferences.save(pagePrefs, globalPage, globalSections);
+        yes(!PdfSectionsPreferences.load(pagePrefs, bookPage).enabled);
         yes(PdfSectionsPreferences.load(pagePrefs, bookPage, globalPage).enabled);
         pagePrefs.edit().putFloat("page.1:c.portrait.pdf.sections.header", .2f).apply();
         yes(!PdfSectionsPreferences.load(pagePrefs, "page.1:c.portrait.", globalPage).enabled);
