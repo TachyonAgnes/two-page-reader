@@ -19,6 +19,7 @@ import io.github.tachyonagnes.foldreader.prototype.R;
 /** An edge-mounted divider grip and an independently positioned reading trackball. */
 final class FixedSplitControls extends FrameLayout {
     static final float DIVIDER_DP = 2.5f;
+    private static final float HANDLE_HEIGHT_DP = 16f, HANDLE_WIDTH_DP = 28f;
     private final ReaderUi ui;
     private final ReaderMagnifier reader;
     private final SharedPreferences preferences;
@@ -38,11 +39,12 @@ final class FixedSplitControls extends FrameLayout {
         setWillNotDraw(false); setClickable(false);
         divider = new Grip(false); navigator = new Grip(true);
         closeButton = ui.icon("close", "关闭放大区");
-        closeButton.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
-        closeButton.setBackground(new InsetDrawable(ui.toggleBackground(true), ui.dp(9)));
+        // Keep the 48 dp touch target while matching the handle's visible height.
+        closeButton.setPadding(ui.dp(18), ui.dp(18), ui.dp(18), ui.dp(18));
+        closeButton.setBackground(new InsetDrawable(ui.toggleBackground(true), ui.dp((48 - HANDLE_HEIGHT_DP) / 2f)));
         closeButton.setOnClickListener(view -> close.run());
         addView(divider); addView(closeButton); addView(navigator);
-        divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度");
+        divider.setContentDescription("分隔拖拽柄，点按切换上下位置，拖动调整高度");
         divider.setOnClickListener(view -> reader.switchSplitEdge());
         navigator.setContentDescription("阅读圆柄，按住轻推持续移动，向外快拨翻页，双页模式向内快拨切换书页，双击后拖动可移位");
     }
@@ -55,7 +57,7 @@ final class FixedSplitControls extends FrameLayout {
         sideDivider = false;
         seamTop = y; atTop = top; safeLeft = left; safeTop = insetTop; safeRight = right; safeBottom = bottom;
         divider.setVisibility(VISIBLE);
-        divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度");
+        divider.setContentDescription("分隔拖拽柄，点按切换上下位置，拖动调整高度");
         positionGrips(); invalidate();
     }
     void setSideDivider(float x, int left, int insetTop, int right, int bottom) {
@@ -221,10 +223,12 @@ final class FixedSplitControls extends FrameLayout {
         @Override protected void onDraw(Canvas canvas) {
             float x = getWidth() / 2f, y = getHeight() / 2f;
             float radius = round ? Math.min(ui.dp(LensSizePreferences.trackballSize(preferences) / 2f),
-                    Math.max(1, getWidth() / 2f - ui.dp(2))) : ui.dp(6);
+                    Math.max(1, getWidth() / 2f - ui.dp(2))) : ui.dp(HANDLE_HEIGHT_DP / 2f);
             if (isPressed() || isFocused()) {
                 paint.setColor((ui.primary & 0x00ffffff) | 0x35000000);
-                canvas.drawCircle(x, y, radius + ui.dp(4), paint);
+                if (round) canvas.drawCircle(x, y, radius + ui.dp(4), paint);
+                else canvas.drawRoundRect(x - ui.dp(HANDLE_WIDTH_DP / 2f + 4), y - radius - ui.dp(4),
+                        x + ui.dp(HANDLE_WIDTH_DP / 2f + 4), y + radius + ui.dp(4), ui.dp(5), ui.dp(5), paint);
             }
             if (round) {
                 paint.setColor((ui.primary & 0x00ffffff) | 0xb0000000); canvas.drawCircle(x, y, radius, paint);
@@ -235,8 +239,8 @@ final class FixedSplitControls extends FrameLayout {
                     canvas.drawLine(x - arm, y, x + arm, y, paint); canvas.drawLine(x, y - arm, x, y + arm, paint);
                 } else canvas.drawCircle(x + trackball.knobX(), y + trackball.knobY(), ui.dp(3), paint);
             } else {
-                paint.setColor(ui.primary); float corner = ui.dp(2);
-                canvas.drawRoundRect(x - radius, y - radius, x + radius, y + radius, corner, corner, paint);
+                paint.setColor(ui.primary); float corner = ui.dp(3), halfWidth = ui.dp(HANDLE_WIDTH_DP / 2f);
+                canvas.drawRoundRect(x - halfWidth, y - radius, x + halfWidth, y + radius, corner, corner, paint);
             }
         }
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
