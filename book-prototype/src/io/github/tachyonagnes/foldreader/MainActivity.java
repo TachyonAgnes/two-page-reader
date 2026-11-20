@@ -30,6 +30,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -86,6 +87,7 @@ public final class MainActivity extends Activity {
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
     private boolean pullingMagnifier;
+    private boolean splitRenderPending;
     private SeekBar readingProgress;
     private Button jumpReturnButton;
     private LinearLayout pagePreview;
@@ -144,6 +146,8 @@ public final class MainActivity extends Activity {
             }
             @Override public void onBookSizeChanged() {
                 syncMagnifierGeometry();
+                if (magnifier != null && magnifier.resizingSplit()) { splitRenderPending = true; return; }
+                splitRenderPending = false;
                 cancelPageScrub();
                 if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
                 if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
@@ -228,8 +232,20 @@ public final class MainActivity extends Activity {
         loadingMessage = ui.text("", 12, false); loadingMessage.setTextColor(ui.ink); loadingMessage.setSingleLine(true); loadingMessage.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-2, -2); messageParams.leftMargin = dp(6); loadingNotice.addView(loadingMessage, messageParams);
         root.addView(loadingNotice, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT));
-        magnifierButton = ui.icon("magnify", "拖出放大镜，或点按放大当前书页"); magnifierButton.setBackground(ui.toggleBackground(true));
+        magnifierButton = ui.icon("magnify", "拖出放大镜，点按打开，长按选择显示位置"); magnifierButton.setBackground(ui.toggleBackground(true));
         magnifierButton.setElevation(dp(9)); magnifierButton.setVisibility(View.GONE); magnifierButton.setOnClickListener(view -> openMagnifier());
+        magnifierButton.setTooltipText(null);
+        magnifierButton.setOnLongClickListener(view -> {
+            PopupMenu menu = new PopupMenu(this, view);
+            String[] modes = {"悬浮", "顶部固定", "底部固定"};
+            for (int i = 0; i < modes.length; i++) menu.getMenu().add(0, i + 1, i, modes[i]);
+            menu.setOnMenuItemClickListener(item -> {
+                LensSizePreferences.save(preferences, LensSizePreferences.width(preferences), LensSizePreferences.height(preferences),
+                        LensSizePreferences.pageWidth(preferences), item.getItemId() - 1);
+                openMagnifier(); return true;
+            });
+            menu.show(); return true;
+        });
         MagnifierPull pull = new MagnifierPull(magnifierButton, ViewConfiguration.get(this).getScaledTouchSlop(), new MagnifierPull.Target() {
             @Override public boolean begin(float screenX, float screenY) {
                 pullingMagnifier = true;
@@ -421,7 +437,16 @@ public final class MainActivity extends Activity {
             page.setMargins(left, vertical[0], right, vertical[1]); book.setLayoutParams(page);
         }
     }
-    private void magnifierSplitChanged() { updateBookBounds(); updateChromeBounds(); }
+    private void magnifierSplitChanged() {
+        updateBookBounds(); updateChromeBounds();
+        if (splitRenderPending && magnifier != null && !magnifier.resizingSplit()) {
+            // The last movement may still be awaiting layout. onBookSizeChanged renders in that case.
+            FrameLayout.LayoutParams bounds = (FrameLayout.LayoutParams)book.getLayoutParams();
+            if (book.getHeight() == readerRoot.getHeight() - bounds.topMargin - bounds.bottomMargin) {
+                splitRenderPending = false; renderCurrent();
+            }
+        }
+    }
     private void updateChromeBounds() {
         if (readerRoot == null || controls == null || readerRoot.getWidth() == 0) return;
         FrameLayout.LayoutParams bookParams = (FrameLayout.LayoutParams)book.getLayoutParams();
@@ -513,6 +538,7 @@ public final class MainActivity extends Activity {
     }
     private void closeMagnifier() {
         if (magnifier == null) return;
+        splitRenderPending = false;
         magnifierGeneration.incrementAndGet();
         ReaderMagnifier previous = magnifier; magnifier = null;
         if (readerRoot != null) { readerRoot.removeView(previous); readerRoot.setMotionEventSplittingEnabled(true); }
@@ -757,6 +783,7 @@ public final class MainActivity extends Activity {
     }
     private void waitForReadyFrame() {
         if (state == null || book.isBusy() || book.isFrameReady()) return;
+        if (magnifier != null && magnifier.resizingSplit()) { splitRenderPending = true; return; }
         readyGate.await(generation.get()); showLoading("正在准备书页…"); updateControls();
     }
     private static void recycle(Map<Integer, Bitmap> images) { for (Bitmap image : images.values()) image.recycle(); }

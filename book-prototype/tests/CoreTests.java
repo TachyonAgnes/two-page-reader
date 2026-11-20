@@ -109,12 +109,12 @@ public final class CoreTests {
         float[] usable = LensGeometry.available(500, 150, 10, 10, 20, 10, 8);
         near(454, usable[0]); near(114, usable[1]);
         LensGeometry fixed = new LensGeometry(20, 40, 960, 1400); fixed.aim(150, 300);
-        float[] fixedTop = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 48, 160, LensGeometry.TOP);
+        float[] fixedTop = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 1, 160, LensGeometry.TOP);
         near(0, fixedTop[0]); near(0, fixedTop[1]); near(1000, fixedTop[2]); near(180, fixedTop[3]);
         fixed.aim(900, 1300);
-        float[] fixedTopMoved = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 48, 160, LensGeometry.TOP);
+        float[] fixedTopMoved = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 1, 160, LensGeometry.TOP);
         for (int i = 0; i < 4; i++) near(fixedTop[i], fixedTopMoved[i]);
-        float[] fixedBottom = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 48, 160, LensGeometry.BOTTOM);
+        float[] fixedBottom = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 1, 160, LensGeometry.BOTTOM);
         near(0, fixedBottom[0]); near(1320, fixedBottom[1]);
         float zoom = SplitViewport.fixedZoom();
         near(2, zoom); near(500, SplitViewport.sourceWidth(1000));
@@ -134,11 +134,11 @@ public final class CoreTests {
         near(20, SplitViewport.resizeHeightDelta(LensGeometry.TOP, 20));
         near(20, SplitViewport.resizeHeightDelta(LensGeometry.BOTTOM, -20));
         near(40, SplitViewport.resizeHeightDelta(LensGeometry.FLOATING, 20));
-        int[] margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.BOTTOM, 180, 48);
-        eq(10, margins[0]); eq(228, margins[1]);
-        near(1500 - margins[1], SplitViewport.toolbarTop(fixedBottom, LensGeometry.BOTTOM, 48));
-        margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.TOP, 180, 48);
-        eq(228, margins[0]); eq(10, margins[1]); near(fixedTop[1] + fixedTop[3] + 48, margins[0]);
+        int[] margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.BOTTOM, 180, 1);
+        eq(10, margins[0]); eq(181, margins[1]);
+        near(1500 - margins[1], SplitViewport.dividerTop(fixedBottom, LensGeometry.BOTTOM, 1));
+        margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.TOP, 180, 1);
+        eq(181, margins[0]); eq(10, margins[1]); near(fixedTop[1] + fixedTop[3] + 1, margins[0]);
         margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.FLOATING, 180, 16);
         eq(10, margins[0]); eq(10, margins[1]);
         yes("portrait".equals(SplitViewport.orientationKey(900, 1200, 0, 0, 0, 0)));
@@ -146,16 +146,16 @@ public final class CoreTests {
         yes("landscape".equals(SplitViewport.orientationKey(1200, 900, 0, 0, 0, 0)));
         for (int rootH : new int[] {400, 700, 1400}) for (int safeT : new int[] {0, 30}) for (int safeB : new int[] {0, 24})
             for (int desired : new int[] {96, 180, 1000}) for (int placement : new int[] {LensGeometry.TOP, LensGeometry.BOTTOM}) {
-                float[] frame = SplitViewport.filledPanel(1000, rootH, safeT, safeB, desired, 48, 160, placement);
-                int[] vertical = SplitViewport.bookMargins(rootH, safeT, safeB, placement, frame[3], 48);
+                float[] frame = SplitViewport.filledPanel(1000, rootH, safeT, safeB, desired, 1, 160, placement);
+                int[] vertical = SplitViewport.bookMargins(rootH, safeT, safeB, placement, frame[3], 1);
                 yes(rootH - vertical[0] - vertical[1] > 0);
                 yes(Math.round(frame[3]) / 2f <= rootH - vertical[0] - vertical[1]);
-                if (placement == LensGeometry.TOP) yes(vertical[0] >= frame[1] + frame[3] + 47);
-                else yes(rootH - vertical[1] <= frame[1] - 47);
+                if (placement == LensGeometry.TOP) yes(vertical[0] >= frame[1] + frame[3] + 1);
+                else yes(rootH - vertical[1] <= frame[1] - 1);
             }
         for (int rootH = 200; rootH < 800; rootH++) {
-            float[] frame = SplitViewport.filledPanel(1000, rootH, 17, 23, 2000, 48, 160, LensGeometry.BOTTOM);
-            int[] vertical = SplitViewport.bookMargins(rootH, 17, 23, LensGeometry.BOTTOM, frame[3], 48);
+            float[] frame = SplitViewport.filledPanel(1000, rootH, 17, 23, 2000, 1, 160, LensGeometry.BOTTOM);
+            int[] vertical = SplitViewport.bookMargins(rootH, 17, 23, LensGeometry.BOTTOM, frame[3], 1);
             yes(Math.round(frame[3]) / 2f <= rootH - vertical[0] - vertical[1]);
         }
         MagnifierTarget corner = MagnifierTarget.afterTurn(1, false, 1, 2, 20, 40, 960, 1000, 480, 800, 480, 100, PageBody.FULL);

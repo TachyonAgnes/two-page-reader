@@ -2,7 +2,7 @@
 """Exercise a saved fixed split on Android. Open the bundled PDF on an interior
 two-page spread with the magnifier closed and the desired top/bottom mode saved.
 Run with Python, Pillow and adb. Optionally supply the expected body inset in px
-for a known PDF section profile (e.g. 78 at 1240×1124 with the default split).
+for a known PDF section profile. The test also operates both divider grips.
 """
 import argparse
 import io
@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--body-inset", type=int)
     parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--rotate", action="store_true", help="Exercise emulator rotation and restore its user-rotation setting")
     args = parser.parse_args()
 
     def adb(*command):
@@ -37,9 +38,22 @@ def main():
     def bounds(node):
         return tuple(map(int, re.findall(r"-?\d+", node.attrib["bounds"])))
 
-    def tap(node):
+    def center(node):
         x, y, right, bottom = bounds(node)
-        adb("shell", "input", "tap", (x + right) // 2, (y + bottom) // 2)
+        return (x + right) // 2, (y + bottom) // 2
+
+    def tap(node):
+        adb("shell", "input", "tap", *center(node))
+
+    def drag(node, dx, dy, duration=280):
+        x, y = center(node)
+        adb("shell", "input", "swipe", x, y, x + dx, y + dy, duration)
+
+    def close_split(tree):
+        drag(find(tree, "分隔方块"), 0, 0, 900)
+
+    density = int(re.findall(rb"\d+", adb("shell", "wm", "density"))[-1]) / 160
+    seam = max(1, int(density + .5))
 
     tree = nodes()
     initial = find(tree, "原创示例").attrib["content-desc"]
@@ -47,7 +61,7 @@ def main():
     tap(find(tree, "拖出放大镜"))
     try:
         # Reopen from the saved mode; a live mode switch alone missed the original regression.
-        tap(find(nodes(), "关闭放大镜"))
+        close_split(nodes())
         tap(find(nodes(), "拖出放大镜"))
         find(nodes(), "固定放大区")
         for forward in (True, False):
@@ -67,6 +81,7 @@ def main():
             width, height = frame.size
             assert (bx, br, dx, dr) == (0, width, 0, width)
             assert (dy == 0 and db < by) if args.placement == "top" else (db == height and dy > bb)
+            assert (by - db if args.placement == "top" else dy - bb) == seam
             assert abs(2 * (right - x) - width) <= 2 and abs(2 * (bottom - y) - (db - dy)) <= 2
             assert bx <= x < right <= br and by <= y < bottom <= bb
             assert (x == bx) if forward else (right == br)
@@ -84,11 +99,70 @@ def main():
             assert contrast > 5 and difference < contrast / 4, (contrast, difference)
             print(f"{args.placement} {'forward' if forward else 'back'}: source {(x,y,right,bottom)}, "
                   f"display {(dx,dy,dr,db)}, mean grayscale difference {difference:.2f}")
+
+        def move_reading_grip(dx, dy):
+            drag(find(nodes(), "阅读圆柄"), dx, dy)
+            result = nodes()
+            assert find(result, "原创示例").attrib["content-desc"] == initial
+            return bounds(find(result, "放大区域，拖动"))
+
+        step = round(48 * density)
+        # Horizontal gestures keep the same line. Vertical gestures move only within the selected side.
+        left = move_reading_grip(-step, 3)
+        assert left[0] == bx and left[1] == y
+        up = move_reading_grip(4, -step)
+        assert up[0] == bx and abs(left[1] - up[1] - step / 2) <= 1
+        down = move_reading_grip(4, step)
+        assert down == left
+        again = move_reading_grip(step, 3)
+        assert again == (x, y, right, bottom)
+
+        if args.rotate:
+            old_rotation = adb("shell", "wm", "user-rotation").decode().strip().split()
+            try:
+                for rotation in (0, 1):
+                    adb("shell", "wm", "user-rotation", "lock", rotation)
+                    rotated = nodes()
+                    rw = bounds(find(rotated, "固定放大区"))[2]
+                    if rw != width:
+                        rx, _, rr, _ = bounds(find(rotated, "放大区域，拖动"))
+                        assert rr == rw and abs(2 * (rr - rx) - rw) <= 2
+                        print(f"Rotation retained the selected right edge at {rr} of {rw} px.")
+                        break
+                else:
+                    raise AssertionError("Enable system orientation in the reader and use a rotatable emulator")
+            finally:
+                adb("shell", "wm", "user-rotation", *old_rotation)
+            assert bounds(find(nodes(), "放大区域，拖动"))[2] == width
+
+        # The book follows the seam when resizing, and a tap swaps edges at the same height.
+        h = db - dy
+        grow = -round(24 * density) if h > 135 * density else round(24 * density)
+        edge = 1 if args.placement == "top" else -1
+        drag(find(nodes(), "分隔方块"), 0, edge * grow)
+        resized = nodes()
+        _, top, _, end = bounds(find(resized, "固定放大区"))
+        assert abs(end - top - h - grow) <= 1
+        _, book_top, _, book_bottom = bounds(find(resized, "原创示例"))
+        assert (book_top - end if edge == 1 else top - book_bottom) == seam
+        tap(find(resized, "分隔方块"))
+        switched = nodes()
+        _, opposite_top, _, opposite_end = bounds(find(switched, "固定放大区"))
+        assert (opposite_end == height) if edge == 1 else (opposite_top == 0)
+        assert opposite_end - opposite_top == end - top
+        close_split(switched)
+        tap(find(nodes(), "拖出放大镜"))
+        reopened = nodes()
+        assert bounds(find(reopened, "固定放大区")) == (0, opposite_top, width, opposite_end)
+        tap(find(reopened, "分隔方块"))
+        drag(find(nodes(), "分隔方块"), 0, -edge * grow)
+        restored = nodes()
+        assert bounds(find(restored, "固定放大区")) == (dx, dy, dr, db)
+        print(f"Seam {seam} px. Passed left/right snap, vertical tracking, resize, switch, hold and reopen.")
     finally:
         tree = nodes()
-        close = next((n for n in tree if n.get("content-desc") == "关闭放大镜"), None)
-        if close is not None:
-            tap(close)
+        if any(n.get("content-desc", "").startswith("分隔方块") for n in tree):
+            close_split(tree)
 
 
 if __name__ == "__main__":

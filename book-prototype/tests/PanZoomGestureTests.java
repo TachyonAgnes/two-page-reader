@@ -48,6 +48,13 @@ public final class PanZoomGestureTests {
         pull.touch(event(2,0,new int[]{1},new float[]{800},new float[]{100},1));
         pull.touch(event(3,0,new int[]{1},new float[]{800},new float[]{100},1));
         yes(visible[0] && !corner.pressed && finishes[0]==3 && corner.clicks==1);
+        corner.longClickable = true;
+        pull.touch(event(0,0,new int[]{1},new float[]{980},new float[]{20},1)); yes(corner.pendingHold != null);
+        corner.pendingHold.run();
+        pull.touch(event(1,0,new int[]{1},new float[]{980},new float[]{20},1)); yes(corner.holds == 1 && corner.clicks == 1);
+        pull.touch(event(0,0,new int[]{1},new float[]{980},new float[]{20},1));
+        pull.touch(event(2,0,new int[]{1},new float[]{810},new float[]{160},1)); yes(corner.pendingHold == null);
+        pull.touch(event(3,0,new int[]{1},new float[]{810},new float[]{160},1));
         View glass = new View(); final float[] offset = {0,0}; final int[] glassClicks = {0};
         LensGesture lens = new LensGesture(glass, new LensGesture.Target() {
             public void drag(float x, float y) { offset[0] += x; offset[1] += y; }

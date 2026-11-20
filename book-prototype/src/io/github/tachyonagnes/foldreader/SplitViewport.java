@@ -7,25 +7,25 @@ final class SplitViewport {
     /** The source always covers half the physical reader width and is enlarged uniformly by 2×. */
     static float sourceWidth(float screenWidth) { return Math.max(1, screenWidth) / 2f; }
     static float fixedZoom() { return 2f; }
-    static float maxFilledPanelHeight(float rootHeight, float safeTop, float safeBottom, float toolbar, float minimumBookHeight, float zoom) {
-        float available = Math.max(1, rootHeight - safeTop - safeBottom - toolbar);
+    static float maxFilledPanelHeight(float rootHeight, float safeTop, float safeBottom, float divider, float minimumBookHeight, float zoom) {
+        float available = Math.max(1, rootHeight - safeTop - safeBottom - divider);
         float minBook = Math.min(Math.max(1, minimumBookHeight), Math.max(1, available / 2));
         // The source rectangle must fit inside the remaining book area after the split.
         // A whole-pixel limit prevents a rounded panel from sampling past the rounded book edge.
         float sourceLimit = (float)Math.floor(available * zoom / (1 + zoom));
         return Math.max(1, Math.min(available - minBook, sourceLimit));
     }
-    /** Returns left, top, full reader width and bounded image height. The toolbar is separate. */
+    /** Returns left, top, full reader width and bounded image height. */
     static float[] filledPanel(float rootWidth, float rootHeight, float safeTop, float safeBottom,
-                               float desiredHeight, float toolbar, float minimumBookHeight, int mode) {
+                               float desiredHeight, float divider, float minimumBookHeight, int mode) {
         float width = Math.max(1, rootWidth);
         float zoom = fixedZoom();
-        float height = Math.round(Math.max(1, Math.min(desiredHeight, maxFilledPanelHeight(rootHeight, safeTop, safeBottom, toolbar, minimumBookHeight, zoom))));
+        float height = Math.round(Math.max(1, Math.min(desiredHeight, maxFilledPanelHeight(rootHeight, safeTop, safeBottom, divider, minimumBookHeight, zoom))));
         float top = mode == LensGeometry.TOP ? 0 : rootHeight - height;
         return new float[] {0, top, width, height};
     }
-    static float toolbarTop(float[] panel, int mode, float toolbarHeight) {
-        return mode == LensGeometry.TOP ? panel[1] + panel[3] : panel[1] - toolbarHeight;
+    static float dividerTop(float[] panel, int mode, float thickness) {
+        return mode == LensGeometry.TOP ? panel[1] + panel[3] : panel[1] - thickness;
     }
     static int[] bookMargins(int rootHeight, int baseTop, int baseBottom, int mode, float panelHeight, int separation) {
         int top = baseTop, bottom = baseBottom;
