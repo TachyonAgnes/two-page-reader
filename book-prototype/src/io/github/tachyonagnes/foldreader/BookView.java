@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.HashMap;
 
 public final class BookView extends FrameLayout {
-    public interface Listener { void onSpreadChanged(); void onBookSizeChanged(); void onToggleControls(); void onRendererFailed(); void onFrameReady(); void onFrameLost(); }
+    public interface Listener { void onSpreadChanged(int direction); void onBookSizeChanged(); void onToggleControls(); void onRendererFailed(); void onFrameReady(); void onFrameLost(); }
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF left = new RectF(), right = new RectF();
     private final int slop;
@@ -168,8 +168,9 @@ public final class BookView extends FrameLayout {
     }
     private void animateTo(boolean complete) {
         if (state == null || !state.turning) return;
+        final int direction = state.direction;
         if (state.isSinglePage() || curlFailed || !ValueAnimator.areAnimatorsEnabled()) {
-            state.settle(complete); redraw(); if (listener != null) listener.onSpreadChanged(); return;
+            state.settle(complete); redraw(); if (listener != null) listener.onSpreadChanged(complete ? direction : 0); return;
         }
         final float target = complete ? 1 : 0;
         animator = ValueAnimator.ofFloat(state.progress, target);
@@ -180,7 +181,7 @@ public final class BookView extends FrameLayout {
             @Override public void onAnimationEnd(Animator animation) {
                 if (cancelAnimation) return;
                 animator = null; state.settle(complete); redraw();
-                if (listener != null) listener.onSpreadChanged();
+                if (listener != null) listener.onSpreadChanged(complete ? direction : 0);
             }
         });
         animator.start();

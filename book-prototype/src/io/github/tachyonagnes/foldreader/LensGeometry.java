@@ -19,6 +19,13 @@ final class LensGeometry {
         left = newLeft; top = newTop; width = Math.max(1, newWidth); height = Math.max(1, newHeight);
         aim(left + x * width, top + y * height);
     }
+    /** Keep a fixed-size source rectangle inside the book whenever the viewport permits. */
+    void containTarget(float sampleWidth, float sampleHeight) {
+        float halfWidth = Math.min(width, Math.max(0, sampleWidth)) / 2;
+        float halfHeight = Math.min(height, Math.max(0, sampleHeight)) / 2;
+        aim(clamp(targetX, left + halfWidth, left + width - halfWidth),
+                clamp(targetY, top + halfHeight, top + height - halfHeight));
+    }
     /** Hit-test the rounded glass so touches in the clipped corners reach the page. */
     static boolean contains(float x, float y, float width, float height, float radius) {
         if (width <= 0 || height <= 0 || x < 0 || y < 0 || x > width || y > height) return false;
@@ -43,20 +50,9 @@ final class LensGeometry {
         float maxX = Math.max(minX, rootWidth - safeRight - gap - lensWidth), maxY = Math.max(minY, rootHeight - safeBottom - gap - lensHeight);
         return new float[] {clamp(targetX - lensWidth / 2, minX, maxX), clamp(targetY - lensHeight / 2, minY, maxY), lensWidth, lensHeight};
     }
-    /** Fixed windows stay in place as the target moves. */
-    float[] fixedLayout(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom,
-                        float preferredWidth, float preferredHeight, float inset, boolean atTop) {
-        float[] area = layout(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, preferredWidth, preferredHeight, inset);
-        float gap = available(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, inset)[2];
-        float minX = safeLeft + gap, minY = safeTop + gap;
-        float maxX = Math.max(minX, rootWidth - safeRight - gap - area[2]);
-        float maxY = Math.max(minY, rootHeight - safeBottom - gap - area[3]);
-        area[0] = clamp(left + (width - area[2]) / 2, minX, maxX); area[1] = atTop ? minY : maxY;
-        return area;
-    }
     /** Position of the draggable hit area plus the actual source rectangle dimensions. */
     static float[] targetArea(float targetX, float targetY, float lensWidth, float lensHeight, float zoom, float minTouch) {
-        float factor = Math.max(1, zoom), sampleWidth = Math.max(1, lensWidth / factor), sampleHeight = Math.max(1, lensHeight / factor);
+        float factor = Math.max(.01f, zoom), sampleWidth = Math.max(1, lensWidth / factor), sampleHeight = Math.max(1, lensHeight / factor);
         float hitWidth = Math.max(minTouch, sampleWidth), hitHeight = Math.max(minTouch, sampleHeight);
         return new float[] {targetX - hitWidth / 2, targetY - hitHeight / 2, hitWidth, hitHeight, sampleWidth, sampleHeight};
     }

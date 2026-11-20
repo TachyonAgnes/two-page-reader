@@ -131,7 +131,11 @@ public final class MainActivity extends Activity {
             if (l != ol || t != ot) syncMagnifierGeometry();
         });
         book.setListener(new BookView.Listener() {
-            @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
+            @Override public void onSpreadChanged(int direction) {
+                if (direction != 0 && magnifier != null && state != null)
+                    magnifier.pageTurned(direction, state.isSinglePage(), state.leftPage(), state.rightPage());
+                savePosition(); renderCurrent();
+            }
             @Override public void onBookSizeChanged() {
                 syncMagnifierGeometry();
                 cancelPageScrub();

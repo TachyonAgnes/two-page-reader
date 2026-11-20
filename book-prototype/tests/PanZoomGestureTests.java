@@ -48,45 +48,30 @@ public final class PanZoomGestureTests {
         pull.touch(event(2,0,new int[]{1},new float[]{800},new float[]{100},1));
         pull.touch(event(3,0,new int[]{1},new float[]{800},new float[]{100},1));
         yes(visible[0] && !corner.pressed && finishes[0]==3 && corner.clicks==1);
-        View glass = new View(); final float[] zoom = {2.5f}, offset = {0,0}; final int[] glassClicks = {0};
-        LensGesture lens = new LensGesture(glass, 24, new LensGesture.Target() {
+        View glass = new View(); final float[] offset = {0,0}; final int[] glassClicks = {0};
+        LensGesture lens = new LensGesture(glass, new LensGesture.Target() {
             public void drag(float x, float y) { offset[0] += x; offset[1] += y; }
-            public void zoom(float factor) { zoom[0] = LensGesture.magnify(zoom[0], factor); }
             public void click() { glassClicks[0]++; }
         });
         lens.touch(event(0,0,new int[]{7},new float[]{100},new float[]{100},1));
         lens.touch(event(2,0,new int[]{7},new float[]{110},new float[]{105},1));
         near(offset[0],10); near(offset[1],5);
         lens.touch(event(5,1,new int[]{7,9},new float[]{110,190},new float[]{105,105},1));
-        lens.touch(event(2,0,new int[]{7,9},new float[]{100,200},new float[]{105,105},1)); near(zoom[0],3.125f);
-        lens.touch(event(2,0,new int[]{7,9},new float[]{120,180},new float[]{105,105},1)); near(zoom[0],1.875f);
-        lens.touch(event(2,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1)); near(zoom[0],1);
-        lens.touch(event(2,0,new int[]{7,9},new float[]{141,159},new float[]{105,105},1)); near(zoom[0],1);
-        lens.touch(event(2,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1)); near(zoom[0],1 + 2f/24);
-        lens.touch(event(2,0,new int[]{7,9},new float[]{145,155},new float[]{105,105},1)); near(zoom[0],1);
-        lens.touch(event(2,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1)); near(zoom[0],1 + 10f/24);
-        near(offset[0],10); near(offset[1],5); // Pinching never drags the lens.
+        lens.touch(event(2,0,new int[]{7,9},new float[]{100,200},new float[]{105,105},1));
+        lens.touch(event(2,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1));
+        near(offset[0],10); near(offset[1],5); // Extra fingers do not move the lens or alter its scale.
         lens.touch(event(6,0,new int[]{7,9},new float[]{140,160},new float[]{105,105},1));
         lens.touch(event(2,0,new int[]{9},new float[]{163},new float[]{109},1)); near(offset[0],13); near(offset[1],9);
         lens.touch(event(1,0,new int[]{9},new float[]{165},new float[]{110},1)); near(offset[0],15); near(offset[1],10); yes(glassClicks[0]==1);
-        near(LensGesture.magnify(2, Float.NaN),2); near(LensGesture.magnify(4, 4),5); near(LensGesture.magnify(5, .99f),4.95f);
         lens.touch(event(0,0,new int[]{11},new float[]{10},new float[]{20},1));
         lens.touch(event(5,1,new int[]{11,22},new float[]{10,50},new float[]{20,20},1));
         lens.touch(event(5,2,new int[]{11,22,33},new float[]{10,50,80},new float[]{20,20,20},1));
         lens.touch(event(6,0,new int[]{11,22,33},new float[]{10,50,80},new float[]{20,20,20},1));
-        float beforeHandoff = zoom[0];
-        lens.touch(event(2,0,new int[]{22,33},new float[]{50,80},new float[]{20,20},1)); near(zoom[0],beforeHandoff);
+        lens.touch(event(2,0,new int[]{22,33},new float[]{50,80},new float[]{20,20},1)); near(offset[0],15);
         lens.touch(event(6,1,new int[]{22,33},new float[]{50,80},new float[]{20,20},1));
         lens.touch(event(2,0,new int[]{22},new float[]{55},new float[]{22},1)); near(offset[0],20); near(offset[1],12);
         lens.touch(event(3,0,new int[]{22},new float[]{55},new float[]{22},1));
         lens.touch(event(2,0,new int[]{22},new float[]{100},new float[]{100},1)); near(offset[0],20); yes(glassClicks[0]==1);
-        zoom[0] = 2.5f;
-        lens.touch(event(0,0,new int[]{5},new float[]{0},new float[]{0},1));
-        lens.touch(event(5,1,new int[]{5,6},new float[]{0,40},new float[]{0,0},1));
-        lens.touch(event(2,0,new int[]{5,6},new float[]{0,200},new float[]{0,0},1)); near(zoom[0],5);
-        lens.touch(event(2,0,new int[]{5,6},new float[]{0,210},new float[]{0,0},1)); near(zoom[0],5);
-        lens.touch(event(2,0,new int[]{5,6},new float[]{0,200},new float[]{0,0},1)); near(zoom[0],5 * 200f/210);
-        lens.touch(event(6,1,new int[]{5,6},new float[]{0,190},new float[]{0,0},1)); near(zoom[0],5 * 190f/210);
         View resizeView = new View(); final float[] resizeDelta = {0, 0}; final int[] resizeCalls = {0, 0, 0}; final boolean[] committed = {false};
         LensResizeGesture resize = new LensResizeGesture(resizeView, 8, new LensResizeGesture.Target() {
             public void begin() { resizeCalls[0]++; }
@@ -110,23 +95,27 @@ public final class PanZoomGestureTests {
         yes(committed[0]); near(resizeDelta[0],12); near(resizeDelta[1],0);
         resize.touch(event(1,0,new int[]{5},new float[]{90},new float[]{90},1)); yes(resizeCalls[2] == 1);
         View targetView = new View(); LensGeometry fixed = new LensGeometry(0, 0, 1000, 1600); fixed.aim(300, 800);
-        final float[] fixedZoom = {2};
-        LensGesture targetGesture = new LensGesture(targetView, 24, new LensGesture.Target() {
-            public void drag(float x, float y) { fixed.aim(fixed.targetX() + x, fixed.targetY() + y); }
-            public void zoom(float factor) { fixedZoom[0] = LensGesture.magnify(fixedZoom[0], factor); }
+        LensGesture targetGesture = new LensGesture(targetView, new LensGesture.Target() {
+            public void drag(float x, float y) { fixed.aim(fixed.targetX() + x, fixed.targetY() + y); fixed.containTarget(500, 90); }
             public void click() { }
         });
-        float[] anchored = fixed.fixedLayout(1000, 1600, 0, 0, 0, 0, 500, 180, 8, true);
+        float[] anchored = SplitViewport.filledPanel(1000, 1600, 0, 0, 0, 0, 180, 48, 160, 1000, LensGeometry.TOP);
         targetGesture.touch(event(0,0,new int[]{1},new float[]{300},new float[]{800},1));
         targetGesture.touch(event(2,0,new int[]{1},new float[]{360},new float[]{850},1));
         near(fixed.targetX(),360); near(fixed.targetY(),850);
-        float[] stillAnchored = fixed.fixedLayout(1000, 1600, 0, 0, 0, 0, 500, 180, 8, true);
+        float[] stillAnchored = SplitViewport.filledPanel(1000, 1600, 0, 0, 0, 0, 180, 48, 160, 1000, LensGeometry.TOP);
         near(stillAnchored[0],anchored[0]); near(stillAnchored[1],anchored[1]);
         targetGesture.touch(event(5,1,new int[]{1,2},new float[]{360,410},new float[]{850,850},1));
-        targetGesture.touch(event(2,0,new int[]{1,2},new float[]{350,420},new float[]{850,850},1)); near(fixedZoom[0],2.8f);
-        float[] target = LensGeometry.targetArea(fixed.targetX(), fixed.targetY(), 500, 180, fixedZoom[0], 48);
-        near(target[4],500 / 2.8f); near(target[5],180 / 2.8f);
+        targetGesture.touch(event(2,0,new int[]{1,2},new float[]{350,420},new float[]{850,850},1)); near(fixed.targetX(),360);
+        float[] target = LensGeometry.targetArea(fixed.targetX(), fixed.targetY(), 1000, 180, SplitViewport.fixedZoom(1000, 1000), 48);
+        near(target[4],500); near(target[5],90);
         targetGesture.touch(event(3,0,new int[]{1,2},new float[]{350,420},new float[]{850,850},1));
-        System.out.println("PASS " + checks + " pan, pinch, resizing and pointer-handoff checks");
+        targetGesture.touch(event(0,0,new int[]{1},new float[]{360},new float[]{850},1));
+        targetGesture.touch(event(2,0,new int[]{1},new float[]{-2000},new float[]{-2000},1));
+        near(fixed.targetX(),250); near(fixed.targetY(),45);
+        targetGesture.touch(event(2,0,new int[]{1},new float[]{5000},new float[]{5000},1));
+        near(fixed.targetX(),750); near(fixed.targetY(),1555);
+        targetGesture.touch(event(1,0,new int[]{1},new float[]{5000},new float[]{5000},1));
+        System.out.println("PASS " + checks + " pan, fixed-magnifier, resizing and pointer-handoff checks");
     }
 }
