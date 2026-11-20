@@ -68,6 +68,9 @@ public final class PanZoomGestureTests {
         yes(!SplitViewport.sideBySide(2400, 1080, false, LensGeometry.FLOATING));
         yes(SplitViewport.sideBookLeft(2400, 1080, 240, 4, .7f) == 888);
         yes(SplitViewport.sideBookLeft(2400, 1080, 240, 4, 1.2f) == 244);
+        near(SplitViewport.pageRatio(0, false, .72f), .72f);
+        near(SplitViewport.pageRatio(.6f, false, .72f), .6f);
+        near(SplitViewport.pageRatio(.6f, true, .72f), .72f);
         View view = new View(); final boolean[] locked = {false}; view.parent = value -> locked[0] = value;
         final float[] pan = {0,0}, scale = {0,0,0}; final int[] scaleCount = {0};
         PanZoomGesture gesture = new PanZoomGesture(view, new Context(), new PanZoomGesture.Target() {

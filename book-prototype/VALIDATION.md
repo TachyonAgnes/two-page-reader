@@ -382,3 +382,6 @@ On a 1240 × 1124 viewport the existing top split reopened with a full-width 270
 ## v0.1.34 settings scope icons (2026-11-21)
 
 On an Android 15 emulator, the signed update installed successfully. At 1240 × 1124 and 720 × 1280, the global and book scope controls showed their globe and book icons with distinct selected states. Switching to book settings exposed the corresponding controls, and accessibility labels and checked states remained available. The native build, signature verification and gesture regression passed. Find N5 hardware remains untested.
+## v0.1.35 magnifier refresh after crop (2026-11-21)
+
+On an Android 15 emulator at 2160 × 1080 with a left fixed magnifier open, applying a 21.4% top crop changed the book's left edge from 702 to 217 px and the display width from 698 to 213 px without closing the magnifier. The 4 px divider remained aligned. Comparing the marked source with the scaled output gave a mean grayscale difference of 0.48 on a 0–255 scale. The completed frame and sampled page updated after the crop. The signed APK build, gesture and section checks, geometry suite and magnifier painter checks passed. The actual Find N5 remains untested.

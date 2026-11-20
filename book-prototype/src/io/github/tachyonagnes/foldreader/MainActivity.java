@@ -691,11 +691,10 @@ public final class MainActivity extends Activity {
         if (snapshot == null) return;
         magnifierGeneration.incrementAndGet();
         ReaderMagnifier target = magnifier;
-        boolean wasSide = target.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
         if (target.replaceSnapshot(snapshot)) {
-            if (wasSide != target.sideLayout(readerRoot.getWidth(), readerRoot.getHeight())) {
-                updateBookBounds(); updateChromeBounds();
-            }
+            // A crop can change the page geometry without changing split orientation.
+            // Reconcile the book frame and magnifier against the newly presented snapshot.
+            updateBookBounds(); updateChromeBounds();
             try { prepareMagnifier(target, snapshot); } catch (RuntimeException | OutOfMemoryError ignored) { }
         }
     }
@@ -870,14 +869,14 @@ public final class MainActivity extends Activity {
                 for (int page = first; page <= last; page++) {
                     if (generation.get() != token) { recycle(result); return; }
                     PdfSession.RenderedPage rendered = session.renderPage(page, width, height, pageSettings, sections, filter, () -> generation.get() == token);
-                    if (page == aspectPage) measuredAspect = pageSettings.ratio > 0 ? pageSettings.ratio : rendered.contentRatio;
+                    if (page == aspectPage) measuredAspect = SplitViewport.pageRatio(pageSettings.ratio, sections.enabled, rendered.contentRatio);
                     result.put(page, rendered.image); bodies.put(page, rendered.body);
                 }
                 final float resultAspect = measuredAspect;
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
                     boolean activeSide = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
-                    if (resultAspect > 0 && Math.abs(resultAspect - sidePageRatio) > .002f) {
+                    if (resultAspect > 0 && Float.compare(resultAspect, sidePageRatio) != 0) {
                         sidePageRatio = resultAspect;
                         if (activeSide) {
                             int oldMargin = ((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin;
