@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.tachyonagnes.foldreader;
 
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.os.Bundle;
 import android.view.GestureDetector;
 import android.view.KeyEvent;
@@ -12,83 +14,146 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import io.github.tachyonagnes.foldreader.prototype.R;
 
-/** Only the hairline takes up layout space. The grips have independent touch targets across it. */
+/** An edge-mounted divider grip and an independently positioned reading trackball. */
 final class FixedSplitControls extends FrameLayout {
+    static final float DIVIDER_DP = 2.5f, BALL_RADIUS_DP = 14;
     private final ReaderUi ui;
     private final ReaderMagnifier reader;
+    private final SharedPreferences preferences;
     private final Grip divider, navigator;
-    private int safeLeft, safeRight;
+    private int safeLeft, safeTop, safeRight, safeBottom;
+    private float seamTop, gripX, gripY;
+    private boolean loadedGrip, wide;
+    private boolean atTop;
+    private int leftPaper, rightPaper;
+    private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path edge = new Path(), corners = new Path();
 
-    FixedSplitControls(ReaderUi ui, ReaderMagnifier reader, Runnable close) {
-        super(ui.context); this.ui = ui; this.reader = reader;
+    FixedSplitControls(ReaderUi ui, ReaderMagnifier reader, SharedPreferences preferences, Runnable close) {
+        super(ui.context); this.ui = ui; this.reader = reader; this.preferences = preferences;
         setWillNotDraw(false); setClickable(false);
         divider = new Grip(false); navigator = new Grip(true);
         addView(divider); addView(navigator);
         divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度，长按关闭");
         divider.setOnClickListener(view -> reader.switchSplitEdge());
         divider.setOnLongClickListener(view -> { close.run(); return true; });
-        navigator.setContentDescription("阅读圆柄，左右拖动切换取样书页，上下拖动移动阅读位置");
+        navigator.setContentDescription("阅读圆柄，按住上下轻推持续滚动，向右到右页开头，向左到左页末尾，双击后拖动可移位");
     }
-    void setSafeSides(int left, int right) {
-        if (left != safeLeft || right != safeRight) { safeLeft = left; safeRight = right; requestLayout(); }
+    void setPaper(int left, int right) { leftPaper = left; rightPaper = right; invalidate(); }
+    void stopReading() { navigator.trackball.stop(); }
+    void setDivider(float y, boolean top, int left, int insetTop, int right, int bottom) {
+        if (seamTop == y && atTop == top && left == safeLeft && insetTop == safeTop && right == safeRight && bottom == safeBottom) return;
+        seamTop = y; atTop = top; safeLeft = left; safeTop = insetTop; safeRight = right; safeBottom = bottom;
+        positionGrips(); invalidate();
     }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
-        int hit = Math.max(1, Math.min(height, (width - safeLeft - safeRight) / 2));
+        int hit = Math.max(1, Math.min(ui.dp(48), Math.min(width, height)));
         int spec = MeasureSpec.makeMeasureSpec(hit, MeasureSpec.EXACTLY);
-        divider.measure(spec, heightSpec); navigator.measure(spec, heightSpec);
+        divider.measure(spec, spec); navigator.measure(spec, spec);
         setMeasuredDimension(width, height);
     }
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int width = getWidth(), height = getHeight(), hit = divider.getMeasuredWidth();
-        int end = Math.max(safeLeft + 2 * hit, width - safeRight);
-        int squareX = Math.max(safeLeft, Math.min((width - hit) / 2, end - 2 * hit));
-        int circleX = Math.min(end - hit, Math.max(squareX + hit, Math.round(width * .75f - hit / 2f)));
-        divider.layout(squareX, 0, squareX + hit, height); navigator.layout(circleX, 0, circleX + hit, height);
+        int hit = divider.getMeasuredWidth();
+        divider.layout(0, 0, hit, hit); navigator.layout(0, 0, hit, hit); positionGrips();
     }
+    private void positionGrips() {
+        if (getWidth() < 1 || navigator.getWidth() < 1) return;
+        boolean landscape = getWidth() >= getHeight();
+        if (!loadedGrip || landscape != wide) {
+            wide = landscape; loadedGrip = true;
+            gripX = LensSizePreferences.gripFraction(preferences, wide, true);
+            gripY = LensSizePreferences.gripFraction(preferences, wide, false);
+        }
+        if (navigator.trackball.isPlacing()) positionDivider();
+        else moveGrip(safeLeft + gripX * rangeX(), safeTop + gripY * rangeY());
+    }
+    private int rangeX() { return Math.max(0, getWidth() - safeLeft - safeRight - navigator.getWidth()); }
+    private int rangeY() { return Math.max(0, getHeight() - safeTop - safeBottom - navigator.getHeight()); }
+    void moveGrip(float x, float y) {
+        navigator.setTranslationX(Math.max(safeLeft, Math.min(safeLeft + rangeX(), x)));
+        navigator.setTranslationY(Math.max(safeTop, Math.min(safeTop + rangeY(), y)));
+        positionDivider();
+    }
+    private void positionDivider() {
+        int hit = divider.getWidth();
+        float left = (getWidth() - hit) / 2f, top = seamTop - (hit - ui.dp(DIVIDER_DP)) / 2f;
+        float ball = navigator.getTranslationX();
+        if (Math.abs(top - navigator.getTranslationY()) < hit && Math.abs(left - ball) < hit)
+            left = ball > left ? ball - hit : ball + hit;
+        divider.setTranslationX(Math.max(safeLeft, Math.min(left, getWidth() - safeRight - hit)));
+        divider.setTranslationY(top);
+    }
+    void saveGrip() {
+        if (rangeX() > 0) gripX = (navigator.getTranslationX() - safeLeft) / rangeX();
+        if (rangeY() > 0) gripY = (navigator.getTranslationY() - safeTop) / rangeY();
+        LensSizePreferences.saveGrip(preferences, wide, gripX, gripY);
+    }
+    void restoreGrip() { positionGrips(); }
     @Override protected void onDraw(Canvas canvas) {
-        int top = (getHeight() - ui.dp(1)) / 2;
-        canvas.save(); canvas.clipRect(0, top, getWidth(), top + ui.dp(1));
-        canvas.drawColor((ui.outline & 0x00ffffff) | 0x69000000); canvas.restore();
+        int width = getWidth(), thickness = ui.dp(DIVIDER_DP);
+        float half = thickness / 2f, radius = Math.min(ui.dp(14), width / 2f);
+        canvas.save();
+        canvas.translate(0, seamTop + half);
+        if (atTop) canvas.scale(1, -1);
+        edge.reset(); edge.moveTo(0, radius);
+        edge.arcTo(0, 0, 2 * radius, 2 * radius, 180, 90, false);
+        edge.lineTo(width - radius, 0);
+        edge.arcTo(width - 2 * radius, 0, width, 2 * radius, 270, 90, false);
+        corners.set(edge); corners.lineTo(width, -half); corners.lineTo(0, -half); corners.close();
+        edgePaint.setStyle(Paint.Style.FILL);
+        drawPaper(canvas, 0, width / 2f, half, leftPaper);
+        drawPaper(canvas, width / 2f, width, half, rightPaper);
+        edgePaint.setColor((ui.outline & 0x00ffffff) | 0x99000000);
+        edgePaint.setStyle(Paint.Style.STROKE); edgePaint.setStrokeWidth(thickness);
+        canvas.drawPath(edge, edgePaint);
+        canvas.restore();
+    }
+    private void drawPaper(Canvas canvas, float left, float right, float half, int paper) {
+        canvas.save(); canvas.clipRect(left, -half, right, getHeight() / 2f);
+        edgePaint.setColor(paper); canvas.drawRect(left, -half, right, half, edgePaint);
+        canvas.drawPath(corners, edgePaint); canvas.restore();
     }
 
     private final class Grip extends View {
         private final boolean round;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final GestureDetector detector;
-        private boolean dragging, horizontal, selectedSide, ignore;
-        private float downX, downY, lastY;
+        private final ReadingTrackball trackball;
+        private boolean dragging, horizontal, ignore;
+        private float downX, downY;
 
         Grip(boolean round) {
             super(ui.context); this.round = round; setFocusable(true);
-            detector = new GestureDetector(ui.context, new GestureDetector.SimpleOnGestureListener() {
+            trackball = round ? new ReadingTrackball(this, reader, FixedSplitControls.this) : null;
+            detector = round ? null : new GestureDetector(ui.context, new GestureDetector.SimpleOnGestureListener() {
                 @Override public boolean onDown(MotionEvent event) { return true; }
-                @Override public boolean onSingleTapUp(MotionEvent event) { if (!round) performClick(); return true; }
-                @Override public void onLongPress(MotionEvent event) { if (!round && isPressed() && isShown() && isAttachedToWindow()) performLongClick(); }
+                @Override public boolean onSingleTapUp(MotionEvent event) { performClick(); return true; }
+                @Override public void onLongPress(MotionEvent event) { if (isPressed() && isShown() && isAttachedToWindow()) performLongClick(); }
                 @Override public boolean onScroll(MotionEvent first, MotionEvent current, float distanceX, float distanceY) {
                     if (!dragging) {
                         dragging = true;
                         horizontal = Math.abs(current.getX() - downX) > Math.abs(current.getY() - downY);
-                        if (!round && !horizontal) reader.beginSplitResize();
+                        if (!horizontal) reader.beginSplitResize();
                     }
-                    move(current.getX(), current.getY()); return true;
+                    if (!horizontal) reader.resizeSplit(current.getY() - downY); return true;
                 }
             });
-            detector.setIsLongpressEnabled(!round);
         }
-        private void move(float x, float y) {
-            if (!round) { if (!horizontal) reader.resizeSplit(y - downY); }
-            else if (!horizontal) reader.scrollSource(y - lastY);
-            else if (!selectedSide && Math.abs(x - downX) >= ui.dp(16)) {
-                selectedSide = true; reader.selectSourceSide(x > downX);
-            }
-            lastY = y;
+        @Override protected void onDetachedFromWindow() {
+            if (round) trackball.stop();
+            super.onDetachedFromWindow();
+        }
+        @Override public void onWindowFocusChanged(boolean focused) {
+            super.onWindowFocusChanged(focused);
+            if (!focused && trackball != null) trackball.stop();
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
+            if (round) return trackball.touch(event);
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
-                ignore = dragging = selectedSide = false;
-                downX = event.getRawX(); lastY = downY = event.getRawY();
+                ignore = dragging = false;
+                downX = event.getRawX(); downY = event.getRawY();
                 setPressed(true); getParent().requestDisallowInterceptTouchEvent(true);
             }
             if (ignore) return true;
@@ -99,9 +164,9 @@ final class FixedSplitControls extends FrameLayout {
             int delivered = raw.getActionMasked();
             detector.onTouchEvent(raw);
             if (delivered == MotionEvent.ACTION_UP || delivered == MotionEvent.ACTION_CANCEL) {
-                if (dragging) {
-                    if (delivered == MotionEvent.ACTION_UP) move(raw.getX(), raw.getY());
-                    if (!round && !horizontal) reader.endSplitResize(delivered == MotionEvent.ACTION_UP);
+                if (dragging && !horizontal) {
+                    if (delivered == MotionEvent.ACTION_UP) reader.resizeSplit(raw.getY() - downY);
+                    reader.endSplitResize(delivered == MotionEvent.ACTION_UP);
                 }
                 ignore = true; dragging = false; setPressed(false);
             }
@@ -110,7 +175,7 @@ final class FixedSplitControls extends FrameLayout {
         @Override protected void drawableStateChanged() { super.drawableStateChanged(); invalidate(); }
         @Override protected void onDraw(Canvas canvas) {
             float x = getWidth() / 2f, y = getHeight() / 2f;
-            float radius = ui.dp(round ? 10 : 6);
+            float radius = ui.dp(round ? BALL_RADIUS_DP : 6);
             if (isPressed() || isFocused()) {
                 paint.setColor((ui.primary & 0x00ffffff) | 0x35000000);
                 canvas.drawCircle(x, y, radius + ui.dp(4), paint);
@@ -118,7 +183,11 @@ final class FixedSplitControls extends FrameLayout {
             if (round) {
                 paint.setColor(ui.primary); canvas.drawCircle(x, y, radius, paint);
                 paint.setColor(ui.surface); canvas.drawCircle(x, y, radius - ui.dp(1.5f), paint);
-                paint.setColor(ui.primary); canvas.drawCircle(x, y, ui.dp(2), paint);
+                paint.setColor(ui.primary);
+                if (trackball.isPlacing()) {
+                    float arm = ui.dp(6); paint.setStrokeWidth(ui.dp(2));
+                    canvas.drawLine(x - arm, y, x + arm, y, paint); canvas.drawLine(x, y - arm, x, y + arm, paint);
+                } else canvas.drawCircle(x + trackball.knobX(), y + trackball.knobY(), ui.dp(3), paint);
             } else {
                 paint.setColor(ui.primary); float corner = ui.dp(2);
                 canvas.drawRoundRect(x - radius, y - radius, x + radius, y + radius, corner, corner, paint);
@@ -126,14 +195,29 @@ final class FixedSplitControls extends FrameLayout {
         }
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
+            if (round) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.reading_grip_place,
+                    trackball.isPlacing() ? "固定阅读圆柄" : "移动阅读圆柄"));
+            if (round && trackball.isPlacing()) {
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, "上移圆柄"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, "下移圆柄"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, "左移圆柄"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, "右移圆柄")); return;
+            }
             info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, round ? "向上阅读" : "上移分隔线"));
             info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, round ? "向下阅读" : "下移分隔线"));
             if (round) {
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, "选取左页"));
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, "选取右页"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, "跳到左页正文末尾"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, "跳到右页正文开头"));
             }
         }
         private boolean step(int action) {
+            if (round && action == R.id.reading_grip_place) { trackball.togglePlacement(); return true; }
+            if (round && trackball.isPlacing()) {
+                int dx = action == R.id.lens_target_left ? -1 : action == R.id.lens_target_right ? 1 : 0;
+                int dy = action == R.id.lens_target_up ? -1 : action == R.id.lens_target_down ? 1 : 0;
+                if (dx == 0 && dy == 0) return false;
+                moveGrip(getTranslationX() + dx * ui.dp(24), getTranslationY() + dy * ui.dp(24)); return true;
+            }
             if (round && (action == R.id.lens_target_left || action == R.id.lens_target_right)) {
                 reader.selectSourceSide(action == R.id.lens_target_right); return true;
             }
@@ -147,6 +231,9 @@ final class FixedSplitControls extends FrameLayout {
             return step(action) || super.performAccessibilityAction(action, arguments);
         }
         @Override public boolean onKeyDown(int key, KeyEvent event) {
+            if (round && (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER)) {
+                if (event.getRepeatCount() == 0) trackball.togglePlacement(); return true;
+            }
             if (key == KeyEvent.KEYCODE_DPAD_UP) return step(R.id.lens_target_up);
             if (key == KeyEvent.KEYCODE_DPAD_DOWN) return step(R.id.lens_target_down);
             if (round && key == KeyEvent.KEYCODE_DPAD_LEFT) return step(R.id.lens_target_left);

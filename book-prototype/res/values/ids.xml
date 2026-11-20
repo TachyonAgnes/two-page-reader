@@ -3,4 +3,5 @@
     <item name="lens_target_right" type="id" />
     <item name="lens_target_up" type="id" />
     <item name="lens_target_down" type="id" />
+    <item name="reading_grip_place" type="id" />
 </resources>

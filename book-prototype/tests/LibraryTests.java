@@ -13,6 +13,12 @@ public final class LibraryTests {
         FakePrefs lens = new FakePrefs();
         yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
         yes(LensSizePreferences.pageWidth(lens) && LensSizePreferences.mode(lens) == LensGeometry.FLOATING);
+        yes(LensSizePreferences.gripFraction(lens, true, true) == .86f && LensSizePreferences.gripFraction(lens, true, false) == .90f);
+        LensSizePreferences.saveGrip(lens, true, .18f, .74f);
+        yes(LensSizePreferences.gripFraction(lens, false, true) == .18f && LensSizePreferences.gripFraction(lens, false, false) == .74f);
+        LensSizePreferences.saveGrip(lens, false, .81f, .24f);
+        yes(LensSizePreferences.gripFraction(lens, true, true) == .18f && LensSizePreferences.gripFraction(lens, true, false) == .74f);
+        yes(LensSizePreferences.gripFraction(lens, false, true) == .81f && LensSizePreferences.gripFraction(lens, false, false) == .24f);
         LensSizePreferences.save(lens, 340, 160);
         yes(LensSizePreferences.width(lens) == 340 && LensSizePreferences.height(lens) == 160);
         yes(!lens.contains("lens.x") && !lens.contains("lens.y") && !lens.contains("lens.targetX") && !lens.contains("lens.targetY"));

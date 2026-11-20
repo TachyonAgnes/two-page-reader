@@ -21,6 +21,14 @@ final class MagnifierTarget {
     static boolean usesLeft(int direction, boolean single, int leftPage, int rightPage) {
         return single || (direction > 0 ? leftPage >= 0 : rightPage < 0);
     }
+    /** Top of a sample whose leading or trailing edge meets the rendered body. */
+    static float bodyEdge(boolean start, float top, float height, float leafHeight, float sampleHeight, PageBody body) {
+        float pageHeight = Math.min(height, Math.max(0, leafHeight));
+        float pageTop = top + (height - pageHeight) / 2f;
+        PageBody section = body == null ? PageBody.FULL : body;
+        float y = start ? pageTop + pageHeight * section.top : pageTop + pageHeight * section.bottom - sampleHeight;
+        return Math.max(top, Math.min(top + height - sampleHeight, y));
+    }
     static MagnifierTarget afterTurn(int direction, boolean single, int leftPage, int rightPage,
                              float left, float top, float width, float height, float leafWidth, float leafHeight,
                              float sampleWidth, float sampleHeight, PageBody body) {
@@ -31,12 +39,8 @@ final class MagnifierTarget {
         float pageWidth = Math.min(slotWidth, Math.max(0, leafWidth));
         float pageLeft = single ? left + (width - pageWidth) / 2f :
                 useLeft ? slotLeft + slotWidth - pageWidth : slotLeft;
-        float pageHeight = Math.min(height, Math.max(0, leafHeight));
-        float pageTop = top + (height - pageHeight) / 2f;
-        PageBody section = body == null ? PageBody.FULL : body;
-        float bodyTop = pageTop + pageHeight * section.top, bodyBottom = pageTop + pageHeight * section.bottom;
         float x = direction > 0 ? pageLeft : pageLeft + pageWidth - sampleWidth;
-        float y = direction > 0 ? bodyTop : bodyBottom - sampleHeight;
+        float y = bodyEdge(direction > 0, top, height, leafHeight, sampleHeight, body);
         MagnifierTarget target = new MagnifierTarget(x, y, sampleWidth, sampleHeight);
         // A fixed viewport is one slot wide. A wider floating lens may span the spine.
         return sampleWidth <= slotWidth ? target.inside(slotLeft, top, slotWidth, height)

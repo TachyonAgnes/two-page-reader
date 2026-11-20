@@ -322,3 +322,13 @@ Dragging the ring horizontally moved the sample between the two leaves while kee
 `tests/fixed_display_device.py` exercises both grips in addition to comparing the sampled text with the display pixels. It accepts `--rotate` for the emulator rotation check. With 10% PDF header and footer sections, a forward turn placed the marked region 85 px below the book's top, and a backward turn ended 85 px above its bottom. The core, gesture, painter, PDF, library, reflow and curl suites passed. Find N5 hardware remains untested.
 
 APK versionCode 26, versionName `0.1.25-prototype`, size 189,599 bytes and SHA-256 `91ae55c017ae2c0ccfaead27bc9e9f4acf42bd95d3c43ff58ba429bda98b61a6`. Its v2 and v3 signatures match the certificate used for v0.1.24.
+
+## v0.1.26 movable reading trackball (2026-11-20)
+
+On Android 15 at 1240 × 1124 px and 240 dpi, the new trackball initially appeared at (1040, 943). Double-tapping and dragging it to (282, 755) left the sampled rectangle unchanged. Its center stayed at those coordinates when the display moved between the top and bottom, and after a force-stop and cold start. A separate touch test resized the display, closed and reopened it, rotated to 1124 × 1240 px and back, and checked that the custom position returned. Library preference tests cover setting a different position for each orientation.
+
+With 10% PDF header and footer sections, a rightward command on the top split put the sample at (620, 359)–(1240, 494). A leftward command put it at (0, 904)–(620, 1039). On the bottom split the corresponding y ranges were 85–220 and 630–765. Touch tests exercised both deflection and tapping the rim. The display measured 1240 × 270 px, the sample measured 620 × 135 px, and the divider measured 4 px (2.5 dp). Downsampling the display and comparing it with the marked book area gave mean grayscale differences of 1.50 and 1.20 for forward and backward turns on a 0–255 scale.
+
+One 12 dp downward move followed by a stationary hold moved the dashed corner from y = 87 to 100 and then 119 in successive bottom-split screenshots. An upward deflection on the same press reversed the motion. Returning to the center and lifting the finger each stopped motion in both placements. The device regression uses raw press/move/release events and measures the marker between events.
+
+The host suites passed, including the 72,000 magnifier-painter pixel checks and 64 library and preference assertions. Android accepted the signed update over v0.1.25. The APK is versionCode 27, versionName `0.1.26-prototype`, 193,693 bytes, with SHA-256 `1834441642c60d2fe4027e498bcf45cc06d9f6020d61540352b5f35b361de784`. APK v2 and v3 signatures use the existing certificate. Physical Find N5 testing is pending.

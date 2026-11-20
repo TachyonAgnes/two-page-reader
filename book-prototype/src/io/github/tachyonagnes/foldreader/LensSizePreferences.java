@@ -3,11 +3,23 @@ package io.github.tachyonagnes.foldreader;
 
 import android.content.SharedPreferences;
 
-/** Stores dimensions and display mode, never the target coordinates. */
+/** Stores display preferences and the reading control's position, never the sampled text position. */
 final class LensSizePreferences {
     static final float DEFAULT_WIDTH_DP = 280, DEFAULT_HEIGHT_DP = 180, MIN_DP = 96, MAX_DP = 1200;
     private static final String WIDTH = "lens.width.dp", HEIGHT = "lens.height.dp", MODE = "lens.mode", PAGE_WIDTH = "lens.pageWidth", SCREEN_WIDTH_V2 = "lens.screenWidthV2";
     private LensSizePreferences() { }
+    private static String gripKey(boolean wide, boolean x) {
+        return "lens.grip." + (wide ? "landscape." : "portrait.") + (x ? "x" : "y");
+    }
+    static float gripFraction(SharedPreferences prefs, boolean wide, boolean x) {
+        float initial = x ? .86f : .90f;
+        float other = prefs.getFloat(gripKey(!wide, x), initial);
+        float value = prefs.getFloat(gripKey(wide, x), other);
+        return Float.isFinite(value) ? Math.max(0, Math.min(1, value)) : initial;
+    }
+    static void saveGrip(SharedPreferences prefs, boolean wide, float x, float y) {
+        prefs.edit().putFloat(gripKey(wide, true), x).putFloat(gripKey(wide, false), y).apply();
+    }
     static float width(SharedPreferences prefs) { return valid(prefs.getFloat(WIDTH, DEFAULT_WIDTH_DP), DEFAULT_WIDTH_DP); }
     static float height(SharedPreferences prefs) { return valid(prefs.getFloat(HEIGHT, DEFAULT_HEIGHT_DP), DEFAULT_HEIGHT_DP); }
     static int mode(SharedPreferences prefs) {

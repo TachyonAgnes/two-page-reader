@@ -2,12 +2,13 @@
 """Exercise a saved fixed split on Android. Open the bundled PDF on an interior
 two-page spread with the magnifier closed and the desired top/bottom mode saved.
 Run with Python, Pillow and adb. Optionally supply the expected body inset in px
-for a known PDF section profile. The test also operates both divider grips.
+for a known PDF section profile. The test also operates the divider and floating trackball.
 """
 import argparse
 import io
 import re
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -53,7 +54,17 @@ def main():
         drag(find(tree, "分隔方块"), 0, 0, 900)
 
     density = int(re.findall(rb"\d+", adb("shell", "wm", "density"))[-1]) / 160
-    seam = max(1, int(density + .5))
+    seam = max(1, int(2.5 * density + .5))
+
+    def move_ball_to(tree, destination):
+        ball = find(tree, "阅读圆柄")
+        x, y = center(ball)
+        tap(ball)
+        tap(ball)
+        drag(ball, destination[0] - x, destination[1] - y)
+        moved_tree = nodes()
+        assert center(find(moved_tree, "阅读圆柄")) == destination
+        return moved_tree
 
     tree = nodes()
     initial = find(tree, "原创示例").attrib["content-desc"]
@@ -85,6 +96,8 @@ def main():
             assert abs(2 * (right - x) - width) <= 2 and abs(2 * (bottom - y) - (db - dy)) <= 2
             assert bx <= x < right <= br and by <= y < bottom <= bb
             assert (x == bx) if forward else (right == br)
+            if forward:
+                body_top = y
             if args.body_inset is not None:
                 gap = y - by if forward else bb - bottom
                 assert abs(gap - args.body_inset) <= 1, (gap, args.body_inset)
@@ -107,15 +120,70 @@ def main():
             return bounds(find(result, "放大区域，拖动"))
 
         step = round(48 * density)
-        # Horizontal gestures keep the same line. Vertical gestures move only within the selected side.
+        # Horizontal commands align the indicated corner with that leaf's body edge.
         left = move_reading_grip(-step, 3)
         assert left[0] == bx and left[1] == y
-        up = move_reading_grip(4, -step)
-        assert up[0] == bx and abs(left[1] - up[1] - step / 2) <= 1
-        down = move_reading_grip(4, step)
-        assert down == left
         again = move_reading_grip(step, 3)
-        assert again == (x, y, right, bottom)
+        assert again[2] == br and again[1] == body_top and again[1] < left[1]
+
+        ball = find(nodes(), "阅读圆柄")
+        gx, gy = center(ball)
+        rim = round(9 * density)
+        adb("shell", "input", "tap", gx - rim, gy)
+        assert bounds(find(nodes(), "放大区域，拖动")) == left
+        adb("shell", "input", "tap", gx + rim, gy)
+        assert bounds(find(nodes(), "放大区域，拖动")) == again
+
+        def right_marker_y():
+            # The demo leaves the outer paper margin empty. Read the dashed top-right corner
+            # without opening the UI inspector while the same finger remains on the control.
+            shot = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("RGB")
+            pixels = shot.load()
+            colors = {(51, 94, 73), (178, 212, 189)}
+            for row in range(by, bb):
+                run = range(br - round(11 * density), br - round(2 * density))
+                if sum(pixels[col, row] in colors for col in run) >= 3:
+                    return row
+            raise AssertionError("No right source marker visible")
+
+        def finger(action, offset=0):
+            adb("shell", "input", "motionevent", action, gx, gy + offset)
+
+        offset = round(12 * density)
+        start_y = right_marker_y()
+        finger("DOWN")
+        try:
+            time.sleep(.20)
+            finger("MOVE", offset)
+            time.sleep(.65)
+            first_y = right_marker_y()
+            time.sleep(.65)
+            second_y = right_marker_y()
+            assert start_y < first_y < second_y, (start_y, first_y, second_y)
+            finger("MOVE")
+            centered_y = right_marker_y()
+            time.sleep(.35)
+            assert right_marker_y() == centered_y
+            finger("MOVE", -offset)
+            time.sleep(.42)
+            up_y = right_marker_y()
+            time.sleep(.42)
+            last_y = right_marker_y()
+            assert centered_y > up_y > last_y, (centered_y, up_y, last_y)
+        finally:
+            finger("UP", -offset)
+        released_y = right_marker_y()
+        time.sleep(.35)
+        assert right_marker_y() == released_y
+        print(f"Held deflection moved the marker {start_y} -> {first_y} -> {second_y} px; "
+              f"reversed {centered_y} -> {up_y} -> {last_y}. Centering and release stopped it.")
+
+        tree = nodes()
+        marker = bounds(find(tree, "放大区域，拖动"))
+        custom = (round(width * (.24 if gx > width / 2 else .78)), round(height * .69))
+        tree = move_ball_to(tree, custom)
+        assert bounds(find(tree, "放大区域，拖动")) == marker
+        assert find(tree, "原创示例").attrib["content-desc"] == initial
 
         if args.rotate:
             old_rotation = adb("shell", "wm", "user-rotation").decode().strip().split()
@@ -127,13 +195,17 @@ def main():
                     if rw != width:
                         rx, _, rr, _ = bounds(find(rotated, "放大区域，拖动"))
                         assert rr == rw and abs(2 * (rr - rx) - rw) <= 2
+                        rgx, rgy = center(find(rotated, "阅读圆柄"))
+                        assert 0 < rgx < rw and 0 < rgy < width
                         print(f"Rotation retained the selected right edge at {rr} of {rw} px.")
                         break
                 else:
                     raise AssertionError("Enable system orientation in the reader and use a rotatable emulator")
             finally:
                 adb("shell", "wm", "user-rotation", *old_rotation)
-            assert bounds(find(nodes(), "放大区域，拖动"))[2] == width
+            restored = nodes()
+            assert bounds(find(restored, "放大区域，拖动"))[2] == width
+            assert center(find(restored, "阅读圆柄")) == custom
 
         # The book follows the seam when resizing, and a tap swaps edges at the same height.
         h = db - dy
@@ -143,6 +215,7 @@ def main():
         resized = nodes()
         _, top, _, end = bounds(find(resized, "固定放大区"))
         assert abs(end - top - h - grow) <= 1
+        assert center(find(resized, "阅读圆柄")) == custom
         _, book_top, _, book_bottom = bounds(find(resized, "原创示例"))
         assert (book_top - end if edge == 1 else top - book_bottom) == seam
         tap(find(resized, "分隔方块"))
@@ -150,15 +223,18 @@ def main():
         _, opposite_top, _, opposite_end = bounds(find(switched, "固定放大区"))
         assert (opposite_end == height) if edge == 1 else (opposite_top == 0)
         assert opposite_end - opposite_top == end - top
+        assert center(find(switched, "阅读圆柄")) == custom
         close_split(switched)
         tap(find(nodes(), "拖出放大镜"))
         reopened = nodes()
         assert bounds(find(reopened, "固定放大区")) == (0, opposite_top, width, opposite_end)
+        assert center(find(reopened, "阅读圆柄")) == custom
         tap(find(reopened, "分隔方块"))
         drag(find(nodes(), "分隔方块"), 0, -edge * grow)
         restored = nodes()
         assert bounds(find(restored, "固定放大区")) == (dx, dy, dr, db)
-        print(f"Seam {seam} px. Passed left/right snap, vertical tracking, resize, switch, hold and reopen.")
+        move_ball_to(restored, (gx, gy))
+        print(f"Seam {seam} px. Trackball stayed at {custom} through resize, edge switch and reopen.")
     finally:
         tree = nodes()
         if any(n.get("content-desc", "").startswith("分隔方块") for n in tree):
