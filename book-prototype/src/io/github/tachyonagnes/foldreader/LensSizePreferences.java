@@ -9,18 +9,35 @@ final class LensSizePreferences {
     private static final String TRACKBALL_MODE = "lens.trackball.mode";
     private static final String TRACKBALL_FLICK = "lens.trackball.flickSensitivity";
     private static final String TRACKBALL_SPEED = "lens.trackball.moveSpeed";
+    private static final String TRACKBALL_FLICK_V2 = "lens.trackball.flickSensitivity.v2";
+    private static final String TRACKBALL_SPEED_V2 = "lens.trackball.moveSpeed.v2";
+    private static final String TRACKBALL_SIZE = "lens.trackball.size.dp";
     static final int DEFAULT_TRACKBALL_FLICK = 50, DEFAULT_TRACKBALL_SPEED = 50;
+    static final int MIN_TRACKBALL_SIZE = 28, DEFAULT_TRACKBALL_SIZE = 42, MAX_TRACKBALL_SIZE = 70;
     static int trackballFlick(SharedPreferences prefs) {
-        return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_FLICK, DEFAULT_TRACKBALL_FLICK)));
+        if (prefs.contains(TRACKBALL_FLICK_V2)) return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_FLICK_V2, 50)));
+        if (prefs.contains(TRACKBALL_FLICK)) {
+            int previous = Math.max(0, Math.min(75, prefs.getInt(TRACKBALL_FLICK, 75)));
+            return Math.round(previous * 50f / 75);
+        }
+        return DEFAULT_TRACKBALL_FLICK;
     }
     static int trackballSpeed(SharedPreferences prefs) {
-        return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_SPEED, DEFAULT_TRACKBALL_SPEED)));
+        if (prefs.contains(TRACKBALL_SPEED_V2)) return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_SPEED_V2, 50)));
+        if (prefs.contains(TRACKBALL_SPEED)) return Math.round(Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_SPEED, 100))) / 2f);
+        return DEFAULT_TRACKBALL_SPEED;
     }
     static void saveTrackballFlick(SharedPreferences prefs, int value) {
-        prefs.edit().putInt(TRACKBALL_FLICK, Math.max(0, Math.min(100, value))).apply();
+        prefs.edit().putInt(TRACKBALL_FLICK_V2, Math.max(0, Math.min(100, value))).apply();
     }
     static void saveTrackballSpeed(SharedPreferences prefs, int value) {
-        prefs.edit().putInt(TRACKBALL_SPEED, Math.max(0, Math.min(100, value))).apply();
+        prefs.edit().putInt(TRACKBALL_SPEED_V2, Math.max(0, Math.min(100, value))).apply();
+    }
+    static int trackballSize(SharedPreferences prefs) {
+        return Math.max(MIN_TRACKBALL_SIZE, Math.min(MAX_TRACKBALL_SIZE, prefs.getInt(TRACKBALL_SIZE, DEFAULT_TRACKBALL_SIZE)));
+    }
+    static void saveTrackballSize(SharedPreferences prefs, int size) {
+        prefs.edit().putInt(TRACKBALL_SIZE, Math.max(MIN_TRACKBALL_SIZE, Math.min(MAX_TRACKBALL_SIZE, size))).apply();
     }
     static int trackballMode(SharedPreferences prefs) {
         int mode = prefs.getInt(TRACKBALL_MODE, TRACKBALL_AUTO);

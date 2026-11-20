@@ -16,7 +16,7 @@ import io.github.tachyonagnes.foldreader.prototype.R;
 
 /** An edge-mounted divider grip and an independently positioned reading trackball. */
 final class FixedSplitControls extends FrameLayout {
-    static final float DIVIDER_DP = 2.5f, BALL_RADIUS_DP = 14;
+    static final float DIVIDER_DP = 2.5f;
     private final ReaderUi ui;
     private final ReaderMagnifier reader;
     private final SharedPreferences preferences;
@@ -41,6 +41,8 @@ final class FixedSplitControls extends FrameLayout {
     }
     void setPaper(int left, int right) { leftPaper = left; rightPaper = right; invalidate(); }
     void stopReading() { navigator.trackball.stop(); }
+    void resizeGrip() { navigator.trackball.stop(); requestLayout(); navigator.invalidate(); }
+    void startGripPlacement() { navigator.trackball.stop(); navigator.trackball.togglePlacement(); }
     void setDivider(float y, boolean top, int left, int insetTop, int right, int bottom) {
         if (seamTop == y && atTop == top && left == safeLeft && insetTop == safeTop && right == safeRight && bottom == safeBottom) return;
         seamTop = y; atTop = top; safeLeft = left; safeTop = insetTop; safeRight = right; safeBottom = bottom;
@@ -48,7 +50,7 @@ final class FixedSplitControls extends FrameLayout {
     }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
-        int hit = Math.max(1, Math.min(ui.dp(48), Math.min(width, height)));
+        int hit = Math.max(1, Math.min(ui.dp(Math.max(48, LensSizePreferences.trackballSize(preferences) + 8)), Math.min(width, height)));
         int spec = MeasureSpec.makeMeasureSpec(hit, MeasureSpec.EXACTLY);
         divider.measure(spec, spec); navigator.measure(spec, spec);
         setMeasuredDimension(width, height);
@@ -175,7 +177,8 @@ final class FixedSplitControls extends FrameLayout {
         @Override protected void drawableStateChanged() { super.drawableStateChanged(); invalidate(); }
         @Override protected void onDraw(Canvas canvas) {
             float x = getWidth() / 2f, y = getHeight() / 2f;
-            float radius = ui.dp(round ? BALL_RADIUS_DP : 6);
+            float radius = round ? Math.min(ui.dp(LensSizePreferences.trackballSize(preferences) / 2f),
+                    Math.max(1, getWidth() / 2f - ui.dp(2))) : ui.dp(6);
             if (isPressed() || isFocused()) {
                 paint.setColor((ui.primary & 0x00ffffff) | 0x35000000);
                 canvas.drawCircle(x, y, radius + ui.dp(4), paint);

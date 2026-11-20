@@ -84,6 +84,7 @@ public final class MainActivity extends Activity {
     private LinearLayout pdfOptions;
     private TextSettingsView textOptions;
     private ImageButton settingsToggle;
+    private Button positionGripButton;
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
     private boolean pullingMagnifier;
@@ -366,6 +367,22 @@ public final class MainActivity extends Activity {
                 LensSizePreferences.trackballFlick(preferences), value -> LensSizePreferences.saveTrackballFlick(preferences, value));
         addTrackballSlider(settingsPanel, "圆柄移动速度", "数值越高，轻推时移动越快",
                 LensSizePreferences.trackballSpeed(preferences), value -> LensSizePreferences.saveTrackballSpeed(preferences, value));
+        int sizeRange = LensSizePreferences.MAX_TRACKBALL_SIZE - LensSizePreferences.MIN_TRACKBALL_SIZE;
+        int sizeProgress = Math.round((LensSizePreferences.trackballSize(preferences) - LensSizePreferences.MIN_TRACKBALL_SIZE) * 100f / sizeRange);
+        addTrackballSlider(settingsPanel, "圆柄大小", "数值越高，圆柄越大", sizeProgress, value -> {
+            LensSizePreferences.saveTrackballSize(preferences, LensSizePreferences.MIN_TRACKBALL_SIZE + Math.round(value * sizeRange / 100f));
+            if (magnifier != null) magnifier.trackballSizeChanged();
+        });
+        positionGripButton = ui.button("调整圆柄位置", false);
+        positionGripButton.setOnClickListener(view -> {
+            if (magnifier == null || !magnifier.usesScreenWidth()) return;
+            setControlsVisible(false);
+            magnifier.positionTrackball();
+        });
+        LinearLayout.LayoutParams gripPositionParams = new LinearLayout.LayoutParams(-1, -2);
+        gripPositionParams.topMargin = dp(8); settingsPanel.addView(positionGripButton, gripPositionParams);
+        TextView positionHint = ui.text("开启顶部或底部放大区后，可拖动圆柄到顺手的位置。", 13, false);
+        positionHint.setPadding(0, dp(8), 0, 0); settingsPanel.addView(positionHint);
         settingsPanel.addView(turnOptions);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             // Transient system bars must not resize the book or cancel a turn.
@@ -429,6 +446,7 @@ public final class MainActivity extends Activity {
         controls.animate().cancel(); controls.setAlpha(1); controls.setTranslationY(0);
         controls.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
+            positionGripButton.setEnabled(magnifier != null && magnifier.usesScreenWidth());
             if (!pageScrub.active()) seekTouching = false;
             controlsScroll.smoothScrollTo(0, 0);
             if (ValueAnimator.areAnimatorsEnabled()) {

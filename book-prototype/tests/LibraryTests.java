@@ -11,6 +11,16 @@ public final class LibraryTests {
     private static void yes(boolean value) { checks++; if (!value) throw new AssertionError("check " + checks); }
     public static void main(String[] args) throws Exception {
         FakePrefs lens = new FakePrefs();
+        FakePrefs previousTrackball = new FakePrefs();
+        previousTrackball.edit().putInt("lens.trackball.flickSensitivity", 88).putInt("lens.trackball.moveSpeed", 100).apply();
+        yes(LensSizePreferences.trackballFlick(previousTrackball) == 50 && LensSizePreferences.trackballSpeed(previousTrackball) == 50);
+        previousTrackball.edit().putInt("lens.trackball.flickSensitivity", 30).putInt("lens.trackball.moveSpeed", 40).apply();
+        yes(LensSizePreferences.trackballFlick(previousTrackball) == 20 && LensSizePreferences.trackballSpeed(previousTrackball) == 20);
+        yes(LensSizePreferences.trackballSize(lens) == 42);
+        LensSizePreferences.saveTrackballSize(lens, 5);
+        yes(LensSizePreferences.trackballSize(lens) == 28);
+        LensSizePreferences.saveTrackballSize(lens, 100);
+        yes(LensSizePreferences.trackballSize(lens) == 70);
         yes(LensSizePreferences.trackballFlick(lens) == 50 && LensSizePreferences.trackballSpeed(lens) == 50);
         LensSizePreferences.saveTrackballFlick(lens, 80);
         LensSizePreferences.saveTrackballSpeed(lens, 20);

@@ -5,7 +5,8 @@ package io.github.tachyonagnes.foldreader;
 final class TrackballMotion {
     private TrackballMotion() { }
     static int flick(float dx, float dy, float vx, float vy, int sensitivity) {
-        float threshold = Math.max(.25f, 1 - Math.max(0, Math.min(100, sensitivity)) / 100f);
+        int value = Math.max(0, Math.min(100, sensitivity));
+        float threshold = value <= 50 ? 1 - value * .015f : .25f - (value - 50) * .0025f;
         if (Math.abs(dx) < 24 * threshold || Math.abs(dx) < Math.abs(dy) * 2 ||
                 Math.abs(vx) < 350 * threshold || Math.abs(vx) < Math.abs(vy) * 2 ||
                 Math.signum(vx) != Math.signum(dx)) return 0;
@@ -13,7 +14,7 @@ final class TrackballMotion {
     }
     static float speed(float displacement, int sensitivity) {
         float travel = Math.min(26, Math.abs(displacement) - 3);
-        float multiplier = .5f + Math.max(0, Math.min(100, sensitivity)) / 100f;
+        float multiplier = .5f + Math.max(0, Math.min(100, sensitivity)) / 50f;
         return travel <= 0 ? 0 : multiplier * Math.copySign(6 + 1.25f * travel + .08f * travel * travel, displacement);
     }
 }

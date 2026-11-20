@@ -344,3 +344,9 @@ The Android emulator stalled during graphics initialization and no device was at
 Host tests cover the saved settings, their limits, default flick thresholds, diagonal rejection, reversed velocity and the movement speed range. At the default setting, a horizontal flick requires 12 dp and 175 dp/s, half of the previous release's thresholds. A slider adjusts both thresholds while retaining the directional checks. A second slider independently adjusts held movement speed from 0.5× to 1.5×, with the former speed at its midpoint.
 
 The package builds with versionCode 29 and the existing signing key. No Android device was attached for this release, so the slider UI and physical trackball feel remain unverified on Find N5.
+
+## v0.1.29 trackball adjustment (2026-11-21)
+
+Host tests verify that the previous horizontal setting 88 and movement speed 100 both map to 50, and that previous lower settings preserve their effective thresholds and speeds within integer rounding. The default trackball diameter is 42 dp, 50% larger than the previous 28 dp. The persisted size is bounded from 28 to 70 dp. Gesture, preference, geometry and magnifier painter tests passed.
+
+The package builds with versionCode 30 and the existing signing key. No Android device was attached, so the resized control, position editor, upgrade installation and Find N5 touch feel remain unverified on device.

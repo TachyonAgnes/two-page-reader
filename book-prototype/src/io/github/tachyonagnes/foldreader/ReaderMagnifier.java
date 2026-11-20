@@ -134,6 +134,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         splitControls.stopReading(); selectedSide = 0; atReadingEdge = false; turnDirection = 0;
         layoutLens();
     }
+    void trackballSizeChanged() { splitControls.resizeGrip(); }
+    void positionTrackball() { splitControls.startGripPlacement(); }
     private void zoomFixed(float factor, float focusX, float focusY) {
         if (!freeTrackball() || source == null || !Float.isFinite(factor) || factor <= 0) return;
         float nextZoom = SplitViewport.freeZoom(activeZoom * factor, display.getWidth(), display.getHeight(), bookWidth, bookHeight);
