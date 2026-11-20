@@ -7,6 +7,10 @@ final class SplitViewport {
     /** The source always covers half the physical reader width and is enlarged uniformly by 2×. */
     static float sourceWidth(float screenWidth) { return Math.max(1, screenWidth) / 2f; }
     static float fixedZoom() { return 2f; }
+    static float freeZoom(float desired, float width, float height, float bookWidth, float bookHeight) {
+        float minimum = Math.max(1, Math.max(width / Math.max(1, bookWidth), height / Math.max(1, bookHeight)));
+        return Math.max(minimum, Math.min(4, desired));
+    }
     static float maxFilledPanelHeight(float rootHeight, float safeTop, float safeBottom, float divider, float minimumBookHeight, float zoom) {
         float available = Math.max(1, rootHeight - safeTop - safeBottom - divider);
         float minBook = Math.min(Math.max(1, minimumBookHeight), Math.max(1, available / 2));

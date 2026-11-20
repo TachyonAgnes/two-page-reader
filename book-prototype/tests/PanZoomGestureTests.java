@@ -13,6 +13,23 @@ public final class PanZoomGestureTests {
         return new MotionEvent(action,index,ids,xs,ys,factor);
     }
     public static void main(String[] args) {
+        yes(TrackballMotion.flick(40, 4, 500, 20) == 1);
+        yes(TrackballMotion.flick(-40, 4, -500, 20) == -1);
+        yes(TrackballMotion.flick(40, 25, 500, 20) == 0);
+        yes(TrackballMotion.flick(40, 4, 120, 20) == 0);
+        yes(TrackballMotion.flick(15, 2, 700, 20) == 0);
+        yes(TrackballMotion.flick(40, 3, -500, 10) == 0);
+        yes(TrackballMotion.speed(2) == 0 && TrackballMotion.speed(-2) == 0);
+        yes(TrackballMotion.speed(8) > 0 && TrackballMotion.speed(-8) < 0);
+        yes(TrackballMotion.speed(20) > TrackballMotion.speed(8));
+        MagnifierTarget leftLeaf = new MagnifierTarget(0, 300, 500, 100);
+        yes(leftLeaf.atSide(false, 0, 1000) && !leftLeaf.atSide(true, 0, 1000));
+        MagnifierTarget rightLeaf = new MagnifierTarget(500, 200, 500, 100);
+        yes(rightLeaf.atSide(true, 0, 1000) && !rightLeaf.atSide(false, 0, 1000));
+        near(SplitViewport.freeZoom(2, 1000, 300, 1000, 1200), 2);
+        near(SplitViewport.freeZoom(.5f, 1000, 300, 1000, 1200), 1);
+        near(SplitViewport.freeZoom(5, 1000, 300, 1000, 1200), 4);
+        near(SplitViewport.freeZoom(1, 1000, 750, 1000, 500), 1.5f);
         View view = new View(); final boolean[] locked = {false}; view.parent = value -> locked[0] = value;
         final float[] pan = {0,0}, scale = {0,0,0}; final int[] scaleCount = {0};
         PanZoomGesture gesture = new PanZoomGesture(view, new Context(), new PanZoomGesture.Target() {

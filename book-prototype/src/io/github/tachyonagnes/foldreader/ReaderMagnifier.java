@@ -49,6 +49,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private int bookLeft, bookTop, bookWidth, bookHeight, safeLeft, safeTop, safeRight, safeBottom;
     private boolean closed;
     private static final float ZOOM = SplitViewport.fixedZoom();
+    private float freeZoom = ZOOM, activeZoom = ZOOM;
     private float preferredWidth, preferredHeight, resizeWidth, resizeHeight, resizePreferredWidth, resizePreferredHeight;
     private int positionMode;
     private int committedMode;
@@ -117,8 +118,40 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     void selectSourceSide(boolean right) {
         if (source == null || closed) return;
+        if (!snapshot.single && (snapshot.left < 0 || snapshot.right < 0)) right = snapshot.right >= 0;
+        if (source.atSide(right, bookLeft, bookWidth)) return;
         turnDirection = 0; selectedSide = right ? 1 : -1; atReadingEdge = true;
         layoutLens();
+    }
+    boolean freeTrackball() {
+        int mode = LensSizePreferences.trackballMode(preferences);
+        return mode == LensSizePreferences.TRACKBALL_FREE ||
+                mode == LensSizePreferences.TRACKBALL_AUTO && snapshot.single;
+    }
+    void trackballModeChanged() {
+        splitControls.stopReading(); selectedSide = 0; atReadingEdge = false; turnDirection = 0;
+        layoutLens();
+    }
+    private void zoomFixed(float factor, float focusX, float focusY) {
+        if (!freeTrackball() || source == null || !Float.isFinite(factor) || factor <= 0) return;
+        float nextZoom = SplitViewport.freeZoom(activeZoom * factor, display.getWidth(), display.getHeight(), bookWidth, bookHeight);
+        float x = source.left + focusX / activeZoom;
+        float y = source.top + focusY / activeZoom;
+        freeZoom = nextZoom; selectedSide = 0; atReadingEdge = false; turnDirection = 0;
+        geometry.aim(x - focusX / nextZoom + display.getWidth() / (2 * nextZoom),
+                y - focusY / nextZoom + display.getHeight() / (2 * nextZoom));
+        layoutLens();
+    }
+    boolean scrollSourceFree(float dx, float dy) {
+        if (source == null || closed || positionMode == LensGeometry.FLOATING) return false;
+        MagnifierTarget next = new MagnifierTarget(source.left + dx / activeZoom, source.top + dy / activeZoom,
+                source.width, source.height).inside(bookLeft, bookTop, bookWidth, bookHeight);
+        if (next.left == source.left && next.top == source.top) return false;
+        source = next; turnDirection = 0; selectedSide = 0; atReadingEdge = false;
+        geometry.aim(source.centerX(), source.centerY());
+        targetArea.setTranslationX(source.left - (targetArea.getLayoutParams().width - source.width) / 2f);
+        targetArea.setTranslationY(source.top - (targetArea.getLayoutParams().height - source.height) / 2f);
+        display.invalidate(); return true;
     }
     boolean scrollSource(float displayDistance) {
         if (source == null || closed || positionMode == LensGeometry.FLOATING || displayDistance == 0) return false;
@@ -257,7 +290,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float[] area = lensArea(rootWidth, rootHeight);
         int width = Math.max(1, Math.round(area[2])), height = Math.max(1, Math.round(area[3]));
         boolean fixed = positionMode != LensGeometry.FLOATING;
-        float sourceWidth = fixed ? SplitViewport.sourceWidth(width) : width / ZOOM, sourceHeight = height / ZOOM;
+        activeZoom = fixed && freeTrackball() ? SplitViewport.freeZoom(freeZoom, width, height, bookWidth, bookHeight) : ZOOM;
+        float sourceWidth = width / activeZoom, sourceHeight = height / activeZoom;
         boolean anchored = turnDirection != 0 && (turnLeft >= 0 || turnRight >= 0) && snapshot.left == turnLeft && snapshot.right == turnRight;
         float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
         if (anchored) {
@@ -335,7 +369,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         LinearLayout content = new LinearLayout(getContext()); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(8));
         ScrollView scroll = new ScrollView(getContext()); scroll.setVerticalScrollBarEnabled(false); scroll.addView(content);
-        TextView hint = ui.text("按住圆柄上下轻推可持续滚动，向右拨到右页开头，向左拨到左页末尾。双击圆柄后可拖到顺手的位置。", 14, false); content.addView(hint);
+        TextView hint = ui.text("按住圆柄轻推可持续移动。双页模式下左右快拨切换书页，双击圆柄后可拖到顺手的位置。", 14, false); content.addView(hint);
         ui.section(content, "显示方式");
         ReaderUi.Choices modes = ui.choices(new String[] {"悬浮", "顶部固定", "底部固定"}, positionMode); content.addView(modes);
         LinearLayout widthOptions = new LinearLayout(getContext()); widthOptions.setOrientation(LinearLayout.VERTICAL); content.addView(widthOptions);
@@ -466,16 +500,23 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         });
     }
     private void drawSource(Canvas canvas, Paint paint) {
-        MagnifierPainter.draw(canvas, paint, ui.ground, ZOOM, source.left - bookLeft, source.top - bookTop,
+        MagnifierPainter.draw(canvas, paint, ui.ground, activeZoom, source.left - bookLeft, source.top - bookTop,
                 bookWidth, bookHeight, snapshot.single, snapshot.ratio, snapshot.left, snapshot.right, pages::page);
     }
     /** The entire fixed band is the output surface. Its origin maps to the marked rectangle's top-left. */
     private final class FixedDisplay extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final LensGesture gesture = dragToAim(this);
+        private final PanZoomGesture freeGesture;
         FixedDisplay(Context context) {
             super(context); setFocusable(true);
-            setContentDescription("固定放大区，双倍显示书页虚线框内的内容。");
+            freeGesture = new PanZoomGesture(this, context, new PanZoomGesture.Target() {
+                @Override public void pan(float dx, float dy) {
+                    if (dx != 0 || dy != 0) aim(geometry.targetX() + dx, geometry.targetY() + dy);
+                }
+                @Override public void zoom(float factor, float x, float y) { zoomFixed(factor, x, y); }
+            });
+            setContentDescription("固定放大区，显示书页虚线框内的内容，自由模式下可双指缩放。");
         }
         @Override protected void onDraw(Canvas canvas) {
             if (closed || source == null) return;
@@ -484,7 +525,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             drawSource(canvas, paint);
             canvas.restore();
         }
-        @Override public boolean onTouchEvent(MotionEvent event) { return gesture.touch(event); }
+        @Override public boolean onTouchEvent(MotionEvent event) { return freeTrackball() ? freeGesture.touch(event) : gesture.touch(event); }
         @Override public boolean performClick() { super.performClick(); return true; }
     }
     private final class LensView extends View {

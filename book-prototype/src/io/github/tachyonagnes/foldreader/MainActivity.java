@@ -101,7 +101,8 @@ public final class MainActivity extends Activity {
     private PdfSectionsDialog sectionsDialog;
     private PdfFilterDialog filterDialog;
     private AlertDialog pageDialog;
-    private ScrollView controls;
+    private LinearLayout controls;
+    private ScrollView controlsScroll;
     private LinearLayout loadingNotice;
     private SharedPreferences preferences;
     private LibraryStore library;
@@ -164,24 +165,28 @@ public final class MainActivity extends Activity {
             @Override public void onFrameLost() { waitForReadyFrame(); }
         });
         root.addView(book, new FrameLayout.LayoutParams(-1, -1));
-        controls = new ScrollView(this); controls.setBackground(ui.shape(ui.surface, 16)); controls.setVisibility(View.GONE);
-        controls.setElevation(dp(8)); controls.setClipToOutline(true); controls.setVerticalScrollBarEnabled(false);
+        controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setBackground(ui.shape(ui.surface, 16)); controls.setVisibility(View.GONE);
+        controls.setElevation(dp(8)); controls.setClipToOutline(true);
         controls.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> { positionJumpReturn(); positionPagePreview(); });
-        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(20), dp(12), dp(20), dp(12)); panel.setClickable(true);
-        controls.addView(panel, new ScrollView.LayoutParams(-1, -2));
         root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         root.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) { updateBookBounds(); updateChromeBounds(); }
         });
         LinearLayout top = row();
+        top.setPadding(dp(20), dp(12), dp(20), 0);
         title = ui.text("折页", 18, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         ImageButton open = ui.icon("open", "返回书库"); open.setOnClickListener(view -> {
             Intent request = new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(request); finish();
         }); addIcon(top, open, true);
-        ImageButton close = ui.icon("close", "收起阅读工具"); close.setOnClickListener(view -> setControlsVisible(false)); addIcon(top, close, true); panel.addView(top);
+        ImageButton close = ui.icon("close", "收起阅读工具"); close.setOnClickListener(view -> setControlsVisible(false)); addIcon(top, close, true); controls.addView(top);
+        controlsScroll = new ScrollView(this); controlsScroll.setVerticalScrollBarEnabled(false);
+        controls.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), 0, dp(20), dp(12)); panel.setClickable(true);
+        controlsScroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
         readingProgress = new SeekBar(this);
         readingProgress.setProgressTintList(ColorStateList.valueOf(ui.primary)); readingProgress.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
         readingProgress.setThumbTintList(ColorStateList.valueOf(ui.primary)); readingProgress.setSplitTrack(false); readingProgress.setKeyProgressIncrement(1);
@@ -307,7 +312,8 @@ public final class MainActivity extends Activity {
                 preferences.edit().putInt("orientation", value).apply(); applyOrientation();
             }
         });
-        ui.section(settingsPanel, "翻页灵敏度");
+        LinearLayout turnOptions = new LinearLayout(this); turnOptions.setOrientation(LinearLayout.VERTICAL);
+        ui.section(turnOptions, "翻页灵敏度");
         LinearLayout sensitivityRow = row();
         ImageButton lessSensitive = ui.icon("minus", "降低翻页灵敏度"); sensitivityRow.addView(lessSensitive);
         SeekBar sensitivity = new SeekBar(this); sensitivity.setMax(100); sensitivity.setKeyProgressIncrement(1);
@@ -316,8 +322,8 @@ public final class MainActivity extends Activity {
         sensitivity.setThumbTintList(ColorStateList.valueOf(ui.primary)); sensitivity.setSplitTrack(false);
         LinearLayout.LayoutParams sensitivityParams = new LinearLayout.LayoutParams(0, dp(48), 1); sensitivityParams.setMargins(dp(8), 0, dp(8), 0);
         sensitivityRow.addView(sensitivity, sensitivityParams);
-        ImageButton moreSensitive = ui.icon("plus", "提高翻页灵敏度"); sensitivityRow.addView(moreSensitive); settingsPanel.addView(sensitivityRow);
-        TextView sensitivityValue = ui.text("", 13, false); settingsPanel.addView(sensitivityValue);
+        ImageButton moreSensitive = ui.icon("plus", "提高翻页灵敏度"); sensitivityRow.addView(moreSensitive); turnOptions.addView(sensitivityRow);
+        TextView sensitivityValue = ui.text("", 13, false); turnOptions.addView(sensitivityValue);
         Runnable updateSensitivity = () -> {
             int value = sensitivity.getProgress(); sensitivityValue.setText("当前 " + value + " / 100 · 越高，短距离滑动越容易翻页");
             sensitivity.setContentDescription("翻页灵敏度，" + value + "，越高越容易翻页");
@@ -347,7 +353,16 @@ public final class MainActivity extends Activity {
         });
         settingsPanel.addView(textOptions);
         textOptions.setVisibility(View.GONE);
-        Button demo = button("打开翻书示例"); demo.setOnClickListener(view -> openDocument(null, false)); settingsPanel.addView(demo, new LinearLayout.LayoutParams(-1, -2));
+        ui.section(settingsPanel, "阅读圆柄");
+        ReaderUi.Choices trackballMode = ui.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences));
+        settingsPanel.addView(trackballMode);
+        TextView trackballHelp = ui.text("自动模式在单页时自由移动，双页时左右快拨切换书页。", 13, false);
+        trackballHelp.setPadding(0, dp(8), 0, 0); settingsPanel.addView(trackballHelp);
+        trackballMode.setOnCheckedChangeListener((group, id) -> {
+            LensSizePreferences.saveTrackballMode(preferences, trackballMode.selected());
+            if (magnifier != null) magnifier.trackballModeChanged();
+        });
+        settingsPanel.addView(turnOptions);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             // Transient system bars must not resize the book or cancel a turn.
             int left = 0, topInset = 0, right = 0, bottom = 0;
@@ -411,7 +426,7 @@ public final class MainActivity extends Activity {
         controls.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
             if (!pageScrub.active()) seekTouching = false;
-            controls.smoothScrollTo(0, 0);
+            controlsScroll.smoothScrollTo(0, 0);
             if (ValueAnimator.areAnimatorsEnabled()) {
                 controls.setAlpha(0); controls.setTranslationY(dp(12));
                 controls.animate().alpha(1).translationY(0).setDuration(160).start();
@@ -517,7 +532,7 @@ public final class MainActivity extends Activity {
             created = new ReaderMagnifier(this, preferences, snapshot, book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(),
                     safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged);
             readerRoot.setMotionEventSplittingEnabled(false);
-            created.setElevation(dp(20)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
+            created.setElevation(dp(7)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
             if (created.usesScreenWidth()) magnifierSplitChanged();
             updateMagnifierButton();
             prepareMagnifier(created, snapshot);

@@ -332,3 +332,9 @@ With 10% PDF header and footer sections, a rightward command on the top split pu
 One 12 dp downward move followed by a stationary hold moved the dashed corner from y = 87 to 100 and then 119 in successive bottom-split screenshots. An upward deflection on the same press reversed the motion. Returning to the center and lifting the finger each stopped motion in both placements. The device regression uses raw press/move/release events and measures the marker between events.
 
 The host suites passed, including the 72,000 magnifier-painter pixel checks and 64 library and preference assertions. Android accepted the signed update over v0.1.25. The APK is versionCode 27, versionName `0.1.26-prototype`, 193,693 bytes, with SHA-256 `1834441642c60d2fe4027e498bcf45cc06d9f6020d61540352b5f35b361de784`. APK v2 and v3 signatures use the existing certificate. Physical Find N5 testing is pending.
+
+## v0.1.27 reading controls (2026-11-21)
+
+The Android package was rebuilt with versionCode 28 and the existing signing key. Host checks passed for page geometry, gesture thresholds, reader preferences, PDF sections and filtering, reflow layout, and actual magnifier painter pixels at 1×, 2× and 4×. The device regression script was updated for the faster horizontal flick.
+
+The Android emulator stalled during graphics initialization and no device was attached. The updated menu, trackball feel, pinch gesture, upgrade installation, and Find N5 layout therefore still need on-device verification.

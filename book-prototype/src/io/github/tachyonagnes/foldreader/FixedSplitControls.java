@@ -37,7 +37,7 @@ final class FixedSplitControls extends FrameLayout {
         divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度，长按关闭");
         divider.setOnClickListener(view -> reader.switchSplitEdge());
         divider.setOnLongClickListener(view -> { close.run(); return true; });
-        navigator.setContentDescription("阅读圆柄，按住上下轻推持续滚动，向右到右页开头，向左到左页末尾，双击后拖动可移位");
+        navigator.setContentDescription("阅读圆柄，按住轻推持续移动，双页模式左右快拨切换书页，双击后拖动可移位");
     }
     void setPaper(int left, int right) { leftPaper = left; rightPaper = right; invalidate(); }
     void stopReading() { navigator.trackball.stop(); }
@@ -181,8 +181,8 @@ final class FixedSplitControls extends FrameLayout {
                 canvas.drawCircle(x, y, radius + ui.dp(4), paint);
             }
             if (round) {
-                paint.setColor(ui.primary); canvas.drawCircle(x, y, radius, paint);
-                paint.setColor(ui.surface); canvas.drawCircle(x, y, radius - ui.dp(1.5f), paint);
+                paint.setColor((ui.primary & 0x00ffffff) | 0xb0000000); canvas.drawCircle(x, y, radius, paint);
+                paint.setColor((ui.surface & 0x00ffffff) | 0x99000000); canvas.drawCircle(x, y, radius - ui.dp(1.5f), paint);
                 paint.setColor(ui.primary);
                 if (trackball.isPlacing()) {
                     float arm = ui.dp(6); paint.setStrokeWidth(ui.dp(2));
@@ -206,8 +206,8 @@ final class FixedSplitControls extends FrameLayout {
             info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, round ? "向上阅读" : "上移分隔线"));
             info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, round ? "向下阅读" : "下移分隔线"));
             if (round) {
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, "跳到左页正文末尾"));
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, "跳到右页正文开头"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, reader.freeTrackball() ? "向左移动" : "跳到左页正文末尾"));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, reader.freeTrackball() ? "向右移动" : "跳到右页正文开头"));
             }
         }
         private boolean step(int action) {
@@ -219,11 +219,15 @@ final class FixedSplitControls extends FrameLayout {
                 moveGrip(getTranslationX() + dx * ui.dp(24), getTranslationY() + dy * ui.dp(24)); return true;
             }
             if (round && (action == R.id.lens_target_left || action == R.id.lens_target_right)) {
-                reader.selectSourceSide(action == R.id.lens_target_right); return true;
+                boolean right = action == R.id.lens_target_right;
+                if (reader.freeTrackball()) reader.scrollSourceFree(ui.dp(right ? 32 : -32), 0);
+                else reader.selectSourceSide(right);
+                return true;
             }
             if (action != R.id.lens_target_up && action != R.id.lens_target_down) return false;
             int dy = ui.dp(action == R.id.lens_target_up ? -32 : 32);
-            if (round) reader.scrollSource(dy);
+            if (round && reader.freeTrackball()) reader.scrollSourceFree(0, dy);
+            else if (round) reader.scrollSource(dy);
             else { reader.beginSplitResize(); reader.resizeSplit(dy); reader.endSplitResize(true); }
             return true;
         }

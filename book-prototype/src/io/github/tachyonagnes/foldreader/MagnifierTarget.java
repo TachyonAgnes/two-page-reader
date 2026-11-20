@@ -11,6 +11,9 @@ final class MagnifierTarget {
     float bottom() { return top + height; }
     float centerX() { return left + width / 2f; }
     float centerY() { return top + height / 2f; }
+    boolean atSide(boolean right, float bookLeft, float bookWidth) {
+        return right ? right() >= bookLeft + bookWidth - 1 : left <= bookLeft + 1;
+    }
     static MagnifierTarget atCenter(float x, float y, float width, float height) {
         return new MagnifierTarget(x - width / 2f, y - height / 2f, width, height);
     }

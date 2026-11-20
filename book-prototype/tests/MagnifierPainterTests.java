@@ -25,6 +25,17 @@ public final class MagnifierPainterTests {
                 verify(display.getPixel(x, y) == pixel(page, localX, sampleY));
             }
         }
-        System.out.println("PASS " + checks + " actual magnifier-painter pixels: full width, 2x, left/right and spine");
+        for (int zoom : new int[] {1, 4}) {
+            int sourceLeft = 60, sourceTop = 30;
+            Bitmap display = new Bitmap(80, 40);
+            MagnifierPainter.draw(new Canvas(display), new Paint(), 0xfffefefe, zoom, sourceLeft, sourceTop,
+                    200, 140, false, 0, 1, 2, page -> page == 1 ? left : right);
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 80; x++) {
+                int sampleX = sourceLeft + x / zoom, sampleY = sourceTop + y / zoom;
+                int page = sampleX < 100 ? 1 : 2;
+                verify(display.getPixel(x, y) == pixel(page, sampleX % 100, sampleY));
+            }
+        }
+        System.out.println("PASS " + checks + " magnifier-painter pixels across 1x, 2x and 4x");
     }
 }

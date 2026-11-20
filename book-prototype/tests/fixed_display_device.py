@@ -114,7 +114,7 @@ def main():
                   f"display {(dx,dy,dr,db)}, mean grayscale difference {difference:.2f}")
 
         def move_reading_grip(dx, dy):
-            drag(find(nodes(), "阅读圆柄"), dx, dy)
+            drag(find(nodes(), "阅读圆柄"), dx, dy, 100)
             result = nodes()
             assert find(result, "原创示例").attrib["content-desc"] == initial
             return bounds(find(result, "放大区域，拖动"))
@@ -128,11 +128,13 @@ def main():
 
         ball = find(nodes(), "阅读圆柄")
         gx, gy = center(ball)
-        rim = round(9 * density)
-        adb("shell", "input", "tap", gx - rim, gy)
-        assert bounds(find(nodes(), "放大区域，拖动")) == left
-        adb("shell", "input", "tap", gx + rim, gy)
+        assert move_reading_grip(step, 3) == again
+        slow = nodes()
+        drag(find(slow, "阅读圆柄"), -step, 0, 900)
         assert bounds(find(nodes(), "放大区域，拖动")) == again
+        diagonal = nodes()
+        drag(find(diagonal, "阅读圆柄"), -step, round(step * .75), 100)
+        assert bounds(find(nodes(), "放大区域，拖动"))[0] == again[0]
 
         def right_marker_y():
             # The demo leaves the outer paper margin empty. Read the dashed top-right corner

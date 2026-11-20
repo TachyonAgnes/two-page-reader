@@ -5,6 +5,15 @@ import android.content.SharedPreferences;
 
 /** Stores display preferences and the reading control's position, never the sampled text position. */
 final class LensSizePreferences {
+    static final int TRACKBALL_AUTO = 0, TRACKBALL_SPREAD = 1, TRACKBALL_FREE = 2;
+    private static final String TRACKBALL_MODE = "lens.trackball.mode";
+    static int trackballMode(SharedPreferences prefs) {
+        int mode = prefs.getInt(TRACKBALL_MODE, TRACKBALL_AUTO);
+        return mode >= TRACKBALL_AUTO && mode <= TRACKBALL_FREE ? mode : TRACKBALL_AUTO;
+    }
+    static void saveTrackballMode(SharedPreferences prefs, int mode) {
+        prefs.edit().putInt(TRACKBALL_MODE, mode).apply();
+    }
     static final float DEFAULT_WIDTH_DP = 280, DEFAULT_HEIGHT_DP = 180, MIN_DP = 96, MAX_DP = 1200;
     private static final String WIDTH = "lens.width.dp", HEIGHT = "lens.height.dp", MODE = "lens.mode", PAGE_WIDTH = "lens.pageWidth", SCREEN_WIDTH_V2 = "lens.screenWidthV2";
     private LensSizePreferences() { }
