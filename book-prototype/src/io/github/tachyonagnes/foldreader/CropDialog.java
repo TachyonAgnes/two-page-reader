@@ -60,18 +60,8 @@ public final class CropDialog {
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
         previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 160)));
         final int preferredHeight = Math.min(dp(activity, 640), Math.round(height * .75f));
-        LinearLayout editor = new LinearLayout(activity) {
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                // Keep the preview visible while controls scroll; shrink with short windows/IME.
-                int available = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED ? preferredHeight :
-                        Math.min(preferredHeight, MeasureSpec.getSize(heightSpec));
-                preview.getLayoutParams().height = Math.min(dp(activity, 200), Math.max(1, available / 4));
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY));
-            }
-        };
-        editor.setOrientation(LinearLayout.VERTICAL); editor.addView(previewPanel);
-        editor.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        editor.setFocusableInTouchMode(true); editor.requestFocus();
+        PreviewEditorLayout editor = new PreviewEditorLayout(activity, previewPanel, preview, scroll,
+                preferredHeight, dp(activity, 200), 4, vertical -> { preview.vertical = vertical; updatePreviewLabel(); preview.invalidate(); });
         ui.section(body, "裁边方式");
         mode = ui.choices(new String[] {"保留原页", "自动裁边", "手动裁边"}, initial.cropMode); body.addView(mode);
         manualFields = new LinearLayout(activity); manualFields.setOrientation(LinearLayout.VERTICAL); body.addView(manualFields);
@@ -210,11 +200,12 @@ public final class CropDialog {
     private void updatePreviewLabel() {
         String page = "第 " + (pageIndex + 1) + " 页 · " + ((pageIndex & 1) == 0 ? "奇数页" : "偶数页") + (previewMirrored ? "（镜像）" : "");
         String detail = previewStatus == 0 ? "预览加载中…" : previewStatus == 2 ? "预览暂不可用" :
-                sectionsEnabled ? "原页与裁后效果（不显示分离）" : "原页与裁后效果";
-        String label = page + "　/　" + detail;
+                preview.vertical ? "上：原页　下：裁后" : "左：原页　右：裁后";
+        String label = page + "\n" + detail + (sectionsEnabled && previewStatus == 1 ? "（不显示分离）" : "");
         if (!label.contentEquals(previewLabel.getText())) {
             previewLabel.setText(label);
-            preview.setContentDescription(page + "，裁边预览：左侧框内内容保留，右侧显示裁后单页");
+            preview.setContentDescription(page + (preview.vertical ? "，裁边预览：上方框内内容保留，下方显示裁后单页" :
+                    "，裁边预览：左侧框内内容保留，右侧显示裁后单页"));
         }
     }
     public boolean isOpen() { return !closed; }
@@ -230,13 +221,16 @@ public final class CropDialog {
         Bitmap image;
         PageLayout.Bounds detected = PageLayout.FULL, crop = PageLayout.FULL;
         float ratio;
+        boolean vertical;
         PreviewView(Context context) { super(context); setContentDescription("裁边预览：左侧框内内容保留，右侧显示裁后单页"); }
         void release() { if (image != null) { image.recycle(); image = null; } }
         @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas); if (image == null) return;
-            float half = getWidth() / 2f, gap = 8 * getResources().getDisplayMetrics().density;
-            float scale = Math.min((half - gap) / image.getWidth(), getHeight() / (float) image.getHeight());
-            float w = image.getWidth() * scale, h = image.getHeight() * scale, x = (half - gap - w) / 2, y = (getHeight() - h) / 2;
+            super.onDraw(canvas); if (image == null || getWidth() < 4 || getHeight() < 4) return;
+            float[] slots = PreviewLayout.slots(getWidth(), getHeight(), 8 * getResources().getDisplayMetrics().density, vertical);
+            float beforeWidth = slots[2] - slots[0], beforeHeight = slots[3] - slots[1];
+            float scale = Math.min(beforeWidth / image.getWidth(), beforeHeight / image.getHeight());
+            float w = image.getWidth() * scale, h = image.getHeight() * scale;
+            float x = slots[0] + (beforeWidth - w) / 2, y = slots[1] + (beforeHeight - h) / 2;
             RectF full = new RectF(x, y, x + w, y + h);
             paint.setColor(Color.WHITE); paint.setStyle(Paint.Style.FILL); canvas.drawBitmap(image, null, full, paint);
             RectF box = new RectF(x + crop.left * w, y + crop.top * h, x + crop.right * w, y + crop.bottom * h);
@@ -244,9 +238,10 @@ public final class CropDialog {
             canvas.drawRect(x, y, x + w, box.top, paint); canvas.drawRect(x, box.bottom, x + w, y + h, paint);
             canvas.drawRect(x, box.top, box.left, box.bottom, paint); canvas.drawRect(box.right, box.top, x + w, box.bottom, paint);
             paint.setColor(0xff335E49); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * getResources().getDisplayMetrics().density); canvas.drawRect(box, paint); paint.setStyle(Paint.Style.FILL);
-            float[] leaf = PageLayout.leaf(half - gap, getHeight(), true, ratio);
-            RectF target = new RectF(half + gap + (half - gap - leaf[0]) / 2, (getHeight() - leaf[1]) / 2,
-                    half + gap + (half - gap + leaf[0]) / 2, (getHeight() + leaf[1]) / 2);
+            float afterWidth = slots[6] - slots[4], afterHeight = slots[7] - slots[5];
+            float[] leaf = PageLayout.leaf(afterWidth, afterHeight, true, ratio);
+            float centerX = (slots[4] + slots[6]) / 2, centerY = (slots[5] + slots[7]) / 2;
+            RectF target = new RectF(centerX - leaf[0] / 2, centerY - leaf[1] / 2, centerX + leaf[0] / 2, centerY + leaf[1] / 2);
             paint.setColor(Color.WHITE); canvas.drawRect(target, paint);
             Rect src = new Rect(Math.round(crop.left * image.getWidth()), Math.round(crop.top * image.getHeight()),
                     Math.round(crop.right * image.getWidth()), Math.round(crop.bottom * image.getHeight()));

@@ -10,6 +10,15 @@ public final class LibraryTests {
     private static int checks;
     private static void yes(boolean value) { checks++; if (!value) throw new AssertionError("check " + checks); }
     public static void main(String[] args) throws Exception {
+        FakePrefs lens = new FakePrefs();
+        yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
+        LensSizePreferences.save(lens, 340, 160);
+        yes(LensSizePreferences.width(lens) == 340 && LensSizePreferences.height(lens) == 160);
+        yes(!lens.contains("lens.x") && !lens.contains("lens.y") && !lens.contains("lens.targetX") && !lens.contains("lens.targetY"));
+        LensSizePreferences.save(lens, Float.NaN, Float.POSITIVE_INFINITY);
+        yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
+        LensSizePreferences.save(lens, 1, 2000);
+        yes(LensSizePreferences.width(lens) == 96 && LensSizePreferences.height(lens) == 1200);
         FakePrefs pairing = new FakePrefs();
         yes(PagePairingPreferences.load(pairing, "content://a"));
         pairing.edit().putBoolean("cover", false).apply();

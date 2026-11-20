@@ -3,7 +3,7 @@ package io.github.tachyonagnes.foldreader;
 
 /** Remembers only the origin of a consecutive group of jumps, for a short idle period. */
 final class JumpHistory {
-    static final long IDLE_MS = 15_000;
+    static final long IDLE_MS = 5_000;
     static final class Origin {
         final int page, textOffset;
         Origin(int page, int textOffset) { this.page = page; this.textOffset = textOffset; }

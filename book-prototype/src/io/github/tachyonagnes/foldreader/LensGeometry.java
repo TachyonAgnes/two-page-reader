@@ -25,14 +25,22 @@ final class LensGeometry {
         float dx = x - clamp(x, r, width - r), dy = y - clamp(y, r, height - r);
         return dx * dx + dy * dy <= r * r;
     }
-    /** Returns lens left, top and side length. Target is not changed by lens clamping. */
-    float[] layout(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom, float preferred, float inset) {
+    /** Returns the independent space available to the lens after safe insets and its gap. */
+    static float[] available(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom, float inset) {
         float safeWidth = Math.max(1, rootWidth - safeLeft - safeRight), safeHeight = Math.max(1, rootHeight - safeTop - safeBottom);
         float gap = Math.max(0, Math.min(inset, Math.min(safeWidth, safeHeight) / 4));
-        float diameter = Math.max(1, Math.min(preferred, Math.min(safeWidth, safeHeight) - 2 * gap));
+        return new float[] {Math.max(1, safeWidth - 2 * gap), Math.max(1, safeHeight - 2 * gap), gap};
+    }
+    /** Returns lens left, top, width and height without changing the aim point. */
+    float[] layout(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom,
+                   float preferredWidth, float preferredHeight, float inset) {
+        float[] available = available(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, inset);
+        float gap = available[2];
+        float lensWidth = Math.max(1, Math.min(preferredWidth, available[0]));
+        float lensHeight = Math.max(1, Math.min(preferredHeight, available[1]));
         float minX = safeLeft + gap, minY = safeTop + gap;
-        float maxX = Math.max(minX, rootWidth - safeRight - gap - diameter), maxY = Math.max(minY, rootHeight - safeBottom - gap - diameter);
-        return new float[] {clamp(targetX - diameter / 2, minX, maxX), clamp(targetY - diameter / 2, minY, maxY), diameter};
+        float maxX = Math.max(minX, rootWidth - safeRight - gap - lensWidth), maxY = Math.max(minY, rootHeight - safeBottom - gap - lensHeight);
+        return new float[] {clamp(targetX - lensWidth / 2, minX, maxX), clamp(targetY - lensHeight / 2, minY, maxY), lensWidth, lensHeight};
     }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
 }

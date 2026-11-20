@@ -466,7 +466,7 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
         ReaderMagnifier created = null;
         try {
-            created = new ReaderMagnifier(this, snapshot, page.leftMargin, page.topMargin, book.getWidth(), book.getHeight(),
+            created = new ReaderMagnifier(this, preferences, snapshot, page.leftMargin, page.topMargin, book.getWidth(), book.getHeight(),
                     safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier);
             readerRoot.setMotionEventSplittingEnabled(false);
             created.setElevation(dp(20)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;

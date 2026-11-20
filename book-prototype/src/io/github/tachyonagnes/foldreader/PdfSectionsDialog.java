@@ -31,11 +31,13 @@ public final class PdfSectionsDialog {
     private final SectionSlider header, footer, headerTrim, footerTrim;
     private final PreviewView preview;
     private final TextView previewLabel;
+    private final int page;
+    private int previewStatus; // 0 loading, 1 ready, 2 failed.
     private volatile boolean closed;
 
     public PdfSectionsDialog(Activity activity, PdfPageSections.Settings initial, PageLayout.Settings cropSettings,
                              int width, int height, boolean single, String orientation, int page, Apply apply) {
-        ui = new ReaderUi(activity);
+        ui = new ReaderUi(activity); this.page = page;
         float viewportRatio = width / (single ? 1f : 2f) / Math.max(1, height);
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
@@ -47,15 +49,8 @@ public final class PdfSectionsDialog {
         body.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(12));
         ScrollView scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(body);
         int preferredHeight = Math.min(ui.dp(640), Math.round(height * .78f));
-        LinearLayout editor = new LinearLayout(activity) {
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int available = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED ? preferredHeight :
-                        Math.min(preferredHeight, MeasureSpec.getSize(heightSpec));
-                preview.getLayoutParams().height = Math.min(ui.dp(220), Math.max(1, available / 3));
-                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY));
-            }
-        };
-        editor.setOrientation(LinearLayout.VERTICAL); editor.addView(previewPanel); editor.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        PreviewEditorLayout editor = new PreviewEditorLayout(activity, previewPanel, preview, scroll, preferredHeight,
+                ui.dp(220), 3, vertical -> { preview.vertical = vertical; updatePreviewLabel(); preview.invalidate(); });
         text(activity, body, "仅用于本书 PDF · " + orientation + "设置，应用后生效。", 13);
         enabled = new CheckBox(activity); enabled.setText("启用页眉页脚分离"); enabled.setTextSize(15); enabled.setTextColor(ui.ink);
         enabled.setButtonTintList(ColorStateList.valueOf(ui.primary)); enabled.setMinHeight(ui.dp(48)); enabled.setChecked(initial.enabled); body.addView(enabled);
@@ -113,9 +108,16 @@ public final class PdfSectionsDialog {
     public void setPreview(PreparedPreview value) {
         if (closed) { value.image.recycle(); return; }
         preview.setImage(value);
-        previewLabel.setText("裁边后页面与切分线　/　调整后效果");
+        previewStatus = 1; updatePreviewLabel();
     }
-    public void previewFailed() { if (!closed) previewLabel.setText("预览暂不可用，可取消后重新打开"); }
+    public void previewFailed() { if (!closed) { previewStatus = 2; updatePreviewLabel(); } }
+    private void updatePreviewLabel() {
+        String text = previewStatus == 0 ? "正在加载第 " + page + " 页预览…" : previewStatus == 2 ? "预览暂不可用，可取消后重新打开" :
+                preview.vertical ? "上：切分线　下：调整后" : "左：切分线　右：调整后";
+        if (!text.contentEquals(previewLabel.getText())) previewLabel.setText(text);
+        preview.setContentDescription(preview.vertical ? "PDF 页眉页脚预览：上方绿色线为切分位置，下方为调整后的单页" :
+                "PDF 页眉页脚预览：左侧绿色线为切分位置，右侧为调整后的单页");
+    }
 
     private final class SectionSlider extends LinearLayout {
         final SeekBar seek;
@@ -160,6 +162,7 @@ public final class PdfSectionsDialog {
         private Rect source;
         private int paper = Color.WHITE;
         private boolean filtered;
+        private boolean vertical;
         private PdfPageSections.Settings sections = PdfPageSections.defaults();
         PreviewView(Context context, float viewportRatio, float customRatio, int accent) {
             super(context); this.viewportRatio = viewportRatio; this.customRatio = customRatio; this.accent = accent;
@@ -172,10 +175,10 @@ public final class PdfSectionsDialog {
         void release() { if (image != null) { image.recycle(); image = null; } }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (image == null || source == null || getWidth() < 4 || getHeight() < 4) return;
-            int gap = Math.max(1, Math.round(8 * getResources().getDisplayMetrics().density));
-            int column = Math.max(1, (getWidth() - gap * 3) / 2), availableHeight = Math.max(1, getHeight() - gap * 2);
-            PdfPageSections.Plan original = PdfPageSections.plan(source.width(), source.height(), column, availableHeight, PdfPageSections.defaults());
-            int originalX = gap + original.left, originalY = gap + (availableHeight - original.height) / 2;
+            float[] slots = PreviewLayout.slots(getWidth(), getHeight(), 8 * getResources().getDisplayMetrics().density, vertical);
+            int beforeWidth = Math.max(1, Math.round(slots[2] - slots[0])), beforeHeight = Math.max(1, Math.round(slots[3] - slots[1]));
+            PdfPageSections.Plan original = PdfPageSections.plan(source.width(), source.height(), beforeWidth, beforeHeight, PdfPageSections.defaults());
+            int originalX = Math.round(slots[0]) + original.left, originalY = Math.round(slots[1]) + (beforeHeight - original.height) / 2;
             Rect before = new Rect(originalX, originalY, originalX + original.width, originalY + original.height);
             paint.setColor(Color.WHITE); paint.setStyle(Paint.Style.FILL); canvas.drawBitmap(image, source, before, paint);
             if (sections.enabled) {
@@ -187,9 +190,10 @@ public final class PdfSectionsDialog {
                 if (sections.footerTrim > 0) canvas.drawLine(before.left, before.bottom - h * sections.footer * sections.footerTrim, before.right, before.bottom - h * sections.footer * sections.footerTrim, paint);
             }
             float ratio = sections.enabled || customRatio == 0 ? viewportRatio : customRatio;
-            float[] leaf = PageLayout.leaf(column, availableHeight, true, ratio);
-            int outW = Math.max(1, Math.min(column, Math.round(leaf[0]))), outH = Math.max(1, Math.min(availableHeight, Math.round(leaf[1])));
-            int outX = gap * 2 + column + (column - outW) / 2, outY = gap + (availableHeight - outH) / 2;
+            int afterWidth = Math.max(1, Math.round(slots[6] - slots[4])), afterHeight = Math.max(1, Math.round(slots[7] - slots[5]));
+            float[] leaf = PageLayout.leaf(afterWidth, afterHeight, true, ratio);
+            int outW = Math.max(1, Math.min(afterWidth, Math.round(leaf[0]))), outH = Math.max(1, Math.min(afterHeight, Math.round(leaf[1])));
+            int outX = Math.round(slots[4]) + (afterWidth - outW) / 2, outY = Math.round(slots[5]) + (afterHeight - outH) / 2;
             PdfSectionPainter.draw(canvas, image, source, new Rect(outX, outY, outX + outW, outY + outH), sections, sections.enabled || filtered ? paper : Color.WHITE);
         }
     }

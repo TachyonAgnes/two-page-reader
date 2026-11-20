@@ -87,6 +87,28 @@ public final class PanZoomGestureTests {
         lens.touch(event(2,0,new int[]{5,6},new float[]{0,210},new float[]{0,0},1)); near(zoom[0],5);
         lens.touch(event(2,0,new int[]{5,6},new float[]{0,200},new float[]{0,0},1)); near(zoom[0],5 * 200f/210);
         lens.touch(event(6,1,new int[]{5,6},new float[]{0,190},new float[]{0,0},1)); near(zoom[0],5 * 190f/210);
-        System.out.println("PASS " + checks + " pan, pinch and pointer-handoff checks");
+        View resizeView = new View(); final float[] resizeDelta = {0, 0}; final int[] resizeCalls = {0, 0, 0}; final boolean[] committed = {false};
+        LensResizeGesture resize = new LensResizeGesture(resizeView, 8, new LensResizeGesture.Target() {
+            public void begin() { resizeCalls[0]++; }
+            public void resize(float x, float y) { resizeDelta[0] = x; resizeDelta[1] = y; resizeCalls[1]++; }
+            public void finish(boolean commit) { committed[0] = commit; }
+            public void click() { resizeCalls[2]++; }
+        });
+        resize.touch(event(0,0,new int[]{1},new float[]{100},new float[]{100},1));
+        resize.touch(event(1,0,new int[]{1},new float[]{103},new float[]{101},1));
+        yes(resizeCalls[0] == 1 && resizeCalls[1] == 0 && resizeCalls[2] == 1 && !committed[0]);
+        resize.touch(event(0,0,new int[]{2},new float[]{100},new float[]{100},1));
+        resize.touch(event(2,0,new int[]{2},new float[]{120},new float[]{100},1)); near(resizeDelta[0],20); near(resizeDelta[1],0);
+        resize.touch(event(1,0,new int[]{2},new float[]{125},new float[]{115},1));
+        yes(committed[0] && resizeCalls[2] == 1); near(resizeDelta[0],25); near(resizeDelta[1],15);
+        resize.touch(event(0,0,new int[]{3},new float[]{100},new float[]{100},1));
+        resize.touch(event(2,0,new int[]{3},new float[]{100},new float[]{80},1)); near(resizeDelta[0],0); near(resizeDelta[1],-20);
+        resize.touch(event(3,0,new int[]{3},new float[]{100},new float[]{80},1)); yes(!committed[0] && resizeCalls[2] == 1);
+        resize.touch(event(0,0,new int[]{4},new float[]{50},new float[]{50},1));
+        resize.touch(event(5,1,new int[]{4,5},new float[]{50,90},new float[]{50,90},1));
+        resize.touch(event(6,0,new int[]{4,5},new float[]{62,90},new float[]{50,90},1));
+        yes(committed[0]); near(resizeDelta[0],12); near(resizeDelta[1],0);
+        resize.touch(event(1,0,new int[]{5},new float[]{90},new float[]{90},1)); yes(resizeCalls[2] == 1);
+        System.out.println("PASS " + checks + " pan, pinch, resizing and pointer-handoff checks");
     }
 }
