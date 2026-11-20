@@ -358,3 +358,11 @@ The package builds with versionCode 30 and the existing signing key. No Android 
 Host tests cover global and per-book pairing, PDF crop, filter and section defaults, book-specific overrides, resetting to the global default, separate orientation profiles and legacy partial records. The library, gesture, page geometry, PDF section and filter, reflow, preview layout and magnifier painter suites passed.
 
 The package builds with versionCode 31 and the existing signing key. No Android device was attached. The categorized settings layout, dialog interaction, upgrade installation and Find N5 display remain unverified on device.
+
+## v0.1.31 long landscape layout (2026-11-21)
+
+On an Android 15 emulator with a 2160 × 1080 viewport, the demo PDF displayed the fixed magnifier at (0, 0)–(698, 1080), with the spread at (702, 0)–(2160, 1080). Forward turns selected the left leaf's top edge, and backward turns selected the right leaf's bottom edge. The displayed pixels and marked rectangle matched after downsampling, with mean grayscale differences of 0.41–0.85 on a 0–255 scale. A narrow 1:2 PDF used a 1080 px wide spread against the right edge and a 1076 px wide magnifier; both leaves filled the available height. Moving the reading trackball to the current side again preserved its vertical position.
+
+A mixed-ratio PDF exposed a stale display width when turning from a 1:2 cover to 7:10 pages. After the layout fix, the display changed from 1076 px to 644 px wide and returned to 1076 px on the reverse turn, maintaining the 4 px divider. Both saved top and bottom modes were exercised in the landscape layout.
+
+On a 1240 × 1124 viewport the existing top split reopened with a full-width 270 px display and a 4 px divider. The fixed-display regression also exercised both page-turn directions, continuous trackball scrolling, position, resizing and reopening. Host geometry, PDF rendering and magnifier painter tests passed. The Find N5's physical outer screen and cutout have not been tested.

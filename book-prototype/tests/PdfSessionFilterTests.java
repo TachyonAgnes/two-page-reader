@@ -21,6 +21,10 @@ public final class PdfSessionFilterTests {
             PdfPageSections.Settings normal = PdfPageSections.defaults();
             PdfSession.RenderedPage originalPage = session.renderPage(0, 10, 20, full, normal, PdfImageFilter.defaults(), () -> true);
             Bitmap original = originalPage.image; yes(originalPage.body.top == 0 && originalPage.body.bottom == 1);
+            yes(Math.abs(originalPage.contentRatio - 1f) < .001f);
+            PageLayout.Settings trimmed = new PageLayout.Settings(2, 0, .1f, 0, .1f, 0);
+            PdfSession.RenderedPage trimmedPage = session.renderPage(0, 10, 20, trimmed, normal, PdfImageFilter.defaults(), () -> true);
+            yes(Math.abs(trimmedPage.contentRatio - .8f) < .001f); trimmedPage.image.recycle();
             yes(original.getPixel(0, 0) == 0xffffffff && original.getPixel(0, 5) == rawPaper);
             Bitmap filtered = session.render(0, 10, 20, full, normal, enhanced, () -> true);
             int paper = filtered.getPixel(0, 5);
@@ -45,6 +49,7 @@ public final class PdfSessionFilterTests {
             for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) stripes.setPixel(x, y, 0xff000000 | (y * 20 << 16) | (x * 20));
             PdfRenderer.fixture = stripes;
             PdfSession.RenderedPage compactPage = session.renderPage(0, 10, 8, full, new PdfPageSections.Settings(true, .2f, .2f, .5f, .5f), PdfImageFilter.defaults(), () -> true);
+            yes(Math.abs(compactPage.contentRatio - 1.25f) < .001f);
             Bitmap compact = compactPage.image; yes(compactPage.body.top == .125f && compactPage.body.bottom == .875f);
             for (int y = 0; y < 8; y++) for (int x = 0; x < 10; x++) yes(compact.getPixel(x, y) == stripes.getPixel(x, y + 1));
             PdfRenderer.fixture = page;

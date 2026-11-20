@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.tachyonagnes.foldreader;
 
-/** Keeps the fixed magnifier and the full-width book in separate vertical regions. */
+/** Calculates fixed magnifier and book placement within the reader viewport. */
 final class SplitViewport {
     private SplitViewport() { }
-    /** The source always covers half the physical reader width and is enlarged uniformly by 2×. */
+    /** The default top/bottom display samples half the reader width at 2×. */
     static float sourceWidth(float screenWidth) { return Math.max(1, screenWidth) / 2f; }
     static float fixedZoom() { return 2f; }
+    /** A long landscape viewport has room for a left display and a right-hand spread. */
+    static boolean sideBySide(int width, int height, boolean single, int mode) {
+        return mode != LensGeometry.FLOATING && !single && width > 0 && height > 0 && width >= height * 1.6f;
+    }
+    /** Return the left edge of a right-aligned, full-height spread. */
+    static int sideBookLeft(int width, int height, int minimumDisplay, int divider, float pageRatio) {
+        int space = Math.max(1, width - minimumDisplay - divider);
+        float ratio = Float.isFinite(pageRatio) && pageRatio > 0 ? pageRatio : .65f;
+        int spread = Math.max(2, Math.min(space, Math.round(2 * height * ratio)));
+        return Math.max(0, width - spread);
+    }
     static float freeZoom(float desired, float width, float height, float bookWidth, float bookHeight) {
         float minimum = Math.max(1, Math.max(width / Math.max(1, bookWidth), height / Math.max(1, bookHeight)));
         return Math.max(minimum, Math.min(4, desired));

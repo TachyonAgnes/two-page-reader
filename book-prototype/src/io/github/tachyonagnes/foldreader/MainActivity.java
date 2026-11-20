@@ -93,6 +93,7 @@ public final class MainActivity extends Activity {
     private ReaderMagnifier magnifier;
     private boolean pullingMagnifier;
     private boolean splitRenderPending;
+    private float sidePageRatio;
     private SeekBar readingProgress;
     private Button jumpReturnButton;
     private LinearLayout pagePreview;
@@ -540,9 +541,12 @@ public final class MainActivity extends Activity {
     private void updateBookBounds() {
         if (book == null) return;
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
-        int[] vertical = magnifier == null ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(readerRoot.getHeight(), bookCutoutTop, bookCutoutBottom);
-        int left = magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutLeft;
-        int right = magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutRight;
+        boolean side = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
+        int[] vertical = magnifier == null || side ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(readerRoot.getHeight(), bookCutoutTop, bookCutoutBottom);
+        int left = side ? SplitViewport.sideBookLeft(readerRoot.getWidth() - bookCutoutRight,
+                readerRoot.getHeight() - vertical[0] - vertical[1], safeLeft + dp(100), dp(FixedSplitControls.DIVIDER_DP), sidePageRatio) :
+                magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutLeft;
+        int right = side ? bookCutoutRight : magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutRight;
         if (page.leftMargin != left || page.topMargin != vertical[0] || page.rightMargin != right || page.bottomMargin != vertical[1]) {
             page.setMargins(left, vertical[0], right, vertical[1]); book.setLayoutParams(page);
         }
@@ -662,7 +666,11 @@ public final class MainActivity extends Activity {
         if (snapshot == null) return;
         magnifierGeneration.incrementAndGet();
         ReaderMagnifier target = magnifier;
+        boolean wasSide = target.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
         if (target.replaceSnapshot(snapshot)) {
+            if (wasSide != target.sideLayout(readerRoot.getWidth(), readerRoot.getHeight())) {
+                updateBookBounds(); updateChromeBounds();
+            }
             try { prepareMagnifier(target, snapshot); } catch (RuntimeException | OutOfMemoryError ignored) { }
         }
     }
@@ -737,6 +745,7 @@ public final class MainActivity extends Activity {
     }
     private void openDocument(Uri uri, boolean restore) {
         closeMagnifier();
+        sidePageRatio = 0;
         clearJumpHistory(); hidePagePreview();
         previewPdfFile = null;
         savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); showLoading("正在准备书页…");
@@ -813,14 +822,16 @@ public final class MainActivity extends Activity {
         if (state == null || book == null || book.getWidth() <= 0 || book.getHeight() <= 0 || isDestroyed()) return;
         if (documentFormat.reflowable()) { renderReflow(jumping); return; }
         book.interrupt();
-        boolean single = mode == 1 || (mode == 0 && book.getWidth() / getResources().getDisplayMetrics().density < 600);
+        boolean single = mode == 1 || (mode == 0 && readerRoot.getWidth() / getResources().getDisplayMetrics().density < 600);
         if (single != state.isSinglePage()) state.setSinglePage(single);
         final String profile = pageProfile();
         final PageLayout.Settings pageSettings = loadPageSettings(profile);
         final PdfPageSections.Settings sections = loadPdfSections(profile);
         final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, sourceKey);
-        book.setPageRatio(PdfPageSections.effectiveRatio(sections, pageSettings.ratio));
+        boolean side = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
+        book.setPageRatio(side && sidePageRatio > 0 ? sidePageRatio : PdfPageSections.effectiveRatio(sections, pageSettings.ratio));
         final int width = book.rasterWidth(), height = book.rasterHeight();
+        final int aspectPage = state.leftPage() >= 0 ? state.leftPage() : state.rightPage();
         final int first = Math.max(0, (state.leftPage() < 0 ? -1 : state.leftPage()) - 2);
         final int last = Math.min(state.pageCount - 1, (state.leftPage() < 0 ? -1 : state.leftPage()) + 3);
         final int token = generation.incrementAndGet();
@@ -830,13 +841,26 @@ public final class MainActivity extends Activity {
             Map<Integer, Bitmap> result = new HashMap<>();
             Map<Integer, PageBody> bodies = new HashMap<>();
             try {
+                float measuredAspect = 0;
                 for (int page = first; page <= last; page++) {
                     if (generation.get() != token) { recycle(result); return; }
                     PdfSession.RenderedPage rendered = session.renderPage(page, width, height, pageSettings, sections, filter, () -> generation.get() == token);
+                    if (page == aspectPage) measuredAspect = pageSettings.ratio > 0 ? pageSettings.ratio : rendered.contentRatio;
                     result.put(page, rendered.image); bodies.put(page, rendered.body);
                 }
+                final float resultAspect = measuredAspect;
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
+                    boolean activeSide = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
+                    if (resultAspect > 0 && Math.abs(resultAspect - sidePageRatio) > .002f) {
+                        sidePageRatio = resultAspect;
+                        if (activeSide) {
+                            int oldMargin = ((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin;
+                            updateBookBounds(); recycle(result);
+                            if (((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin == oldMargin) renderCurrent();
+                            return;
+                        }
+                    }
                     readyGate.await(token); book.setPages(result, bodies); finishReadyFrame();
                 });
             } catch (Exception | OutOfMemoryError error) {
@@ -851,7 +875,7 @@ public final class MainActivity extends Activity {
     }
     private void renderReflow(boolean jumping) {
         noteReflowFocus(); book.interrupt();
-        final boolean single = mode == 1 || (mode == 0 && book.getWidth() / getResources().getDisplayMetrics().density < 600);
+        final boolean single = mode == 1 || (mode == 0 && readerRoot.getWidth() / getResources().getDisplayMetrics().density < 600);
         book.setPageRatio(0);
         float[] leaf = PageLayout.leaf(book.getWidth(), book.getHeight(), single, 0);
         int[] raster = PageLayout.raster(leaf[0], leaf[1]); final int width = raster[0], height = raster[1];

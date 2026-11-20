@@ -23,6 +23,7 @@ final class FixedSplitControls extends FrameLayout {
     private final Grip divider, navigator;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private float seamTop, gripX, gripY;
+    private boolean sideDivider;
     private boolean loadedGrip, wide;
     private boolean atTop;
     private int leftPaper, rightPaper;
@@ -44,8 +45,16 @@ final class FixedSplitControls extends FrameLayout {
     void resizeGrip() { navigator.trackball.stop(); requestLayout(); navigator.invalidate(); }
     void startGripPlacement() { navigator.trackball.stop(); navigator.trackball.togglePlacement(); }
     void setDivider(float y, boolean top, int left, int insetTop, int right, int bottom) {
-        if (seamTop == y && atTop == top && left == safeLeft && insetTop == safeTop && right == safeRight && bottom == safeBottom) return;
+        if (!sideDivider && seamTop == y && atTop == top && left == safeLeft && insetTop == safeTop && right == safeRight && bottom == safeBottom) return;
+        sideDivider = false;
         seamTop = y; atTop = top; safeLeft = left; safeTop = insetTop; safeRight = right; safeBottom = bottom;
+        divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度，长按关闭");
+        positionGrips(); invalidate();
+    }
+    void setSideDivider(float x, int left, int insetTop, int right, int bottom) {
+        if (sideDivider && seamTop == x && left == safeLeft && insetTop == safeTop && right == safeRight && bottom == safeBottom) return;
+        sideDivider = true; seamTop = x; safeLeft = left; safeTop = insetTop; safeRight = right; safeBottom = bottom;
+        divider.setContentDescription("分隔方块，长按关闭放大区");
         positionGrips(); invalidate();
     }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -79,6 +88,14 @@ final class FixedSplitControls extends FrameLayout {
     }
     private void positionDivider() {
         int hit = divider.getWidth();
+        if (sideDivider) {
+            float left = seamTop - (hit - ui.dp(DIVIDER_DP)) / 2f, top = (getHeight() - hit) / 2f;
+            if (Math.abs(left - navigator.getTranslationX()) < hit && Math.abs(top - navigator.getTranslationY()) < hit)
+                top = navigator.getTranslationY() > top ? navigator.getTranslationY() - hit : navigator.getTranslationY() + hit;
+            divider.setTranslationX(left);
+            divider.setTranslationY(Math.max(safeTop, Math.min(top, getHeight() - safeBottom - hit)));
+            return;
+        }
         float left = (getWidth() - hit) / 2f, top = seamTop - (hit - ui.dp(DIVIDER_DP)) / 2f;
         float ball = navigator.getTranslationX();
         if (Math.abs(top - navigator.getTranslationY()) < hit && Math.abs(left - ball) < hit)
@@ -94,6 +111,12 @@ final class FixedSplitControls extends FrameLayout {
     void restoreGrip() { positionGrips(); }
     @Override protected void onDraw(Canvas canvas) {
         int width = getWidth(), thickness = ui.dp(DIVIDER_DP);
+        if (sideDivider) {
+            edgePaint.setColor((ui.outline & 0x00ffffff) | 0x99000000);
+            edgePaint.setStyle(Paint.Style.STROKE); edgePaint.setStrokeWidth(thickness);
+            canvas.drawLine(seamTop + thickness / 2f, 0, seamTop + thickness / 2f, getHeight(), edgePaint);
+            return;
+        }
         float half = thickness / 2f, radius = Math.min(ui.dp(14), width / 2f);
         canvas.save();
         canvas.translate(0, seamTop + half);
@@ -130,9 +153,10 @@ final class FixedSplitControls extends FrameLayout {
             trackball = round ? new ReadingTrackball(this, reader, FixedSplitControls.this) : null;
             detector = round ? null : new GestureDetector(ui.context, new GestureDetector.SimpleOnGestureListener() {
                 @Override public boolean onDown(MotionEvent event) { return true; }
-                @Override public boolean onSingleTapUp(MotionEvent event) { performClick(); return true; }
+                @Override public boolean onSingleTapUp(MotionEvent event) { if (!sideDivider) performClick(); return true; }
                 @Override public void onLongPress(MotionEvent event) { if (isPressed() && isShown() && isAttachedToWindow()) performLongClick(); }
                 @Override public boolean onScroll(MotionEvent first, MotionEvent current, float distanceX, float distanceY) {
+                    if (sideDivider) return true;
                     if (!dragging) {
                         dragging = true;
                         horizontal = Math.abs(current.getX() - downX) > Math.abs(current.getY() - downY);

@@ -38,7 +38,10 @@ public final class PdfSession implements Closeable {
     static final class RenderedPage {
         final Bitmap image;
         final PageBody body;
-        RenderedPage(Bitmap image, PageBody body) { this.image = image; this.body = body; }
+        final float contentRatio;
+        RenderedPage(Bitmap image, PageBody body, float contentRatio) {
+            this.image = image; this.body = body; this.contentRatio = contentRatio;
+        }
     }
     private Bitmap probe(PdfRenderer.Page page) {
         float scale = 1600f / Math.max(page.getWidth(), page.getHeight());
@@ -72,6 +75,7 @@ public final class PdfSession implements Closeable {
         Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         image.eraseColor(Color.WHITE);
         PageBody body = PageBody.FULL;
+        float contentRatio;
         try (PdfRenderer.Page page = renderer.openPage(index)) {
             PageLayout.Bounds detected = PageLayout.FULL;
             if (settings.cropMode == 1) {
@@ -85,6 +89,8 @@ public final class PdfSession implements Closeable {
             float[] fit = PageLayout.fit(page.getWidth(), page.getHeight(), crop, width, height);
             float scale = fit[0];
             float sourceWidth = page.getWidth() * (crop.right - crop.left), sourceHeight = page.getHeight() * (crop.bottom - crop.top);
+            float retained = sections.enabled ? 1 - sections.header * sections.headerTrim - sections.footer * sections.footerTrim : 1;
+            contentRatio = sourceWidth / (sourceHeight * retained);
             if (sections.enabled) scale = PdfPageSections.sourceScale(sourceWidth, sourceHeight, width, height, sections);
             int cropW = Math.max(1, Math.round(sourceWidth * scale));
             int cropH = Math.max(1, Math.round(sourceHeight * scale));
@@ -117,7 +123,7 @@ public final class PdfSession implements Closeable {
                 } finally { content.recycle(); }
             }
         } catch (RuntimeException | OutOfMemoryError error) { image.recycle(); throw error; }
-        return new RenderedPage(image, body);
+        return new RenderedPage(image, body, contentRatio);
     }
     @Override public void close() {
         try { renderer.close(); } finally { cachedFile.delete(); }

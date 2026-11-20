@@ -37,6 +37,12 @@ public final class PanZoomGestureTests {
         near(SplitViewport.freeZoom(1, 1000, 750, 1000, 500), 1.5f);
         near(LensGeometry.floatingWidth(1000, true, 300), 1000);
         near(LensGeometry.floatingWidth(1000, false, 300), 300);
+        yes(SplitViewport.sideBySide(2400, 1080, false, LensGeometry.TOP));
+        yes(!SplitViewport.sideBySide(1240, 1124, false, LensGeometry.TOP));
+        yes(!SplitViewport.sideBySide(2400, 1080, true, LensGeometry.TOP));
+        yes(!SplitViewport.sideBySide(2400, 1080, false, LensGeometry.FLOATING));
+        yes(SplitViewport.sideBookLeft(2400, 1080, 240, 4, .7f) == 888);
+        yes(SplitViewport.sideBookLeft(2400, 1080, 240, 4, 1.2f) == 244);
         View view = new View(); final boolean[] locked = {false}; view.parent = value -> locked[0] = value;
         final float[] pan = {0,0}, scale = {0,0,0}; final int[] scaleCount = {0};
         PanZoomGesture gesture = new PanZoomGesture(view, new Context(), new PanZoomGesture.Target() {
