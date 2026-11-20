@@ -349,4 +349,6 @@ The package builds with versionCode 29 and the existing signing key. No Android 
 
 Host tests verify that the previous horizontal setting 88 and movement speed 100 both map to 50, and that previous lower settings preserve their effective thresholds and speeds within integer rounding. The default trackball diameter is 42 dp, 50% larger than the previous 28 dp. The persisted size is bounded from 28 to 70 dp. Gesture, preference, geometry and magnifier painter tests passed.
 
-The package builds with versionCode 30 and the existing signing key. No Android device was attached, so the resized control, position editor, upgrade installation and Find N5 touch feel remain unverified on device.
+The floating lens uses the available screen width when following screen width, including while a two-page spread is open. Tests cover retaining custom widths above the previous 1,200 dp limit and the full-width selection.
+
+The package builds with versionCode 30 and the existing signing key. No Android device was attached, so the resized control, position editor, floating window width, upgrade installation and Find N5 touch feel remain unverified on device.

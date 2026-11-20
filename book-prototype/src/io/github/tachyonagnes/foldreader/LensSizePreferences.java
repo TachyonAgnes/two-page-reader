@@ -46,7 +46,7 @@ final class LensSizePreferences {
     static void saveTrackballMode(SharedPreferences prefs, int mode) {
         prefs.edit().putInt(TRACKBALL_MODE, mode).apply();
     }
-    static final float DEFAULT_WIDTH_DP = 280, DEFAULT_HEIGHT_DP = 180, MIN_DP = 96, MAX_DP = 1200;
+    static final float DEFAULT_WIDTH_DP = 280, DEFAULT_HEIGHT_DP = 180, MIN_DP = 96, MAX_DP = 1200, MAX_WIDTH_DP = 4096;
     private static final String WIDTH = "lens.width.dp", HEIGHT = "lens.height.dp", MODE = "lens.mode", PAGE_WIDTH = "lens.pageWidth", SCREEN_WIDTH_V2 = "lens.screenWidthV2";
     private LensSizePreferences() { }
     private static String gripKey(boolean wide, boolean x) {
@@ -61,7 +61,7 @@ final class LensSizePreferences {
     static void saveGrip(SharedPreferences prefs, boolean wide, float x, float y) {
         prefs.edit().putFloat(gripKey(wide, true), x).putFloat(gripKey(wide, false), y).apply();
     }
-    static float width(SharedPreferences prefs) { return valid(prefs.getFloat(WIDTH, DEFAULT_WIDTH_DP), DEFAULT_WIDTH_DP); }
+    static float width(SharedPreferences prefs) { return valid(prefs.getFloat(WIDTH, DEFAULT_WIDTH_DP), DEFAULT_WIDTH_DP, MAX_WIDTH_DP); }
     static float height(SharedPreferences prefs) { return valid(prefs.getFloat(HEIGHT, DEFAULT_HEIGHT_DP), DEFAULT_HEIGHT_DP); }
     static int mode(SharedPreferences prefs) {
         int value = prefs.getInt(MODE, LensGeometry.FLOATING);
@@ -74,10 +74,13 @@ final class LensSizePreferences {
     }
     static void save(SharedPreferences prefs, float width, float height, boolean pageWidth, int mode) {
         int position = mode >= LensGeometry.FLOATING && mode <= LensGeometry.BOTTOM ? mode : LensGeometry.FLOATING;
-        prefs.edit().putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP)).putFloat(HEIGHT, valid(height, DEFAULT_HEIGHT_DP))
+        prefs.edit().putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP, MAX_WIDTH_DP)).putFloat(HEIGHT, valid(height, DEFAULT_HEIGHT_DP))
                 .putBoolean(PAGE_WIDTH, pageWidth).putBoolean(SCREEN_WIDTH_V2, true).putInt(MODE, position).apply();
     }
     private static float valid(float value, float fallback) {
-        return Float.isFinite(value) ? Math.max(MIN_DP, Math.min(MAX_DP, value)) : fallback;
+        return valid(value, fallback, MAX_DP);
+    }
+    private static float valid(float value, float fallback, float maximum) {
+        return Float.isFinite(value) ? Math.max(MIN_DP, Math.min(maximum, value)) : fallback;
     }
 }

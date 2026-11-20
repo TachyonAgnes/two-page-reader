@@ -48,6 +48,10 @@ public final class LibraryTests {
         yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
         LensSizePreferences.save(lens, 1, 2000);
         yes(LensSizePreferences.width(lens) == 96 && LensSizePreferences.height(lens) == 1200);
+        LensSizePreferences.save(lens, 1800, 160);
+        yes(LensSizePreferences.width(lens) == 1800);
+        LensSizePreferences.save(lens, 5000, 160);
+        yes(LensSizePreferences.width(lens) == 4096);
         LensSizePreferences.save(lens, 340, 160, false, LensGeometry.BOTTOM);
         yes(!LensSizePreferences.pageWidth(lens) && LensSizePreferences.mode(lens) == LensGeometry.BOTTOM);
         yes(LensSizePreferences.width(lens) == 340 && LensSizePreferences.height(lens) == 160);

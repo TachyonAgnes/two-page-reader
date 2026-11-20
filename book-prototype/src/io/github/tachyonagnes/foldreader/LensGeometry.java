@@ -11,6 +11,9 @@ final class LensGeometry {
     }
     float targetX() { return targetX; }
     float targetY() { return targetY; }
+    static float floatingWidth(float bookWidth, boolean followScreen, float preferredWidth) {
+        return followScreen ? bookWidth : preferredWidth;
+    }
     void aim(float x, float y) {
         targetX = clamp(x, left, left + width); targetY = clamp(y, top, top + height);
     }
