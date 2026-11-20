@@ -20,8 +20,10 @@ final class ReadingTrackball implements Runnable {
     private boolean pressed, moved, posted, placing, secondTap;
     private boolean startAtFirst, startAtLast;
     private float touchX, touchY, dx, dy, speed, speedX;
+    private float lastMotionX, lastMotionY, recentVx, recentVy;
     private float lastTapX, lastTapY, originalLeft, originalTop;
     private long pressedAt, lastFrame, lastTap;
+    private long recentMotionAt = -1;
     private VelocityTracker velocity;
 
     ReadingTrackball(View grip, ReaderMagnifier reader, FixedSplitControls controls) {
@@ -36,6 +38,7 @@ final class ReadingTrackball implements Runnable {
                 releaseTouch(); pressed = true;
                 velocity = VelocityTracker.obtain(); velocity.addMovement(event);
                 touchX = event.getRawX(); touchY = event.getRawY();
+                lastMotionX = touchX; lastMotionY = touchY; recentMotionAt = -1;
                 startAtFirst = reader.canTurnFromSide(-1); startAtLast = reader.canTurnFromSide(1);
                 pressedAt = SystemClock.uptimeMillis(); grip.setPressed(true);
                 secondTap = lastTap != 0 && pressedAt - lastTap <= ViewConfiguration.getDoubleTapTimeout()
@@ -45,7 +48,18 @@ final class ReadingTrackball implements Runnable {
                 originalLeft = grip.getTranslationX(); originalTop = grip.getTranslationY();
                 grip.getParent().requestDisallowInterceptTouchEvent(true); break;
             case MotionEvent.ACTION_MOVE:
-                if (pressed) { velocity.addMovement(event); if (placing) place(event); else deflect(event); }
+                if (pressed) {
+                    velocity.addMovement(event);
+                    if (placing) place(event);
+                    else {
+                        if (Math.hypot(event.getRawX() - lastMotionX, event.getRawY() - lastMotionY) >= density * .5f) {
+                            velocity.computeCurrentVelocity(1000);
+                            recentVx = velocity.getXVelocity() / density; recentVy = velocity.getYVelocity() / density;
+                            recentMotionAt = event.getEventTime(); lastMotionX = event.getRawX(); lastMotionY = event.getRawY();
+                        }
+                        deflect(event);
+                    }
+                }
                 break;
             case MotionEvent.ACTION_UP:
                 if (pressed && placing) {
@@ -55,7 +69,8 @@ final class ReadingTrackball implements Runnable {
                     deflect(event);
                     velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
                     float vx = velocity.getXVelocity() / density, vy = velocity.getYVelocity() / density;
-                    int side = TrackballMotion.flick(dx, dy, vx, vy, reader.trackballFlickSensitivity());
+                    long age = recentMotionAt < 0 ? -1 : event.getEventTime() - recentMotionAt;
+                    int side = TrackballMotion.flickAfterRelease(dx, dy, vx, vy, reader.trackballFlickSensitivity(), recentVx, recentVy, age);
                     if (side != 0 && (side < 0 ? startAtFirst : startAtLast) && reader.canTurnFromSide(side))
                         reader.turnFromTrackball(side);
                     else if (!reader.freeTrackball() && side != 0) reader.selectSourceSide(side > 0);

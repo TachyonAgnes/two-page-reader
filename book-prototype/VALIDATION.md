@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.43 trackball release velocity (2026-11-21)
+
+The horizontal flick velocity threshold is half of v0.1.42 at the same sensitivity. Host gesture tests cover both directions, the threshold, recent-motion fallback, stale samples, taps, diagonals and reversed motion; preference tests passed unchanged. The app has not been tested on a Find N5 or another Android device for this revision. The host tests do not validate Android VelocityTracker's measured values or real touch feel.
+
 ## v0.1.42 landscape menu and free magnifier (2026-11-21)
 
 The host gesture tests cover window-centered menu tap geometry, tap cancellation during movement and multi-touch, crossing the spread's spine in free mode, and constrained placement in two-page mode. `test-gestures.ps1` and `test.ps1` passed. No Android device or emulator was connected; the actual touch routing, cross-page drag and appearance need verification on a physical phone.
