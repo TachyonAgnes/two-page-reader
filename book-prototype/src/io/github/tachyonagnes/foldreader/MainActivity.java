@@ -93,6 +93,7 @@ public final class MainActivity extends Activity {
     private TextView pagePreviewLabel;
     private boolean previewScheduled, pdfPreviewStarted;
     private int safeLeft, safeTop, safeRight, safeBottom;
+    private int bookCutoutLeft, bookCutoutTop, bookCutoutRight, bookCutoutBottom;
     private Button cropSettings, pdfSectionsSettings, pdfFilterSettings;
     private CropDialog cropDialog;
     private PdfSectionsDialog sectionsDialog;
@@ -126,6 +127,9 @@ public final class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this); readerRoot = root; root.setBackgroundColor(ui.ground);
         book = new BookView(this);
         book.setTurnSensitivity(preferences.getInt("turnSensitivity", TurnDrag.DEFAULT_SENSITIVITY));
+        book.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
+            if (l != ol || t != ot) syncMagnifierGeometry();
+        });
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged() { savePosition(); renderCurrent(); }
             @Override public void onBookSizeChanged() {
@@ -154,7 +158,7 @@ public final class MainActivity extends Activity {
         controls.addView(panel, new ScrollView.LayoutParams(-1, -2));
         root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         root.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol || b - t != ob - ot) updateChromeBounds();
+            if (r - l != or - ol || b - t != ob - ot) { updateBookBounds(); updateChromeBounds(); }
         });
         LinearLayout top = row();
         title = ui.text("折页", 18, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
@@ -325,10 +329,7 @@ public final class MainActivity extends Activity {
                 left = insets.getDisplayCutout().getSafeInsetLeft(); topInset = insets.getDisplayCutout().getSafeInsetTop();
                 right = insets.getDisplayCutout().getSafeInsetRight(); bottom = insets.getDisplayCutout().getSafeInsetBottom();
             }
-            FrameLayout.LayoutParams pageParams = (FrameLayout.LayoutParams) book.getLayoutParams();
-            if (pageParams.leftMargin != left || pageParams.topMargin != topInset || pageParams.rightMargin != right || pageParams.bottomMargin != bottom) {
-                pageParams.setMargins(left, topInset, right, bottom); book.setLayoutParams(pageParams);
-            }
+            bookCutoutLeft = left; bookCutoutTop = topInset; bookCutoutRight = right; bookCutoutBottom = bottom;
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets safe = insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 left = Math.max(left, safe.left); topInset = Math.max(topInset, safe.top);
@@ -337,7 +338,8 @@ public final class MainActivity extends Activity {
                 left = Math.max(left, insets.getStableInsetLeft()); topInset = Math.max(topInset, insets.getStableInsetTop());
                 right = Math.max(right, insets.getStableInsetRight()); bottom = Math.max(bottom, insets.getStableInsetBottom());
             }
-            safeLeft = left; safeTop = topInset; safeRight = right; safeBottom = bottom; updateChromeBounds();
+            safeLeft = left; safeTop = topInset; safeRight = right; safeBottom = bottom;
+            syncMagnifierGeometry(); updateBookBounds(); updateChromeBounds();
             return insets;
         });
         setContentView(root); applyImmersiveMode(); root.requestApplyInsets();
@@ -399,18 +401,29 @@ public final class MainActivity extends Activity {
         settingsToggle.setContentDescription(expanded ? "收起阅读设置" : "展开阅读设置");
         settingsToggle.setTooltipText(settingsToggle.getContentDescription());
     }
+    private void updateBookBounds() {
+        if (book == null) return;
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
+        int[] vertical = magnifier == null ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(bookCutoutTop, bookCutoutBottom);
+        if (page.leftMargin != bookCutoutLeft || page.topMargin != vertical[0] || page.rightMargin != bookCutoutRight || page.bottomMargin != vertical[1]) {
+            page.setMargins(bookCutoutLeft, vertical[0], bookCutoutRight, vertical[1]); book.setLayoutParams(page);
+        }
+    }
+    private void magnifierSplitChanged() { updateBookBounds(); updateChromeBounds(); }
     private void updateChromeBounds() {
         if (readerRoot == null || controls == null || readerRoot.getWidth() == 0) return;
+        FrameLayout.LayoutParams bookParams = (FrameLayout.LayoutParams)book.getLayoutParams();
+        int readerTop = Math.max(safeTop, bookParams.topMargin), readerBottom = Math.max(safeBottom, bookParams.bottomMargin);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) controls.getLayoutParams();
         int width = Math.min(dp(560), Math.max(1, readerRoot.getWidth() - safeLeft - safeRight - dp(24)));
-        if (params.width != width || params.bottomMargin != safeBottom + dp(12) || params.topMargin != safeTop + dp(12) ||
+        if (params.width != width || params.bottomMargin != readerBottom + dp(12) || params.topMargin != readerTop + dp(12) ||
                 params.leftMargin != safeLeft || params.rightMargin != safeRight) {
-            params.width = width; params.setMargins(safeLeft, safeTop + dp(12), safeRight, safeBottom + dp(12)); controls.setLayoutParams(params);
+            params.width = width; params.setMargins(safeLeft, readerTop + dp(12), safeRight, readerBottom + dp(12)); controls.setLayoutParams(params);
         }
         if (status != null) {
             status.setMaxWidth(Math.min(dp(520), Math.max(1, readerRoot.getWidth() - safeLeft - safeRight - dp(24))));
             FrameLayout.LayoutParams notice = (FrameLayout.LayoutParams) status.getLayoutParams();
-            int left = safeLeft + dp(12), top = safeTop + dp(12), right = safeRight + dp(12);
+            int left = safeLeft + dp(12), top = readerTop + dp(12), right = safeRight + dp(12);
             if (notice.leftMargin != left || notice.topMargin != top || notice.rightMargin != right) {
                 notice.setMargins(left, top, right, 0); status.setLayoutParams(notice);
             }
@@ -419,7 +432,7 @@ public final class MainActivity extends Activity {
             loadingMessage.setMaxWidth(Math.max(1, Math.min(dp(280), readerRoot.getWidth() - safeLeft - safeRight - dp(60))));
             FrameLayout.LayoutParams notice = (FrameLayout.LayoutParams) loadingNotice.getLayoutParams();
             int gravity = (controlsVisible ? Gravity.TOP : Gravity.BOTTOM) | Gravity.RIGHT;
-            int left = safeLeft + dp(8), top = safeTop + dp(12), right = safeRight + dp(12), bottom = safeBottom + dp(12);
+            int left = safeLeft + dp(8), top = readerTop + dp(12), right = safeRight + dp(12), bottom = readerBottom + dp(12);
             if (notice.gravity != gravity || notice.leftMargin != left || notice.topMargin != top || notice.rightMargin != right || notice.bottomMargin != bottom) {
                 notice.gravity = gravity; notice.setMargins(left, top, right, bottom); loadingNotice.setLayoutParams(notice);
             }
@@ -453,21 +466,19 @@ public final class MainActivity extends Activity {
     }
     private void openMagnifier() {
         if (state == null || book == null) return;
-        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
         float[] size = PageLayout.leaf(book.getWidth(), book.getHeight(), state.isSinglePage(), book.pageRatio());
         float x = book.getWidth() / 2f;
         if (!state.isSinglePage()) x += (state.focusedPage() == state.rightPage() ? 1 : -1) * size[0] / 2f;
-        openMagnifierAt(page.leftMargin + x, page.topMargin + book.getHeight() / 2f);
+        openMagnifierAt(book.getLeft() + x, book.getTop() + book.getHeight() / 2f);
     }
     private boolean openMagnifierAt(float targetX, float targetY) {
         if (magnifier != null || book == null || readerRoot == null) return false;
         book.interrupt(); PageSnapshot<Map<Integer, Bitmap>> snapshot = book.snapshot();
         if (snapshot == null) { Toast.makeText(this, "书页准备完成后可放大", Toast.LENGTH_SHORT).show(); return false; }
-        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
         ReaderMagnifier created = null;
         try {
-            created = new ReaderMagnifier(this, preferences, snapshot, page.leftMargin, page.topMargin, book.getWidth(), book.getHeight(),
-                    safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier);
+            created = new ReaderMagnifier(this, preferences, snapshot, book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(),
+                    safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged);
             readerRoot.setMotionEventSplittingEnabled(false);
             created.setElevation(dp(20)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
             updateMagnifierButton();
@@ -477,6 +488,7 @@ public final class MainActivity extends Activity {
             magnifier = null;
             if (created == null) snapshot.close(); else { readerRoot.removeView(created); created.close(); }
             readerRoot.setMotionEventSplittingEnabled(true);
+            updateBookBounds();
             updateMagnifierButton();
             Toast.makeText(this, "放大镜暂不可用，请稍后重试", Toast.LENGTH_SHORT).show();
             return false;
@@ -484,8 +496,7 @@ public final class MainActivity extends Activity {
     }
     private void syncMagnifierGeometry() {
         if (magnifier == null || book == null || book.getWidth() < 1 || book.getHeight() < 1) return;
-        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
-        magnifier.updateGeometry(page.leftMargin, page.topMargin, book.getWidth(), book.getHeight(), safeLeft, safeTop, safeRight, safeBottom);
+        magnifier.updateGeometry(book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(), safeLeft, safeTop, safeRight, safeBottom);
     }
     private void closeMagnifier() {
         if (magnifier == null) return;
@@ -493,6 +504,7 @@ public final class MainActivity extends Activity {
         ReaderMagnifier previous = magnifier; magnifier = null;
         if (readerRoot != null) { readerRoot.removeView(previous); readerRoot.setMotionEventSplittingEnabled(true); }
         previous.close();
+        updateBookBounds(); updateChromeBounds();
         pullingMagnifier = false; updateMagnifierButton();
     }
     private void refreshMagnifier() {
@@ -733,9 +745,14 @@ public final class MainActivity extends Activity {
         readyGate.await(generation.get()); showLoading("正在准备书页…"); updateControls();
     }
     private static void recycle(Map<Integer, Bitmap> images) { for (Bitmap image : images.values()) image.recycle(); }
+    private String screenOrientation() {
+        if (readerRoot == null || readerRoot.getWidth() <= 0 || readerRoot.getHeight() <= 0)
+            return PageLayout.orientationKey(book.getWidth(), book.getHeight());
+        return SplitViewport.orientationKey(readerRoot.getWidth(), readerRoot.getHeight(), bookCutoutLeft, bookCutoutTop, bookCutoutRight, bookCutoutBottom);
+    }
     private String pageProfile() {
-        // Include the full document identity and actual viewport orientation, not just a filename/hash.
-        return "page." + sourceKey.length() + ":" + sourceKey + "." + PageLayout.orientationKey(book.getWidth(), book.getHeight()) + ".";
+        // A magnifier split must not switch a portrait book to the landscape crop profile.
+        return "page." + sourceKey.length() + ":" + sourceKey + "." + screenOrientation() + ".";
     }
     private PageLayout.Settings loadPageSettings(String key) {
         try {
@@ -754,7 +771,7 @@ public final class MainActivity extends Activity {
         final int token = generation.get(), page = state.focusedPage();
         final CropDialog editor = new CropDialog(this, loadPageSettings(profile), book.getWidth(), book.getHeight(), state.isSinglePage(), loadPdfSections(profile).enabled,
                 PdfFilterPreferences.load(preferences, sourceKey).enabled(),
-                "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
+                "landscape".equals(screenOrientation()) ? "横屏" : "竖屏", page + 1, value -> {
                     preferences.edit().putInt(profile + "crop", value.cropMode).putFloat(profile + "ratio", value.ratio)
                             .putFloat(profile + "left", value.left).putFloat(profile + "top", value.top)
                             .putFloat(profile + "right", value.right).putFloat(profile + "bottom", value.bottom)
@@ -781,7 +798,7 @@ public final class MainActivity extends Activity {
         final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, sourceKey);
         final PdfSectionsDialog editor = new PdfSectionsDialog(this, loadPdfSections(profile), pageSettings,
                 book.getWidth(), book.getHeight(), state.isSinglePage(),
-                "landscape".equals(PageLayout.orientationKey(book.getWidth(), book.getHeight())) ? "横屏" : "竖屏", page + 1, value -> {
+                "landscape".equals(screenOrientation()) ? "横屏" : "竖屏", page + 1, value -> {
                     PdfSectionsPreferences.save(preferences, profile, value);
                     setControlsVisible(false); renderCurrent();
                 });
@@ -921,8 +938,10 @@ public final class MainActivity extends Activity {
         if (readerRoot == null || pagePreview == null || readingProgress == null || pagePreview.getVisibility() != View.VISIBLE ||
                 readerRoot.getWidth() <= 0 || readingProgress.getWidth() <= 0) return;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)pagePreview.getLayoutParams();
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
+        int readerTop = Math.max(safeTop, page.topMargin), readerBottom = Math.max(safeBottom, page.bottomMargin);
         int desiredWidth = Math.min(dp(124), Math.max(1, readerRoot.getWidth() - safeLeft - safeRight - dp(16)));
-        int desiredHeight = Math.min(dp(174), Math.max(1, readerRoot.getHeight() - safeTop - safeBottom - dp(16)));
+        int desiredHeight = Math.min(dp(174), Math.max(1, readerRoot.getHeight() - readerTop - readerBottom - dp(16)));
         if (params.width != desiredWidth || params.height != desiredHeight) {
             params.width = desiredWidth; params.height = desiredHeight; pagePreview.setLayoutParams(params);
         }
@@ -932,7 +951,7 @@ public final class MainActivity extends Activity {
         float track = Math.max(0, readingProgress.getWidth() - readingProgress.getPaddingLeft() - readingProgress.getPaddingRight());
         float target = bar[0] - root[0] + readingProgress.getPaddingLeft() + fraction * track;
         float minX = safeLeft + dp(8), maxX = Math.max(minX, readerRoot.getWidth() - safeRight - dp(8) - width);
-        float minY = safeTop + dp(8), maxY = Math.max(minY, readerRoot.getHeight() - safeBottom - dp(8) - height);
+        float minY = readerTop + dp(8), maxY = Math.max(minY, readerRoot.getHeight() - readerBottom - dp(8) - height);
         float above = bar[1] - root[1] - height - dp(8), below = bar[1] - root[1] + readingProgress.getHeight() + dp(8);
         float y = above >= minY ? above : below <= maxY ? below : Math.max(minY, Math.min(maxY, above));
         pagePreview.setX(Math.max(minX, Math.min(maxX, target - width / 2f))); pagePreview.setY(Math.max(minY, Math.min(maxY, y)));
@@ -966,7 +985,9 @@ public final class MainActivity extends Activity {
         int height = jumpReturnButton.getHeight() > 0 ? jumpReturnButton.getHeight() : dp(48);
         int maxWidth = Math.max(dp(48), readerRoot.getWidth() - safeLeft - safeRight - dp(24));
         if (jumpReturnButton.getMaxWidth() != maxWidth) jumpReturnButton.setMaxWidth(maxWidth);
-        float minY = safeTop + dp(8), maxY = Math.max(minY, readerRoot.getHeight() - safeBottom - height - dp(8));
+        FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
+        int readerTop = Math.max(safeTop, page.topMargin), readerBottom = Math.max(safeBottom, page.bottomMargin);
+        float minY = readerTop + dp(8), maxY = Math.max(minY, readerRoot.getHeight() - readerBottom - height - dp(8));
         float y = controlsVisible && controls != null && controls.getHeight() > 0 ? controls.getY() - height - dp(8) : maxY;
         jumpReturnButton.setX(safeLeft + dp(12)); jumpReturnButton.setY(Math.max(minY, Math.min(maxY, y)));
     }

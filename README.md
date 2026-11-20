@@ -4,9 +4,9 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载：[最新测试版与 APK](https://github.com/TachyonAgnes/find-n5-reader/releases) · [v0.1.20 版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.20-prototype)。
+下载：[最新测试版与 APK](https://github.com/TachyonAgnes/find-n5-reader/releases) · [v0.1.21 版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.21-prototype)。
 
-当前版本支持悬浮、顶部固定和底部固定放大镜；固定模式下可拖动书页上的虚线区域定位，镜片宽度默认跟随单页。进度条拖动时显示目标页预览，连续跳转后可一键回到最早的起点。PDF 裁边与页眉页脚设置在宽屏下提供左侧纵向预览。
+当前版本支持悬浮、顶部固定和底部固定放大镜。固定模式会为镜片留出独立分区，让整本书在剩余区域显示；双页时镜片默认宽度为可用屏幕宽度的一半，可拖动书页上的虚线区域定位。启用 PDF 页眉页脚分离后，分区会优先压缩排版生成的留白。进度条拖动时显示目标页预览，连续跳转后可一键回到最早的起点。PDF 裁边与页眉页脚设置在宽屏下提供左侧纵向预览。
 
 当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
 

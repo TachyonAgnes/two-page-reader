@@ -21,6 +21,13 @@ public final class PdfSectionPainterTests {
             int expected = y < 2 ? header : y < 7 ? paper : y < 13 ? body : y < 18 ? paper : footer;
             for (int x = 0; x < 10; x++) equal(expected, result.getPixel(x, y), "separated row " + y);
         }
+        Bitmap shorter = new Bitmap(10, 14);
+        PdfSectionPainter.draw(new Canvas(shorter), source, new Rect(0, 0, 10, 10), new Rect(0, 0, 10, 14),
+                new PdfPageSections.Settings(true, .2f, .2f), paper);
+        for (int y = 0; y < 14; y++) {
+            int expected = y < 2 ? header : y < 4 ? paper : y < 10 ? body : y < 12 ? paper : footer;
+            for (int x = 0; x < 10; x++) equal(expected, shorter.getPixel(x, y), "compressed gap row " + y);
+        }
         Bitmap normal = new Bitmap(10, 20);
         PdfSectionPainter.draw(new Canvas(normal), source, new Rect(0, 0, 10, 10), new Rect(0, 0, 10, 20),
                 PdfPageSections.defaults(), paper);

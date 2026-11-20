@@ -74,8 +74,11 @@ public final class PdfSession implements Closeable {
             PageLayout.Bounds crop = settings.bounds(detected, index);
             float[] fit = PageLayout.fit(page.getWidth(), page.getHeight(), crop, width, height);
             float scale = fit[0];
-            int cropW = Math.max(1, Math.min(width, Math.round(page.getWidth() * (crop.right - crop.left) * scale)));
-            int cropH = Math.max(1, Math.min(height, Math.round(page.getHeight() * (crop.bottom - crop.top) * scale)));
+            float sourceWidth = page.getWidth() * (crop.right - crop.left), sourceHeight = page.getHeight() * (crop.bottom - crop.top);
+            if (sections.enabled) scale = PdfPageSections.sourceScale(sourceWidth, sourceHeight, width, height, sections);
+            int cropW = Math.max(1, Math.round(sourceWidth * scale));
+            int cropH = Math.max(1, Math.round(sourceHeight * scale));
+            if (!sections.enabled) { cropW = Math.min(width, cropW); cropH = Math.min(height, cropH); }
             Matrix transform = new Matrix(); transform.setScale(scale, scale);
             if (!sections.enabled && !filter.enabled()) {
                 transform.postTranslate(fit[1], fit[2]);

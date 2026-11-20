@@ -32,6 +32,7 @@ import java.util.Map;
 final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private final ReaderUi ui;
     private final SharedPreferences preferences;
+    private final Runnable onSplitChanged;
     private final LensGeometry geometry;
     private final LensView lens;
     private final AimArea targetArea;
@@ -44,16 +45,19 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private float magnification = 2.5f;
     private float preferredWidth, preferredHeight, resizeWidth, resizeHeight, resizePreferredWidth, resizePreferredHeight;
     private int positionMode;
+    private int committedMode;
+    private float committedHeight;
     private boolean followPageWidth, resizeFollowPageWidth;
     private AlertDialog sizeDialog;
 
     ReaderMagnifier(Context context, SharedPreferences preferences, PageSnapshot<Map<Integer, Bitmap>> snapshot,
                     int bookLeft, int bookTop, int bookWidth, int bookHeight,
                     int safeLeft, int safeTop, int safeRight, int safeBottom,
-                    float targetX, float targetY, Runnable onClose) {
-        super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot;
+                    float targetX, float targetY, Runnable onClose, Runnable onSplitChanged) {
+        super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot; this.onSplitChanged = onSplitChanged;
         preferredWidth = LensSizePreferences.width(preferences) * density(); preferredHeight = LensSizePreferences.height(preferences) * density();
         followPageWidth = LensSizePreferences.pageWidth(preferences); positionMode = LensSizePreferences.mode(preferences);
+        committedMode = positionMode; committedHeight = preferredHeight;
         pages = new MagnifierPages<>(snapshot, Bitmap::recycle);
         this.bookLeft = bookLeft; this.bookTop = bookTop; this.bookWidth = bookWidth; this.bookHeight = bookHeight;
         this.safeLeft = safeLeft; this.safeTop = safeTop; this.safeRight = safeRight; this.safeBottom = safeBottom;
@@ -81,11 +85,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 float[] available = available();
                 if (Math.abs(dx) < ui.dp(2)) { preferredWidth = resizePreferredWidth; followPageWidth = resizeFollowPageWidth; }
                 else { preferredWidth = boundedSize(resizeWidth + 2 * dx, available[0]); followPageWidth = false; }
-                preferredHeight = Math.abs(dy) < ui.dp(2) ? resizePreferredHeight : boundedSize(resizeHeight + 2 * dy, available[1]);
+                float maxHeight = positionMode == LensGeometry.FLOATING ? available[1] : maxFixedHeight();
+                float heightDelta = SplitViewport.resizeHeightDelta(positionMode, dy);
+                preferredHeight = Math.abs(dy) < ui.dp(2) ? resizePreferredHeight : boundedSize(resizeHeight + heightDelta, maxHeight);
                 layoutLens(); lens.invalidate();
             }
             @Override public void finish(boolean commit) {
-                if (commit) saveSize();
+                if (commit) { saveSize(); commitSplit(); }
                 else { preferredWidth = resizePreferredWidth; preferredHeight = resizePreferredHeight; followPageWidth = resizeFollowPageWidth; layoutLens(); lens.invalidate(); }
             }
             @Override public void click() { resize.performClick(); }
@@ -116,17 +122,30 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if ((w != oldw || h != oldh) && oldw > 0 && oldh > 0 && sizeDialog != null && sizeDialog.isShowing()) sizeDialog.dismiss();
-        layoutLens();
+        layoutLens(); if (!closed && onSplitChanged != null) onSplitChanged.run();
     }
     @Override public boolean onTouchEvent(MotionEvent event) { return false; }
 
     private float density() { return getResources().getDisplayMetrics().density; }
     private float[] available() { return LensGeometry.available(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, ui.dp(8)); }
+    private float maxFixedHeight() { return SplitViewport.maxPanelHeight(getHeight(), safeTop, safeBottom, ui.dp(8), ui.dp(16), ui.dp(160)); }
+    private float fixedHeight(float preferred) {
+        return SplitViewport.panelHeight(preferred, getHeight(), safeTop, safeBottom, ui.dp(8), ui.dp(16), ui.dp(160));
+    }
+    int[] bookMargins(int baseTop, int baseBottom) {
+        if (closed || getWidth() <= 0 || getHeight() <= 0 || committedMode == LensGeometry.FLOATING) return new int[] {baseTop, baseBottom};
+        return SplitViewport.bookMargins(getHeight(), baseTop, baseBottom, safeTop, safeBottom, committedMode,
+                fixedHeight(committedHeight), ui.dp(8), ui.dp(16));
+    }
+    private void commitSplit() {
+        committedMode = positionMode; committedHeight = preferredHeight;
+        if (!closed && onSplitChanged != null) onSplitChanged.run();
+    }
     private float[] lensArea() {
-        float width = followPageWidth ? PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio)[0] : preferredWidth;
+        float width = followPageWidth ? SplitViewport.pageWidth(bookWidth, snapshot.single) : preferredWidth;
         return positionMode == LensGeometry.FLOATING ?
                 geometry.layout(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, width, preferredHeight, ui.dp(8)) :
-                geometry.fixedLayout(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, width, preferredHeight, ui.dp(8), positionMode == LensGeometry.TOP);
+                geometry.fixedLayout(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, width, fixedHeight(preferredHeight), ui.dp(8), positionMode == LensGeometry.TOP);
     }
     private float boundedSize(float value, float maximum) {
         maximum = Math.min(maximum, ui.dp(LensSizePreferences.MAX_DP));
@@ -147,9 +166,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         settings.setX(Math.max(safeLeft, Math.min(maxX, area[0] - ui.dp(12))));
         settings.setY(Math.max(safeTop, Math.min(maxY, area[1] - ui.dp(12))));
         dismiss.setX(Math.max(safeLeft, Math.min(maxX, area[0] + width - ui.dp(36))));
-        dismiss.setY(Math.max(safeTop, Math.min(maxY, area[1] - ui.dp(12))));
+        dismiss.setY(Math.max(safeTop, Math.min(maxY, positionMode == LensGeometry.BOTTOM ? area[1] + height - ui.dp(36) : area[1] - ui.dp(12))));
         resize.setX(Math.max(safeLeft, Math.min(maxX, area[0] + width - ui.dp(36))));
-        resize.setY(Math.max(safeTop, Math.min(maxY, area[1] + height - ui.dp(36))));
+        resize.setY(Math.max(safeTop, Math.min(maxY, positionMode == LensGeometry.BOTTOM ? area[1] - ui.dp(12) : area[1] + height - ui.dp(36))));
         boolean fixed = positionMode != LensGeometry.FLOATING;
         targetArea.setVisibility(fixed ? VISIBLE : GONE);
         if (fixed) {
@@ -178,19 +197,25 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float[] bounds = available(), area = lensArea();
         int maxWidth = Math.max(1, Math.min(Math.round(LensSizePreferences.MAX_DP), Math.round(bounds[0] / density())));
         int maxHeight = Math.max(1, Math.min(Math.round(LensSizePreferences.MAX_DP), Math.round(bounds[1] / density())));
-        int minWidth = Math.min(Math.round(LensSizePreferences.MIN_DP), maxWidth), minHeight = Math.min(Math.round(LensSizePreferences.MIN_DP), maxHeight);
+        int fixedMaxHeight = Math.max(1, Math.min(maxHeight, (int)(maxFixedHeight() / density())));
+        int minWidth = Math.min(Math.round(LensSizePreferences.MIN_DP), maxWidth), minHeight = Math.min(Math.round(LensSizePreferences.MIN_DP), fixedMaxHeight);
         LinearLayout content = new LinearLayout(getContext()); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(8));
         ScrollView scroll = new ScrollView(getContext()); scroll.setVerticalScrollBarEnabled(false); scroll.addView(content);
-        TextView hint = ui.text("固定时拖动书页虚线框或镜片定位；双指可调节放大倍数。", 14, false); content.addView(hint);
+        TextView hint = ui.text("固定时拖动书页虚线框或镜片定位；拖动边缘后松手，或调整设置后点应用，书页会适配剩余空间。", 14, false); content.addView(hint);
         ui.section(content, "显示方式");
         ReaderUi.Choices modes = ui.choices(new String[] {"悬浮", "顶部固定", "底部固定"}, positionMode); content.addView(modes);
-        CheckBox pageWidth = new CheckBox(getContext()); pageWidth.setText("宽度跟随单页"); pageWidth.setTextSize(15); pageWidth.setTextColor(ui.ink);
+        CheckBox pageWidth = new CheckBox(getContext()); pageWidth.setText("宽度跟随单页区域"); pageWidth.setTextSize(15); pageWidth.setTextColor(ui.ink);
         pageWidth.setButtonTintList(android.content.res.ColorStateList.valueOf(ui.primary)); pageWidth.setMinHeight(ui.dp(48)); pageWidth.setChecked(followPageWidth); content.addView(pageWidth);
+        content.addView(ui.text("双页为屏幕可用宽度的一半，单页为全宽。", 13, false));
         SeekBar widthBar = sizeSlider(content, "宽度", minWidth, maxWidth, Math.round(area[2] / density()), true);
         widthBar.setEnabled(!followPageWidth);
-        SeekBar heightBar = sizeSlider(content, "高度", minHeight, maxHeight, Math.round(area[3] / density()), false);
-        modes.setOnCheckedChangeListener((group, id) -> { positionMode = modes.selected(); layoutLens(); lens.invalidate(); });
+        SeekBar heightBar = sizeSlider(content, "高度", minHeight, positionMode == LensGeometry.FLOATING ? maxHeight : fixedMaxHeight, Math.round(area[3] / density()), false);
+        modes.setOnCheckedChangeListener((group, id) -> {
+            positionMode = modes.selected();
+            heightBar.setMax((positionMode == LensGeometry.FLOATING ? maxHeight : fixedMaxHeight) - minHeight);
+            layoutLens(); lens.invalidate();
+        });
         pageWidth.setOnCheckedChangeListener((button, checked) -> {
             if (!checked) preferredWidth = boundedSize(lensArea()[2], available()[0]);
             followPageWidth = checked; widthBar.setEnabled(!checked);
@@ -217,7 +242,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 preferredWidth = ui.dp(LensSizePreferences.DEFAULT_WIDTH_DP); preferredHeight = ui.dp(LensSizePreferences.DEFAULT_HEIGHT_DP);
                 layoutLens(); lens.invalidate();
             });
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> { applied[0] = true; saveSize(); dialog.dismiss(); });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> { applied[0] = true; saveSize(); dialog.dismiss(); commitSplit(); });
         });
         dialog.show();
     }

@@ -35,6 +35,12 @@ public final class PdfSessionFilterTests {
             int grayPaper = gray.getPixel(0, 4);
             yes(((grayPaper >>> 16) & 255) == ((grayPaper >>> 8) & 255) && ((grayPaper >>> 8) & 255) == (grayPaper & 255));
             yes(gray.getPixel(0, 0) == grayPaper && gray.getPixel(0, 19) == grayPaper);
+            Bitmap stripes = new Bitmap(10, 10);
+            for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) stripes.setPixel(x, y, 0xff000000 | (y * 20 << 16) | (x * 20));
+            PdfRenderer.fixture = stripes;
+            Bitmap compact = session.render(0, 10, 8, full, new PdfPageSections.Settings(true, .2f, .2f, .5f, .5f), PdfImageFilter.defaults(), () -> true);
+            for (int y = 0; y < 8; y++) for (int x = 0; x < 10; x++) yes(compact.getPixel(x, y) == stripes.getPixel(x, y + 1));
+            PdfRenderer.fixture = page;
             boolean cancelled = false;
             try { session.render(0, 10, 20, full, separated, enhanced, () -> false); }
             catch (CancellationException expected) { cancelled = true; }

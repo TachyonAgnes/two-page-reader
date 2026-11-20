@@ -23,6 +23,15 @@ public final class PdfPageSections {
     public static Settings defaults() { return new Settings(false, .1f, .1f); }
     /** Full safe viewport is needed for edge alignment; stored custom ratio remains untouched. */
     public static float effectiveRatio(Settings settings, float savedRatio) { return settings.enabled ? 0 : savedRatio; }
+    /** Fit the retained slices before scaling the text; never infer or remove additional content. */
+    static float sourceScale(float sourceWidth, float sourceHeight, int outputWidth, int outputHeight, Settings settings) {
+        double retained = settings.enabled ? 1d - settings.header * settings.headerTrim - settings.footer * settings.footerTrim : 1d;
+        double scale = Math.min(outputWidth / (double)sourceWidth, outputHeight / (sourceHeight * retained));
+        // Rendering the untrimmed source can be taller than the destination; keep the temporary bitmap bounded.
+        scale = Math.min(scale, Math.min(8192d / sourceWidth, 8192d / sourceHeight));
+        scale = Math.min(scale, Math.sqrt(4_000_000d / ((double)sourceWidth * sourceHeight)));
+        return (float)scale;
+    }
     public static final class Plan {
         public final int width, height, left, sourceHeaderStart, sourceHeaderEnd, sourceBodyStart, sourceBodyEnd, sourceFooterStart, sourceFooterEnd;
         public final int headerHeight, bodyTop, bodyHeight, footerTop, footerHeight;
@@ -52,12 +61,15 @@ public final class PdfPageSections {
         int bodyEnd = settings.enabled ? sourceHeight - Math.round(sourceHeight * settings.footer) : sourceHeight;
         if (headerStart < 0 || headerStart > headerEnd || headerEnd > bodyStart || footerStart < bodyEnd || footerStart > footerEnd || footerEnd > sourceHeight)
             throw new IllegalArgumentException("Invalid section bounds");
-        double scale = Math.min(outputWidth / (double) sourceWidth, outputHeight / (double) sourceHeight);
+        int headerRows = headerEnd - headerStart, bodyRows = bodyEnd - bodyStart, footerRows = footerEnd - footerStart;
+        int retainedRows = headerRows + bodyRows + footerRows;
+        double scale = Math.min(outputWidth / (double) sourceWidth, outputHeight / (double) Math.max(1, retainedRows));
         int width = Math.max(1, Math.min(outputWidth, (int)Math.round(sourceWidth * scale)));
-        int height = Math.max(1, Math.min(outputHeight, (int)Math.round(sourceHeight * scale)));
-        int headerHeight = Math.round(height * (headerEnd / (float) sourceHeight)) - Math.round(height * (headerStart / (float) sourceHeight));
-        int bodyHeight = Math.round(height * (bodyEnd / (float)sourceHeight)) - Math.round(height * (bodyStart / (float)sourceHeight));
-        int footerHeight = Math.round(height * (footerEnd / (float) sourceHeight)) - Math.round(height * (footerStart / (float) sourceHeight));
+        int height = Math.max(1, (int)Math.round(sourceHeight * scale));
+        int retainedHeight = Math.max(1, Math.min(outputHeight, (int)Math.round(retainedRows * scale)));
+        int headerHeight = Math.max(0, Math.min(retainedHeight, (int)Math.round(headerRows * scale)));
+        int bodyEndPixel = Math.max(headerHeight, Math.min(retainedHeight, (int)Math.round((headerRows + bodyRows) * scale)));
+        int bodyHeight = bodyEndPixel - headerHeight, footerHeight = retainedHeight - bodyEndPixel;
         int bodyTop = headerHeight + (outputHeight - headerHeight - bodyHeight - footerHeight) / 2;
         return new Plan(width, height, (outputWidth - width) / 2, headerStart, headerEnd, bodyStart, bodyEnd, footerStart, footerEnd,
                 headerHeight, bodyTop, bodyHeight, outputHeight - footerHeight, footerHeight);

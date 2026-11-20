@@ -125,6 +125,33 @@ public final class CoreTests {
         near(480, PageLayout.leaf(960, 1400, false, 0)[0]);
         near(280, PageLayout.leaf(960, 1400, false, .2f)[0]);
         near(960, PageLayout.leaf(960, 1400, true, 0)[0]);
+        near(480, SplitViewport.pageWidth(960, false)); near(960, SplitViewport.pageWidth(960, true));
+        near(480, SplitViewport.pageWidth(960, false)); // Independent of a narrower custom page ratio.
+        near(20, SplitViewport.resizeHeightDelta(LensGeometry.TOP, 20));
+        near(20, SplitViewport.resizeHeightDelta(LensGeometry.BOTTOM, -20));
+        near(40, SplitViewport.resizeHeightDelta(LensGeometry.FLOATING, 20));
+        int[] margins = SplitViewport.bookMargins(1500, 10, 10, 40, 50, LensGeometry.BOTTOM, 180, 8, 16);
+        eq(10, margins[0]); eq(254, margins[1]);
+        near(1500 - margins[1] + 16, fixedBottom[1]); // The book ends 16 pixels before the fixed lens begins.
+        margins = SplitViewport.bookMargins(1500, 10, 10, 40, 50, LensGeometry.TOP, 180, 8, 16);
+        eq(244, margins[0]); eq(10, margins[1]); near(fixedTop[1] + fixedTop[3] + 16, margins[0]);
+        margins = SplitViewport.bookMargins(1500, 10, 10, 40, 50, LensGeometry.FLOATING, 180, 8, 16);
+        eq(10, margins[0]); eq(10, margins[1]);
+        near(118, SplitViewport.maxPanelHeight(300, 20, 20, 8, 16, 160));
+        near(118, SplitViewport.panelHeight(1000, 300, 20, 20, 8, 16, 160));
+        yes("portrait".equals(SplitViewport.orientationKey(900, 1200, 0, 0, 0, 0)));
+        yes("landscape".equals(PageLayout.orientationKey(900, 800))); // The split book is shorter than the physical portrait viewport.
+        yes("landscape".equals(SplitViewport.orientationKey(1200, 900, 0, 0, 0, 0)));
+        for (int rootH : new int[] {400, 700, 1400}) for (int safeT : new int[] {0, 30}) for (int safeB : new int[] {0, 24})
+            for (int desired : new int[] {96, 180, 1000}) for (int placement : new int[] {LensGeometry.TOP, LensGeometry.BOTTOM}) {
+                float panel = SplitViewport.panelHeight(desired, rootH, safeT, safeB, 8, 16, 160);
+                int[] vertical = SplitViewport.bookMargins(rootH, 0, 0, safeT, safeB, placement, panel, 8, 16);
+                LensGeometry bookArea = new LensGeometry(0, vertical[0], 1000, rootH - vertical[0] - vertical[1]);
+                float[] frame = bookArea.fixedLayout(1000, rootH, 0, safeT, 0, safeB, 500, panel, 8, placement == LensGeometry.TOP);
+                yes(rootH - vertical[0] - vertical[1] > 0);
+                if (placement == LensGeometry.TOP) yes(vertical[0] >= frame[1] + frame[3] + 15);
+                else yes(rootH - vertical[1] <= frame[1] - 15);
+            }
         yes(LensGeometry.contains(100, 100, 200, 200, 14));
         yes(LensGeometry.contains(0, 100, 200, 200, 14));
         yes(LensGeometry.contains(14, 0, 200, 200, 14));
@@ -205,6 +232,19 @@ public final class CoreTests {
         eq(60, p.width); eq(120, p.height); eq(20, p.left); eq(p.headerHeight, p.bodyTop); eq(120, p.footerTop + p.footerHeight);
         p = PdfPageSections.plan(100, 100, 100, 200, defaults);
         eq(0, p.sourceHeaderEnd); eq(100, p.sourceFooterStart); eq(50, p.bodyTop); eq(100, p.bodyHeight);
+        PdfPageSections.Settings gapSettings = new PdfPageSections.Settings(true, .2f, .2f);
+        PdfPageSections.Plan roomy = PdfPageSections.plan(10, 10, 10, 20, gapSettings);
+        PdfPageSections.Plan compressed = PdfPageSections.plan(10, 10, 10, 14, gapSettings);
+        eq(roomy.width, compressed.width); eq(roomy.headerHeight, compressed.headerHeight);
+        eq(roomy.bodyHeight, compressed.bodyHeight); eq(roomy.footerHeight, compressed.footerHeight);
+        eq(7, roomy.bodyTop); eq(4, compressed.bodyTop); // Removed space, not text scale.
+        PdfPageSections.Settings trimmed = new PdfPageSections.Settings(true, .2f, .2f, .5f, .5f);
+        p = PdfPageSections.plan(10, 10, 10, 8, trimmed);
+        eq(10, p.width); eq(1, p.headerHeight); eq(1, p.bodyTop); eq(6, p.bodyHeight); eq(7, p.footerTop); eq(1, p.footerHeight);
+        near(1, PdfPageSections.sourceScale(10, 10, 10, 8, trimmed));
+        near(.8f, PdfPageSections.sourceScale(10, 10, 10, 8, gapSettings));
+        float limitedScale = PdfPageSections.sourceScale(4000, 10000, 1200, 1800, trimmed);
+        yes(4000d * 10000d * limitedScale * limitedScale <= 4_000_001d);
         for (int sourceH : new int[] {1, 2, 7, 100, 1800}) for (int outH : new int[] {3, 125, 1800}) {
             for (float header : new float[] {0, .001f, .1f, .4f}) for (float footer : new float[] {0, .1f, .4f}) {
                 PdfPageSections.Plan q = PdfPageSections.plan(83, sourceH, 120, outH, new PdfPageSections.Settings(true, header, footer));
@@ -227,6 +267,12 @@ public final class CoreTests {
             eq(20, q.sourceBodyStart); eq(70, q.sourceBodyEnd);
             yes(q.bodyTop >= q.headerHeight && q.bodyTop + q.bodyHeight <= q.footerTop);
         }
+        for (int sourceH : new int[] {1, 2, 7, 101, 1800}) for (int outH : new int[] {1, 3, 25, 120})
+            for (float a : new float[] {0, .3f, 1}) for (float b : new float[] {0, .4f, 1}) {
+                PdfPageSections.Plan q = PdfPageSections.plan(83, sourceH, 120, outH, new PdfPageSections.Settings(true, .4f, .4f, a, b));
+                yes(q.width > 0 && q.width <= 120 && q.bodyTop >= q.headerHeight);
+                yes(q.bodyTop + q.bodyHeight <= q.footerTop); eq(outH, q.footerTop + q.footerHeight);
+            }
         int cream = 0xffe8ddc9;
         eq(cream, PdfPageSections.pageColor(new int[] {cream, cream, 0xff141414, cream, 0xffffffff}));
         eq(0xff303438, PdfPageSections.pageColor(new int[] {0xff303438, 0xff303438, 0xffffffff}));
