@@ -20,6 +20,13 @@ public final class LibraryTests {
         yes(PagePairingPreferences.load(pairing, "content://a") && !PagePairingPreferences.load(pairing, "content://b"));
         yes(PagePairingPreferences.load(pairing, "content://new"));
         FakePrefs filters = new FakePrefs();
+        FakePrefs textPrefs = new FakePrefs(); textPrefs.edit().putInt("textSizeSp", 23).apply();
+        TextReadingStyle textDefault = TextStylePreferences.load(textPrefs);
+        yes(textDefault.size == 23 && textDefault.font == 0 && textDefault.spacing == 135 && textDefault.paper == 0 && textDefault.ink == 0);
+        TextReadingStyle chosenStyle = textDefault.withFont(2).withSpacing(175).withCustomPaper(0xfff0e5d0).withCustomInk(0xff332211);
+        TextStylePreferences.save(textPrefs, chosenStyle); TextReadingStyle savedStyle = TextStylePreferences.load(textPrefs);
+        yes(savedStyle.size == 23 && savedStyle.font == 2 && savedStyle.spacing == 175 && savedStyle.paper == 4 && savedStyle.ink == 4);
+        yes(savedStyle.customPaper == 0xfff0e5d0 && savedStyle.customInk == 0xff332211 && textPrefs.getInt("textSizeSp", 0) == 23);
         yes(!PdfFilterPreferences.load(filters, "content://a").enabled());
         PdfFilterPreferences.save(filters, "content://a", new PdfImageFilter.Settings(1, 65, -10, 70, 45));
         PdfImageFilter.Settings savedFilter = PdfFilterPreferences.load(filters, "content://a");
@@ -132,6 +139,20 @@ public final class LibraryTests {
             LibraryImport.files(Collections.singletonList(new LibraryImport.Selection("markdown", false)), markdown, owned, imported);
             yes(imported.format("markdown") == DocumentFormat.MARKDOWN);
             String markdownCopy = imported.find("markdown").copyName; yes(owned.remove(markdownCopy));
+            java.io.ByteArrayOutputStream zipped = new java.io.ByteArrayOutputStream();
+            try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(zipped)) {
+                zip.putNextEntry(new java.util.zip.ZipEntry("META-INF/container.xml")); zip.write("<container/>".getBytes(java.nio.charset.StandardCharsets.UTF_8)); zip.closeEntry();
+            }
+            final int[] sniffCloseCount = {0};
+            LibraryImport.Source unknownEpub = new LibraryImport.Source() {
+                public String title(String uri) { return "没有扩展名"; }
+                public String mime(String uri) { return "application/zip"; }
+                public java.io.InputStream open(String uri) { return new java.io.ByteArrayInputStream(zipped.toByteArray()) {
+                    @Override public void close() throws java.io.IOException { if (++sniffCloseCount[0] > 1) throw new java.io.IOException("double close"); super.close(); }
+                }; }
+            };
+            LibraryImport.Result detected = LibraryImport.files(Collections.singletonList(new LibraryImport.Selection("unknown-epub", true)), unknownEpub, owned, imported);
+            yes(detected.added == 1 && imported.format("unknown-epub") == DocumentFormat.EPUB && sniffCloseCount[0] == 1);
             new java.io.File(importRoot, "library-files").delete();
         } finally { importRoot.delete(); }
         System.out.println("PASS " + checks + " library persistence, migration, filtering and concurrent import checks");

@@ -40,6 +40,30 @@ public final class ReflowTests {
         yes(DocumentFormat.identify("没有扩展名", "application/epub+zip") == DocumentFormat.EPUB);
         yes(DocumentFormat.identify("没有扩展名", "application/x-markdown") == DocumentFormat.MARKDOWN);
         yes(DocumentFormat.identify("pic.png", "image/png") == DocumentFormat.UNKNOWN);
+        yes(DocumentFormat.sniff(new ByteArrayInputStream("%PDF-1.7".getBytes(StandardCharsets.US_ASCII))) == DocumentFormat.PDF);
+        yes(DocumentFormat.sniff(new ByteArrayInputStream("not a book".getBytes(StandardCharsets.US_ASCII))) == DocumentFormat.UNKNOWN);
+        ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(zipBytes)) {
+            byte[] decoy = "%PDF-1.7".getBytes(StandardCharsets.US_ASCII); java.util.zip.CRC32 crc = new java.util.zip.CRC32(); crc.update(decoy);
+            ZipEntry file = new ZipEntry("decoy"); file.setMethod(ZipEntry.STORED); file.setSize(decoy.length); file.setCompressedSize(decoy.length); file.setCrc(crc.getValue());
+            zip.putNextEntry(file); zip.write(decoy); zip.closeEntry(); entry(zip, "META-INF/container.xml", "<container/>");
+        }
+        yes(DocumentFormat.sniff(new ByteArrayInputStream(zipBytes.toByteArray())) == DocumentFormat.EPUB);
+        ByteArrayOutputStream largeZip = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(largeZip)) {
+            zip.putNextEntry(new ZipEntry("large")); zip.write(new byte[2 * 1024 * 1024 + 1]); zip.closeEntry();
+            entry(zip, "META-INF/container.xml", "<container/>");
+        }
+        yes(DocumentFormat.sniff(new ByteArrayInputStream(largeZip.toByteArray())) == DocumentFormat.UNKNOWN);
+        TextReadingStyle styles = TextReadingStyle.defaults(18);
+        yes(styles.family().equals("serif") && styles.lineSpacing() == 1.35f);
+        yes(styles.withFont(1).family().equals("sans-serif") && styles.withFont(2).family().equals("monospace"));
+        yes(styles.withPaper(1).paperColor(0xffffffff) == 0xfff5ebd6);
+        yes(styles.withPaper(3).inkColor(0xffffffff, 0xff000000) == TextReadingStyle.LIGHT_INK);
+        yes(TextReadingStyle.contrast(0xffffffff, 0xff000000) > 20.9);
+        yes(TextReadingStyle.hex(TextReadingStyle.parseHex("#f5ebd6")).equals("#F5EBD6"));
+        boolean badColor = false; try { TextReadingStyle.parseHex("#+FFFFF"); } catch (IllegalArgumentException expected) { badColor = true; } yes(badColor);
+        yes(styles.withSpacing(Integer.MAX_VALUE).spacing == 200 && styles.withSize(-100).size == 14);
         yes(decode("中文\r\n下一行".getBytes(StandardCharsets.UTF_8)).equals("中文\n下一行"));
         yes(decode("中文".getBytes(Charset.forName("GB18030"))).equals("中文"));
         byte[] utf16 = "中文".getBytes(StandardCharsets.UTF_16); yes(decode(utf16).equals("中文"));
@@ -83,6 +107,7 @@ public final class ReflowTests {
         }
         File book = epub("", false);
         try {
+            try (InputStream in = new FileInputStream(book)) { yes(DocumentFormat.sniff(in) == DocumentFormat.EPUB); }
             List<String> chapters = EpubText.read(book, () -> true);
             yes(chapters.size() == 2 && chapters.get(0).contains("第二章") && chapters.get(1).contains("第一章"));
             yes(EpubText.resolve("OPS/book.opf", "text/caf%C3%A9.xhtml#part").equals("OPS/text/café.xhtml"));

@@ -13,12 +13,13 @@ public class StaticLayout extends Layout {
     public int getLineStart(int index) { return starts[index]; }
     public void draw(Canvas canvas) {}
     public static class Builder {
+        public static float spacing;
         private final CharSequence text;
         private Builder(CharSequence text) { this.text=text; }
         public static Builder obtain(CharSequence text, int start, int end, TextPaint paint, int width) { return new Builder(text.subSequence(start,end)); }
         public Builder setAlignment(Alignment alignment) { return this; }
         public Builder setIncludePad(boolean include) { return this; }
-        public Builder setLineSpacing(float extra, float multiplier) { return this; }
+        public Builder setLineSpacing(float extra, float multiplier) { spacing=multiplier; return this; }
         public StaticLayout build() { return new StaticLayout(text); }
     }
 }

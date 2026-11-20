@@ -165,13 +165,15 @@ public final class LibraryActivity extends Activity {
     }
     private void handleBack() { if (tab == 2 && folderKey != null) { folderKey = null; folderTitle = null; refresh(); } else finish(); }
     private void addMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(this, anchor); menu.getMenu().add("选择书籍文件"); menu.getMenu().add("添加书籍文件夹"); menu.getMenu().add("打开翻书示例");
+        PopupMenu menu = new PopupMenu(this, anchor); menu.getMenu().add("选择书籍文件"); menu.getMenu().add("用其他文件管理器选择"); menu.getMenu().add("添加书籍文件夹"); menu.getMenu().add("打开翻书示例");
         menu.setOnMenuItemClickListener(item -> {
-            if (item.getTitle().equals("选择书籍文件")) {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/pdf", "application/epub+zip", "application/x-epub+zip", "application/zip", "application/x-markdown", "application/octet-stream", "text/*"});
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                startActivityForResult(intent, PICK_FILES);
+            if (item.getTitle().equals("选择书籍文件") || item.getTitle().equals("用其他文件管理器选择")) {
+                boolean alternative = item.getTitle().equals("用其他文件管理器选择");
+                Intent intent = new Intent(alternative ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (!alternative) intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try { startActivityForResult(alternative ? Intent.createChooser(intent, "选择文件管理器") : intent, PICK_FILES); }
+                catch (android.content.ActivityNotFoundException unavailable) { Toast.makeText(this, "没有可用的文件管理器，请尝试其他方式。", Toast.LENGTH_LONG).show(); }
             } else if (item.getTitle().equals("添加书籍文件夹")) {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -248,7 +250,7 @@ public final class LibraryActivity extends Activity {
                 @Override public String mime(String uri) { try { return context.getContentResolver().getType(Uri.parse(uri)); } catch (RuntimeException ignored) { return ""; } }
                 @Override public InputStream open(String uri) throws IOException { return context.getContentResolver().openInputStream(Uri.parse(uri)); }
             }, owned, catalog);
-            postResult(view, "已添加 " + result.added + " 本" + (result.failed > 0 ? "，" + result.failed + " 本未能添加" : "") + (result.copied > 0 ? "；部分文件已保存在应用中" : ""));
+            postResult(view, "已添加 " + result.added + " 本" + (result.failed > 0 ? "，" + result.failed + " 本未能添加（格式不支持或无法读取）" : "") + (result.copied > 0 ? "；部分文件已保存在应用中" : ""));
         });
     }
     private void importFolder(Uri tree) {

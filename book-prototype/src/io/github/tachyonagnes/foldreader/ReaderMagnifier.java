@@ -139,8 +139,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             paint.setAlpha(255); paint.setStyle(Paint.Style.FILL);
         }
         private void drawPage(Canvas canvas, int page, RectF destination) {
-            paint.setShader(null); paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE); paint.setAlpha(page < 0 ? 85 : 255);
             Bitmap image = pages.page(page);
+            paint.setShader(null); paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE); paint.setAlpha(page < 0 && image == null ? 85 : 255);
             if (image == null) canvas.drawRect(destination, paint); else canvas.drawBitmap(image, null, destination, paint);
             paint.setAlpha(255);
         }

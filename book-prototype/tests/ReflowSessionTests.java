@@ -2,6 +2,8 @@
 package io.github.tachyonagnes.foldreader;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import java.io.File;
 import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
@@ -16,18 +18,22 @@ public final class ReflowSessionTests {
         File file = Files.createTempFile("fold-session", ".txt").toFile();
         Files.write(file.toPath(), "a\nb\nc\nd\ne\nf\ng".getBytes(StandardCharsets.UTF_8));
         try (ReflowSession session = new ReflowSession(file, DocumentFormat.TEXT, () -> true)) {
-            int[] pages = session.configure(100, 40, 12, 5, 0xffeeeeee, 0xff222222, () -> true);
+            int[] pages = session.configure(100, 40, 12, 5, 0xffeeeeee, 0xff222222, "serif", 1.35f, () -> true);
             yes(Arrays.equals(pages, new int[] {0,6,12}));
-            yes(session.configure(100, 40, 12, 5, 0xffeeeeee, 0xff222222, () -> true) == pages);
+            yes(session.configure(100, 40, 12, 5, 0xffeeeeee, 0xff222222, "serif", 1.35f, () -> true) == pages);
+            yes(TextPaint.last.typeface.family.equals("serif") && StaticLayout.Builder.spacing == 1.35f);
+            yes(session.configure(100, 40, 12, 5, 0xfff5ebd6, 0xff594231, "serif", 1.35f, () -> true) == pages);
+            yes(TextPaint.last.color == 0xff594231);
             Bitmap first = session.render(0, 100, 40, () -> true);
-            yes(first.width == 100 && first.height == 40 && first.color == 0xffeeeeee);
+            yes(first.width == 100 && first.height == 40 && first.color == 0xfff5ebd6);
             yes(Canvas.last.top == 5 && Canvas.last.bottom == 35 && Canvas.last.translateY == 5);
             first.recycle();
             Bitmap last = session.render(2, 200, 80, () -> true);
             yes(Canvas.last.scaleX == 2 && Canvas.last.scaleY == 2 && Canvas.last.bottom == 15 && Canvas.last.translateY == -55);
             last.recycle();
-            int[] smaller = session.configure(100, 30, 12, 5, 0xffeeeeee, 0xff222222, () -> true);
+            int[] smaller = session.configure(100, 30, 12, 5, 0xffeeeeee, 0xff222222, "sans-serif", 1.65f, () -> true);
             yes(Arrays.equals(smaller, new int[] {0,4,8,12}) && ReflowPages.pageForOffset(smaller, 6) == 1);
+            yes(TextPaint.last.typeface.family.equals("sans-serif") && StaticLayout.Builder.spacing == 1.65f);
             final int[] calls = {0}; boolean cancelled = false;
             try { session.render(0, 100, 30, () -> calls[0]++ == 0); } catch (InterruptedIOException expected) { cancelled=true; }
             yes(cancelled && Bitmap.last.recycled);

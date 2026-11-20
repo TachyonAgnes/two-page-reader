@@ -23,8 +23,10 @@ final class ReflowSession implements Closeable {
     private final File cachedFile;
     private final CharSequence content;
     private StaticLayout layout;
+    private TextPaint textPaint;
     private int width, height, inset, paper, ink;
-    private float textSize;
+    private float textSize, lineSpacing;
+    private String family;
     private int[] startLines = {0}, offsets = {0};
 
     ReflowSession(File file, DocumentFormat format, BooleanSupplier active) throws IOException {
@@ -47,22 +49,26 @@ final class ReflowSession implements Closeable {
         }
         content = value.length() == 0 ? "（空文档）" : value;
     }
-    int[] configure(int width, int height, float textSize, int padding, int paper, int ink, BooleanSupplier active) throws IOException {
+    int[] configure(int width, int height, float textSize, int padding, int paper, int ink,
+                    String family, float lineSpacing, BooleanSupplier active) throws IOException {
         if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
         int safePadding = Math.max(0, Math.min(padding, Math.max(0, Math.min(width, height) / 4)));
         if (layout != null && this.width == width && this.height == height && this.inset == safePadding &&
-                this.textSize == textSize && this.paper == paper && this.ink == ink) return offsets;
+                this.textSize == textSize && this.lineSpacing == lineSpacing && this.family.equals(family)) {
+            this.paper = paper; this.ink = ink; textPaint.setColor(ink); return offsets;
+        }
         TextPaint paint = new TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
-        paint.setColor(ink); paint.setTextSize(textSize); paint.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        paint.setColor(ink); paint.setTextSize(textSize); paint.setTypeface(Typeface.create(family, Typeface.NORMAL));
         StaticLayout next = StaticLayout.Builder.obtain(content, 0, content.length(), paint, Math.max(1, width - safePadding * 2))
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setLineSpacing(0, 1.35f).build();
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setLineSpacing(0, lineSpacing).build();
         if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
         int[] tops = new int[next.getLineCount() + 1];
         for (int i = 0; i < tops.length; i++) tops[i] = next.getLineTop(i);
         int[] lines = ReflowPages.lineStarts(tops, Math.max(1, height - safePadding * 2));
         int[] nextOffsets = new int[lines.length];
         for (int i = 0; i < lines.length; i++) nextOffsets[i] = next.getLineStart(lines[i]);
-        layout = next; this.width = width; this.height = height; this.inset = safePadding; this.textSize = textSize;
+        layout = next; textPaint = paint; this.width = width; this.height = height; this.inset = safePadding; this.textSize = textSize;
+        this.family = family; this.lineSpacing = lineSpacing;
         this.paper = paper; this.ink = ink; startLines = lines; offsets = nextOffsets; return offsets;
     }
     Bitmap render(int page, int targetWidth, int targetHeight, BooleanSupplier active) throws IOException {
@@ -80,5 +86,5 @@ final class ReflowSession implements Closeable {
             return image;
         } catch (RuntimeException | IOException | OutOfMemoryError error) { image.recycle(); throw error; }
     }
-    @Override public void close() { layout = null; cachedFile.delete(); }
+    @Override public void close() { layout = null; textPaint = null; cachedFile.delete(); }
 }

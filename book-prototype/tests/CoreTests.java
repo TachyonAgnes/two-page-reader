@@ -118,11 +118,11 @@ public final class CoreTests {
         PageSnapshot<String> snapshot = new PageSnapshot<>(pages, 1, 2, false, 0);
         pages.close(); eq(0, retired.get()); yes("spread".equals(snapshot.pages())); eq(1, snapshot.left); eq(2, snapshot.right);
         snapshot.close(); snapshot.close(); eq(1, retired.get());
-        java.util.Map<Integer, String> baseMap = new java.util.HashMap<>(); baseMap.put(1, "base");
+        java.util.Map<Integer, String> baseMap = new java.util.HashMap<>(); baseMap.put(1, "base"); baseMap.put(-1, "themed blank");
         SharedResource<java.util.Map<Integer, String>> base = new SharedResource<>(baseMap, ignored -> retired.incrementAndGet());
         PageSnapshot<java.util.Map<Integer, String>> baseSnapshot = new PageSnapshot<>(base, 1, -1, false, 0); base.close();
         MagnifierPages<String> cache = new MagnifierPages<>(baseSnapshot, ignored -> retired.incrementAndGet());
-        yes("base".equals(cache.page(1))); java.util.Map<Integer, String> hi = new java.util.HashMap<>(); hi.put(1, "detail"); cache.replace(hi);
+        yes("base".equals(cache.page(1)) && "themed blank".equals(cache.page(-1))); java.util.Map<Integer, String> hi = new java.util.HashMap<>(); hi.put(1, "detail"); cache.replace(hi);
         yes("detail".equals(cache.page(1))); cache.close(); cache.close(); eq(3, retired.get());
         java.util.Map<Integer, String> late = new java.util.HashMap<>(); late.put(1, "late"); cache.replace(late); eq(4, retired.get());
         for (int pagesCount : new int[] {1, 2}) for (int[] size : new int[][] {{1200, 1800}, {600, 1000}, {1200, 800}}) {

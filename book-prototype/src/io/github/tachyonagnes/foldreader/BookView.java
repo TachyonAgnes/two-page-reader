@@ -131,8 +131,10 @@ public final class BookView extends FrameLayout {
         return blank;
     }
     private void drawPage(Canvas canvas, int page, RectF area) {
-        paint.setShader(null); paint.setColor(Color.WHITE); paint.setAlpha(page < 0 ? 85 : 255);
-        if (page < 0) canvas.drawRect(area, paint);
+        Bitmap themedBlank = page < 0 ? pages.get(-1) : null;
+        paint.setShader(null); paint.setColor(Color.WHITE); paint.setAlpha(page < 0 && themedBlank == null ? 85 : 255);
+        if (themedBlank != null) canvas.drawBitmap(themedBlank, null, area, paint);
+        else if (page < 0) canvas.drawRect(area, paint);
         else canvas.drawBitmap(image(page), null, area, paint);
         paint.setAlpha(255);
     }

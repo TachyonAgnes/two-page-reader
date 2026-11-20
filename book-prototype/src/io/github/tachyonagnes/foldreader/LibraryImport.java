@@ -29,6 +29,9 @@ public final class LibraryImport {
             try {
                 String name = source.title(selected.uri), copyName = null;
                 DocumentFormat format = DocumentFormat.identify(name, source.mime(selected.uri));
+                if (format == DocumentFormat.UNKNOWN) {
+                    try (InputStream input = source.open(selected.uri)) { format = DocumentFormat.sniff(input); }
+                }
                 if (format == DocumentFormat.UNKNOWN) throw new IOException("不支持此文件格式");
                 if (!selected.persisted) {
                     try (InputStream input = source.open(selected.uri)) {

@@ -56,8 +56,9 @@ public final class MainActivity extends Activity {
     private ReflowSession reflowSession; // Only accessed on worker.
     private DocumentFormat documentFormat = DocumentFormat.PDF;
     private int[] reflowOffsets;
-    private int reflowAnchor, reflowLastFocus = -1, textSizeSp;
-    private boolean reflowOpened, textSizeTracking;
+    private int reflowAnchor, reflowLastFocus = -1;
+    private boolean reflowOpened;
+    private TextReadingStyle textStyle;
     private SpreadState state;
     private BookView book;
     private TextView title, status, loadingMessage;
@@ -70,7 +71,8 @@ public final class MainActivity extends Activity {
     private FrameLayout readerRoot;
     private final int[] readerLocation = new int[2];
     private LinearLayout settingsPanel;
-    private LinearLayout pdfOptions, textOptions;
+    private LinearLayout pdfOptions;
+    private TextSettingsView textOptions;
     private ImageButton settingsToggle;
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
@@ -103,7 +105,7 @@ public final class MainActivity extends Activity {
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
         library = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE));
         mode = preferences.getInt("mode", 0); coverAlone = preferences.getBoolean("cover", true);
-        textSizeSp = Math.max(14, Math.min(30, preferences.getInt("textSizeSp", 18)));
+        textStyle = TextStylePreferences.load(preferences);
         orientationMode = preferences.getInt("orientation", 0);
         applyOrientation();
         ui = new ReaderUi(this);
@@ -278,23 +280,11 @@ public final class MainActivity extends Activity {
         pdfSectionsSettings = ui.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
         LinearLayout.LayoutParams sectionsButton = new LinearLayout.LayoutParams(-1, -2); sectionsButton.topMargin = dp(8); pdfOptions.addView(pdfSectionsSettings, sectionsButton);
         TextView helper = ui.text("横屏与竖屏独立保存，原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); pdfOptions.addView(helper);
-        textOptions = new LinearLayout(this); textOptions.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(textOptions);
-        ui.section(textOptions, "文字排版");
-        TextView textSizeLabel = ui.text("", 13, false); textOptions.addView(textSizeLabel);
-        SeekBar textSize = new SeekBar(this); textSize.setMax(16); textSize.setProgress(textSizeSp - 14); textSize.setKeyProgressIncrement(1);
-        textSize.setProgressTintList(ColorStateList.valueOf(ui.primary)); textSize.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-        textSize.setThumbTintList(ColorStateList.valueOf(ui.primary)); textSize.setContentDescription("文字大小");
-        textOptions.addView(textSize, new LinearLayout.LayoutParams(-1, dp(48)));
-        textSizeLabel.setText("文字大小 " + textSizeSp + " sp · 重新排版时保留阅读位置");
-        textSize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onStartTrackingTouch(SeekBar bar) { textSizeTracking = true; }
-            @Override public void onStopTrackingTouch(SeekBar bar) { textSizeTracking = false; if (documentFormat.reflowable()) renderCurrent(); }
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                textSizeSp = progress + 14; textSizeLabel.setText("文字大小 " + textSizeSp + " sp · 重新排版时保留阅读位置");
-                preferences.edit().putInt("textSizeSp", textSizeSp).apply();
-                if (!textSizeTracking && documentFormat.reflowable() && state != null) renderCurrent();
-            }
+        textOptions = new TextSettingsView(this, ui, textStyle, value -> {
+            textStyle = value; TextStylePreferences.save(preferences, value);
+            if (documentFormat.reflowable() && state != null) renderCurrent();
         });
+        settingsPanel.addView(textOptions);
         textOptions.setVisibility(View.GONE);
         Button demo = button("打开翻书示例"); demo.setOnClickListener(view -> openDocument(null, false)); settingsPanel.addView(demo, new LinearLayout.LayoutParams(-1, -2));
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -640,15 +630,16 @@ public final class MainActivity extends Activity {
         float[] leaf = PageLayout.leaf(book.getWidth(), book.getHeight(), single, 0);
         int[] raster = PageLayout.raster(leaf[0], leaf[1]); final int width = raster[0], height = raster[1];
         float rasterScale = width / leaf[0];
-        final float font = Math.max(1, textSizeSp * getResources().getDisplayMetrics().scaledDensity * rasterScale);
+        final float font = Math.max(1, textStyle.size * getResources().getDisplayMetrics().scaledDensity * rasterScale);
         final int padding = Math.max(0, Math.round(dp(18) * rasterScale));
-        final int paper = ui.surface, ink = ui.ink, anchor = reflowAnchor;
+        final int paper = textStyle.paperColor(ui.surface), ink = textStyle.inkColor(ui.surface, ui.ink), anchor = reflowAnchor;
+        final String family = textStyle.family(); final float spacing = textStyle.lineSpacing();
         final int token = generation.incrementAndGet();
         showLoading(jumping ? "正在跳转…" : "正在准备书页…"); updateControls();
         worker.execute(() -> {
             if (generation.get() != token || reflowSession == null) return;
             try {
-                int[] pages = reflowSession.configure(width, height, font, padding, paper, ink, () -> generation.get() == token);
+                int[] pages = reflowSession.configure(width, height, font, padding, paper, ink, family, spacing, () -> generation.get() == token);
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     boolean changedLayout = reflowOffsets != pages || state.pageCount != pages.length || state.isSinglePage() != single;
@@ -671,6 +662,8 @@ public final class MainActivity extends Activity {
                                 if (generation.get() != token) { recycle(result); return; }
                                 result.put(page, reflowSession.render(page, width, height, () -> generation.get() == token));
                             }
+                            Bitmap blankPaper = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+                            blankPaper.eraseColor(paper); result.put(-1, blankPaper);
                             runOnUiThread(() -> {
                                 if (generation.get() != token || isDestroyed()) { recycle(result); return; }
                                 readyGate.await(token); book.setPages(result); finishReadyFrame();
