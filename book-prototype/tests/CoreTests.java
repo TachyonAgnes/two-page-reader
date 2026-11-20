@@ -227,6 +227,20 @@ public final class CoreTests {
         state.setSinglePage(true); yes(PageScrub.jump(state, 8)); eq(8, state.leftPage()); eq(-1, state.rightPage());
         SpreadState one = new SpreadState(1, true); seek.begin(one, 0); eq(0, seek.preview(42));
         eq(0, seek.finish(one, false)); yes(!PageScrub.jump(one, 0));
+        JumpHistory history = new JumpHistory(); yes(!history.active());
+        history.record(4, 1234); history.arm(100); yes(!history.expire(15099));
+        history.record(50, 9999); eq(4, history.origin().page); eq(1234, history.origin().textOffset);
+        history.pause(); yes(!history.expire(100000)); history.arm(200000);
+        yes(!history.expire(214999)); yes(history.expire(215000)); yes(!history.active());
+        history.record(7, -1); JumpHistory.Origin origin = history.take(); eq(7, origin.page); eq(-1, origin.textOffset); yes(!history.active());
+        history.record(9, 42); history.arm(1000); history.clear(); yes(!history.active() && !history.expire(50000));
+        PagePreviewState previews = new PagePreviewState(); yes(previews.request(10));
+        PagePreviewState.Request first = previews.begin(); eq(10, first.page); yes(previews.current(first));
+        yes(previews.request(20)); yes(!previews.current(first) && previews.begin() == null);
+        yes(previews.finish(first)); PagePreviewState.Request latest = previews.begin(); eq(20, latest.page);
+        yes(!previews.request(20) && previews.current(latest)); yes(!previews.finish(latest));
+        previews.request(30); PagePreviewState.Request hidden = previews.begin(); previews.hide();
+        yes(!previews.current(hidden) && !previews.finish(hidden) && !previews.canBegin());
     }
     private static void readyGateTests() {
         ReadyGate gate = new ReadyGate();

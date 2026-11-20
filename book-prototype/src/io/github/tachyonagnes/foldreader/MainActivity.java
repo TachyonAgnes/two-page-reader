@@ -14,6 +14,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.view.Gravity;
@@ -34,6 +35,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.text.TextUtils;
@@ -48,12 +50,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService previewWorker = Executors.newSingleThreadExecutor();
     private final AtomicInteger generation = new AtomicInteger();
     private final AtomicInteger magnifierGeneration = new AtomicInteger();
     private final ReadyGate readyGate = new ReadyGate();
     private final PageScrub pageScrub = new PageScrub();
+    private final JumpHistory jumpHistory = new JumpHistory();
+    private final PagePreviewState pagePreviews = new PagePreviewState();
+    private final Runnable expireJump = this::expireJumpHistory;
+    private final Runnable startPreview = this::dispatchPagePreview;
     private PdfSession session; // Only accessed on worker.
     private ReflowSession reflowSession; // Only accessed on worker.
+    private PdfThumbnailSession thumbnailSession; // Only accessed on previewWorker.
+    private File previewPdfFile; // The current PDF's staged copy, captured on the UI thread.
     private DocumentFormat documentFormat = DocumentFormat.PDF;
     private int[] reflowOffsets;
     private int reflowAnchor, reflowLastFocus = -1;
@@ -78,6 +87,11 @@ public final class MainActivity extends Activity {
     private ReaderMagnifier magnifier;
     private boolean pullingMagnifier;
     private SeekBar readingProgress;
+    private Button jumpReturnButton;
+    private LinearLayout pagePreview;
+    private ImageView pagePreviewImage;
+    private TextView pagePreviewLabel;
+    private boolean previewScheduled, pdfPreviewStarted;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private Button cropSettings, pdfSectionsSettings, pdfFilterSettings;
     private CropDialog cropDialog;
@@ -134,6 +148,7 @@ public final class MainActivity extends Activity {
         root.addView(book, new FrameLayout.LayoutParams(-1, -1));
         controls = new ScrollView(this); controls.setBackground(ui.shape(ui.surface, 16)); controls.setVisibility(View.GONE);
         controls.setElevation(dp(8)); controls.setClipToOutline(true); controls.setVerticalScrollBarEnabled(false);
+        controls.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> { positionJumpReturn(); positionPagePreview(); });
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(12), dp(20), dp(12)); panel.setClickable(true);
         controls.addView(panel, new ScrollView.LayoutParams(-1, -2));
@@ -161,17 +176,19 @@ public final class MainActivity extends Activity {
         readingProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {
                 if (state == null) return;
-                seekTouching = true; pageScrub.begin(state, bar.getProgress()); book.interrupt(); updateControls();
+                pauseJumpExpiry(); seekTouching = true; pageScrub.begin(state, bar.getProgress()); book.interrupt(); updateControls();
+                requestPagePreview(bar.getProgress());
             }
             @Override public void onProgressChanged(SeekBar bar, int page, boolean fromUser) {
                 if (!fromUser || state == null) return;
-                if (pageScrub.active()) { pageScrub.preview(page); showScrubTarget(page); }
+                if (pageScrub.active()) { int target = pageScrub.preview(page); showScrubTarget(target); requestPagePreview(target); }
                 else if (!seekTouching) jumpToPage(page);
             }
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 seekTouching = false;
                 int target = pageScrub.finish(state, seekCancelled);
-                if (target >= 0) jumpToPage(target); else updateControls();
+                hidePagePreview();
+                if (target >= 0) jumpToPage(target); else { updateControls(); armJumpExpiry(); }
             }
         });
         LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(48)); progressParams.topMargin = dp(2); progressParams.bottomMargin = dp(2);
@@ -217,6 +234,20 @@ public final class MainActivity extends Activity {
         });
         magnifierButton.setOnTouchListener((view, event) -> pull.touch(event));
         root.addView(magnifierButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.RIGHT));
+        jumpReturnButton = ui.button("回到原页", false); jumpReturnButton.setSingleLine(true); jumpReturnButton.setEllipsize(TextUtils.TruncateAt.END);
+        jumpReturnButton.setVisibility(View.GONE); jumpReturnButton.setElevation(dp(14));
+        jumpReturnButton.setOnClickListener(view -> returnToJumpOrigin());
+        jumpReturnButton.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> positionJumpReturn());
+        root.addView(jumpReturnButton, new FrameLayout.LayoutParams(-2, dp(48), Gravity.TOP | Gravity.LEFT));
+        pagePreview = new LinearLayout(this); pagePreview.setOrientation(LinearLayout.VERTICAL); pagePreview.setPadding(dp(6), dp(6), dp(6), dp(6));
+        pagePreview.setBackground(ui.shape(ui.surface, 12)); pagePreview.setElevation(dp(16)); pagePreview.setVisibility(View.GONE);
+        pagePreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        pagePreviewImage = new ImageView(this); pagePreviewImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        pagePreviewImage.setBackground(ui.shape(ui.tonal, 8)); pagePreviewImage.setClipToOutline(true);
+        pagePreview.addView(pagePreviewImage, new LinearLayout.LayoutParams(-1, 0, 1));
+        pagePreviewLabel = ui.text("", 12, true); pagePreviewLabel.setSingleLine(true); pagePreviewLabel.setEllipsize(TextUtils.TruncateAt.END);
+        pagePreviewLabel.setGravity(Gravity.CENTER); pagePreviewLabel.setPadding(0, dp(4), 0, 0); pagePreview.addView(pagePreviewLabel);
+        root.addView(pagePreview, new FrameLayout.LayoutParams(dp(124), dp(174), Gravity.TOP | Gravity.LEFT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         ui.section(settingsPanel, "页面布局");
         ReaderUi.Choices layout = ui.choices(new String[] {"自动", "单页", "双页"}, mode); settingsPanel.addView(layout);
@@ -400,13 +431,14 @@ public final class MainActivity extends Activity {
                 button.setMargins(0, top, right, 0); magnifierButton.setLayoutParams(button);
             }
         }
+        positionJumpReturn(); positionPagePreview();
         syncMagnifierGeometry();
     }
     private void setLoading(boolean value) {
         book.setBusy(value); loadingNotice.setVisibility(value ? View.VISIBLE : View.GONE);
         if (value) { status.setText(""); status.setVisibility(View.GONE); }
     }
-    private void showLoading(String message) { setLoading(true); loadingMessage.setText(message); }
+    private void showLoading(String message) { pauseJumpExpiry(); setLoading(true); loadingMessage.setText(message); }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused); if (focused) applyImmersiveMode();
     }
@@ -516,6 +548,8 @@ public final class MainActivity extends Activity {
     }
     private void openDocument(Uri uri, boolean restore) {
         closeMagnifier();
+        clearJumpHistory(); hidePagePreview();
+        previewPdfFile = null;
         savePosition(); setControlsVisible(false); book.interrupt(); state = null; book.setState(null); book.setPages(new HashMap<>()); showLoading("正在准备书页…");
         reflowOffsets = null; reflowLastFocus = -1; reflowOpened = false; documentFormat = DocumentFormat.PDF;
         pdfOptions.setVisibility(View.GONE); textOptions.setVisibility(View.GONE);
@@ -547,6 +581,7 @@ public final class MainActivity extends Activity {
                 if (uri != null) try { mime = getContentResolver().getType(uri); } catch (RuntimeException ignored) { }
                 DocumentFormat chosen = uri == null ? DocumentFormat.PDF : savedBook == null ? DocumentFormat.identify(name, mime) : library.format(key);
                 if (chosen == DocumentFormat.UNKNOWN) throw new IOException("不支持此文件格式");
+                final File thumbnailSource = chosen == DocumentFormat.PDF ? staged : null;
                 if (chosen == DocumentFormat.PDF) session = new PdfSession(staged);
                 else reflowSession = new ReflowSession(staged, chosen, () -> generation.get() == token);
                 staged = null;
@@ -556,6 +591,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     sourceKey = key; documentName = label; coverAlone = PagePairingPreferences.load(preferences, key);
+                    previewPdfFile = thumbnailSource;
                     documentFormat = format; pdfOptions.setVisibility(format == DocumentFormat.PDF ? View.VISIBLE : View.GONE);
                     textOptions.setVisibility(format.reflowable() ? View.VISIBLE : View.GONE);
                     reflowOffsets = null; reflowLastFocus = -1; reflowOpened = false;
@@ -618,7 +654,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     status.setText("书页暂时无法显示，可切换布局重试或重新选择 PDF。"); status.setVisibility(View.VISIBLE);
-                    setLoading(false); book.setBusy(true); updateControls(); setControlsVisible(true); setSettingsExpanded(true);
+                    setLoading(false); book.setBusy(true); updateControls(); setControlsVisible(true); setSettingsExpanded(true); armJumpExpiry();
                 });
             }
         });
@@ -678,7 +714,7 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (generation.get() != token || isDestroyed()) return;
             status.setText("文字书页暂时无法排版，可调整布局或重新选择文件。"); status.setVisibility(View.VISIBLE);
-            setLoading(false); book.setBusy(true); updateControls(); setControlsVisible(true); setSettingsExpanded(true);
+            setLoading(false); book.setBusy(true); updateControls(); setControlsVisible(true); setSettingsExpanded(true); armJumpExpiry();
         });
     }
     private void finishReadyFrame() {
@@ -690,6 +726,7 @@ public final class MainActivity extends Activity {
         }
         updateControls();
         refreshMagnifier();
+        updateJumpReturn(); armJumpExpiry();
     }
     private void waitForReadyFrame() {
         if (state == null || book.isBusy() || book.isFrameReady()) return;
@@ -817,18 +854,156 @@ public final class MainActivity extends Activity {
         readingProgress.setContentDescription("拖动选择页码，松开后跳转。" + value);
         if (Build.VERSION.SDK_INT >= 30) readingProgress.setStateDescription(value);
     }
-    private void cancelPageScrub() {
-        if (pageScrub.active()) { pageScrub.cancel(); updateControls(); }
+    private void requestPagePreview(int page) {
+        if (state == null || !pageScrub.active() || pagePreview == null || page < 0 || page >= state.pageCount) return;
+        if (pagePreviews.request(page)) {
+            pagePreviewImage.setImageDrawable(null); pagePreviewLabel.setText("第 " + (page + 1) + " 页 · 预览中");
+        }
+        pagePreview.setVisibility(View.VISIBLE); positionPagePreview(); schedulePagePreview();
     }
-    private void jumpToPage(int page) {
-        if (state == null) return;
+    private void schedulePagePreview() {
+        if (readerRoot == null || previewScheduled || !pagePreviews.canBegin() || !pageScrub.active()) return;
+        previewScheduled = true; readerRoot.postDelayed(startPreview, 100);
+    }
+    private void dispatchPagePreview() {
+        previewScheduled = false;
+        if (!pageScrub.active() || state == null || book == null || book.getWidth() < 1 || book.getHeight() < 1) return;
+        final PagePreviewState.Request request = pagePreviews.begin(); if (request == null) return;
+        final SpreadState requestedState = state; final int token = generation.get(); final boolean text = documentFormat.reflowable();
+        final File pdfSource = previewPdfFile;
+        float[] leaf = PageLayout.leaf(book.getWidth(), book.getHeight(), state.isSinglePage(), book.pageRatio());
+        float scale = Math.min(Math.min(dp(112), 320) / leaf[0], Math.min(dp(140), 400) / leaf[1]);
+        final int width = Math.max(1, Math.round(leaf[0] * scale)), height = Math.max(1, Math.round(leaf[1] * scale));
+        final java.util.function.BooleanSupplier active = () -> pagePreviews.current(request) && generation.get() == token;
+        try {
+            if (!text) pdfPreviewStarted = true;
+            (text ? worker : previewWorker).execute(() -> {
+                Bitmap image = null;
+                try {
+                    if (active.getAsBoolean()) {
+                        if (text && reflowSession != null) image = reflowSession.render(request.page, width, height, active);
+                        else if (!text && pdfSource != null) {
+                            if (thumbnailSession == null || !thumbnailSession.matches(pdfSource)) {
+                                closeThumbnailSession(); thumbnailSession = new PdfThumbnailSession(pdfSource);
+                            }
+                            if (active.getAsBoolean()) image = thumbnailSession.render(request.page, width, height, active);
+                        }
+                    }
+                } catch (Exception | OutOfMemoryError ignored) { }
+                final Bitmap result = image;
+                runOnUiThread(() -> {
+                    boolean valid = !isDestroyed() && state == requestedState && pageScrub.active() && active.getAsBoolean();
+                    if (valid) {
+                        pagePreviewImage.setImageBitmap(result);
+                        pagePreviewLabel.setText("第 " + (request.page + 1) + " 页" + (result == null ? " · 无预览" : text ? "" : " · 原页"));
+                    } else if (result != null) result.recycle();
+                    boolean again = pagePreviews.finish(request);
+                    if (again && !isDestroyed() && pageScrub.active()) schedulePagePreview();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) { if (!text) pdfPreviewStarted = false; pagePreviews.finish(request); }
+    }
+    private void closeThumbnailSession() {
+        if (thumbnailSession != null) { try { thumbnailSession.close(); } catch (RuntimeException ignored) { } thumbnailSession = null; }
+    }
+    private void hidePagePreview() {
+        pagePreviews.hide();
+        if (readerRoot != null) readerRoot.removeCallbacks(startPreview);
+        previewScheduled = false;
+        if (pdfPreviewStarted) {
+            pdfPreviewStarted = false;
+            try { previewWorker.execute(this::closeThumbnailSession); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+        }
+        if (pagePreviewImage != null) pagePreviewImage.setImageDrawable(null);
+        if (pagePreview != null) pagePreview.setVisibility(View.GONE);
+    }
+    private void positionPagePreview() {
+        if (readerRoot == null || pagePreview == null || readingProgress == null || pagePreview.getVisibility() != View.VISIBLE ||
+                readerRoot.getWidth() <= 0 || readingProgress.getWidth() <= 0) return;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)pagePreview.getLayoutParams();
+        int desiredWidth = Math.min(dp(124), Math.max(1, readerRoot.getWidth() - safeLeft - safeRight - dp(16)));
+        int desiredHeight = Math.min(dp(174), Math.max(1, readerRoot.getHeight() - safeTop - safeBottom - dp(16)));
+        if (params.width != desiredWidth || params.height != desiredHeight) {
+            params.width = desiredWidth; params.height = desiredHeight; pagePreview.setLayoutParams(params);
+        }
+        int[] root = new int[2], bar = new int[2]; readerRoot.getLocationOnScreen(root); readingProgress.getLocationOnScreen(bar);
+        int width = desiredWidth, height = desiredHeight;
+        float fraction = readingProgress.getMax() == 0 ? 0 : pagePreviews.page() / (float)readingProgress.getMax();
+        float track = Math.max(0, readingProgress.getWidth() - readingProgress.getPaddingLeft() - readingProgress.getPaddingRight());
+        float target = bar[0] - root[0] + readingProgress.getPaddingLeft() + fraction * track;
+        float minX = safeLeft + dp(8), maxX = Math.max(minX, readerRoot.getWidth() - safeRight - dp(8) - width);
+        float minY = safeTop + dp(8), maxY = Math.max(minY, readerRoot.getHeight() - safeBottom - dp(8) - height);
+        float above = bar[1] - root[1] - height - dp(8), below = bar[1] - root[1] + readingProgress.getHeight() + dp(8);
+        float y = above >= minY ? above : below <= maxY ? below : Math.max(minY, Math.min(maxY, above));
+        pagePreview.setX(Math.max(minX, Math.min(maxX, target - width / 2f))); pagePreview.setY(Math.max(minY, Math.min(maxY, y)));
+    }
+    private void pauseJumpExpiry() {
+        if (jumpHistory.expire(SystemClock.uptimeMillis())) updateJumpReturn();
+        jumpHistory.pause(); if (readerRoot != null) readerRoot.removeCallbacks(expireJump);
+    }
+    private void armJumpExpiry() {
+        if (!jumpHistory.active() || readerRoot == null || pageScrub.active() || seekTouching ||
+                (pageDialog != null && pageDialog.isShowing()) || (book != null && book.isBusy() && loadingNotice != null && loadingNotice.getVisibility() == View.VISIBLE)) return;
+        readerRoot.removeCallbacks(expireJump); jumpHistory.arm(SystemClock.uptimeMillis()); readerRoot.postDelayed(expireJump, JumpHistory.IDLE_MS);
+    }
+    private void expireJumpHistory() { if (jumpHistory.expire(SystemClock.uptimeMillis())) updateJumpReturn(); }
+    private void clearJumpHistory() {
+        if (readerRoot != null) readerRoot.removeCallbacks(expireJump);
+        jumpHistory.clear(); updateJumpReturn();
+    }
+    private void updateJumpReturn() {
+        if (jumpReturnButton == null) return;
+        JumpHistory.Origin origin = jumpHistory.origin();
+        if (origin == null || state == null) { jumpReturnButton.setVisibility(View.GONE); return; }
+        int page = origin.textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null ?
+                ReflowPages.pageForOffset(reflowOffsets, origin.textOffset) : origin.page;
+        jumpReturnButton.setText("回到第 " + (page + 1) + " 页");
+        jumpReturnButton.setContentDescription("回到本次连续跳转前的第 " + (page + 1) + " 页");
+        jumpReturnButton.setVisibility(View.VISIBLE); positionJumpReturn();
+    }
+    private void positionJumpReturn() {
+        if (readerRoot == null || jumpReturnButton == null || jumpReturnButton.getVisibility() != View.VISIBLE || readerRoot.getWidth() <= 0) return;
+        int height = jumpReturnButton.getHeight() > 0 ? jumpReturnButton.getHeight() : dp(48);
+        int maxWidth = Math.max(dp(48), readerRoot.getWidth() - safeLeft - safeRight - dp(24));
+        if (jumpReturnButton.getMaxWidth() != maxWidth) jumpReturnButton.setMaxWidth(maxWidth);
+        float minY = safeTop + dp(8), maxY = Math.max(minY, readerRoot.getHeight() - safeBottom - height - dp(8));
+        float y = controlsVisible && controls != null && controls.getHeight() > 0 ? controls.getY() - height - dp(8) : maxY;
+        jumpReturnButton.setX(safeLeft + dp(12)); jumpReturnButton.setY(Math.max(minY, Math.min(maxY, y)));
+    }
+    private void returnToJumpOrigin() {
+        JumpHistory.Origin origin = jumpHistory.take();
+        if (readerRoot != null) readerRoot.removeCallbacks(expireJump);
+        updateJumpReturn(); if (origin == null || state == null) return;
         book.interrupt();
-        boolean changed = PageScrub.jump(state, page);
+        int target = origin.textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null ?
+                ReflowPages.pageForOffset(reflowOffsets, origin.textOffset) : origin.page;
+        boolean changed = PageScrub.jump(state, target);
+        if (origin.textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null) {
+            reflowAnchor = origin.textOffset; reflowLastFocus = state.focusedPage();
+        }
         if (changed || (book.isBusy() && loadingNotice.getVisibility() != View.VISIBLE)) renderCurrent(true);
         else { savePosition(); updateControls(); }
     }
+    private void cancelPageScrub() {
+        if (pageScrub.active()) { pageScrub.cancel(); seekTouching = false; hidePagePreview(); updateControls(); armJumpExpiry(); }
+    }
+    private void jumpToPage(int page) {
+        if (state == null) return;
+        jumpHistory.expire(SystemClock.uptimeMillis());
+        int target = Math.max(0, Math.min(state.pageCount - 1, page));
+        if (target != state.focusedPage()) {
+            noteReflowFocus(); pauseJumpExpiry();
+            jumpHistory.record(state.focusedPage(), documentFormat.reflowable() && reflowOffsets != null ? reflowAnchor : -1);
+        }
+        book.interrupt();
+        boolean changed = PageScrub.jump(state, target);
+        if (changed || (book.isBusy() && loadingNotice.getVisibility() != View.VISIBLE)) renderCurrent(true);
+        else { savePosition(); updateControls(); }
+        updateJumpReturn(); armJumpExpiry();
+    }
     private void jumpDialog() {
         if (state == null) return;
+        pauseJumpExpiry();
         book.interrupt();
         LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(24), dp(8), dp(24), dp(8));
         TextView hint = ui.text("输入页码，范围 1–" + state.pageCount, 14, false); hint.setPadding(0, 0, 0, dp(12)); content.addView(hint);
@@ -843,7 +1018,7 @@ public final class MainActivity extends Activity {
                     jumpToPage(page - 1); dialog.dismiss(); setControlsVisible(false);
                 } catch (NumberFormatException invalid) { input.setError("请输入 1–" + state.pageCount + " 之间的页码"); }
             });
-        }); pageDialog = dialog; dialog.show();
+        }); dialog.setOnDismissListener(ignored -> armJumpExpiry()); pageDialog = dialog; dialog.show();
     }
     private static String reflowKey(String source) { return "reflow." + source.length() + ":" + source + ".offset"; }
     private void noteReflowFocus() {
@@ -868,7 +1043,7 @@ public final class MainActivity extends Activity {
             waitForReadyFrame();
         }
     }
-    @Override protected void onPause() { closeMagnifier(); cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
+    @Override protected void onPause() { clearJumpHistory(); hidePagePreview(); closeMagnifier(); cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
@@ -883,6 +1058,7 @@ public final class MainActivity extends Activity {
         return super.onKeyDown(key, event);
     }
     @Override protected void onDestroy() {
+        clearJumpHistory(); hidePagePreview();
         closeMagnifier();
         if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
         if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
@@ -892,7 +1068,7 @@ public final class MainActivity extends Activity {
         worker.execute(() -> {
             if (session != null) { session.close(); session = null; }
             if (reflowSession != null) { reflowSession.close(); reflowSession = null; }
-        }); worker.shutdown();
+        }); worker.shutdown(); previewWorker.shutdown();
         super.onDestroy();
     }
 }

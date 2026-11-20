@@ -4,7 +4,7 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载：[v0.1.17-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.17-prototype)。选书不再按文件类型隐藏 EPUB，并新增文字大小、字体、行距、纸张和字色设置。当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
+下载：[v0.1.18-prototype 测试 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.18-prototype)。进度条拖动时显示目标页预览，连续跳转后可一键回到最早的起点。当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
 
 以下保留上游 MJ PDF 的介绍，其功能和下载链接属于上游产品。
 

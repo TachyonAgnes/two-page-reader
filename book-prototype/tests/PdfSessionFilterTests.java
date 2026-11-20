@@ -39,6 +39,19 @@ public final class PdfSessionFilterTests {
             try { session.render(0, 10, 20, full, separated, enhanced, () -> false); }
             catch (CancellationException expected) { cancelled = true; }
             yes(cancelled); yes(page.getPixel(0, 0) == rawPaper && page.getPixel(5, 5) == ink);
+            try (PdfThumbnailSession thumbnail = new PdfThumbnailSession(cache)) {
+                yes(thumbnail.matches(cache));
+                Bitmap preview = thumbnail.render(0, 10, 20, () -> true);
+                yes(preview.getPixel(0, 0) == 0xffffffff && preview.getPixel(0, 5) == rawPaper && preview.getPixel(5, 10) == ink);
+                preview.recycle();
+                boolean previewCancelled = false;
+                try { thumbnail.render(0, 10, 20, () -> false); } catch (CancellationException expected) { previewCancelled = true; }
+                yes(previewCancelled);
+                final int[] checks = {0}; previewCancelled = false;
+                try { thumbnail.render(0, 10, 20, () -> checks[0]++ == 0); } catch (CancellationException expected) { previewCancelled = true; }
+                yes(previewCancelled && Bitmap.lastCreated.recycled);
+            }
+            yes(cache.exists()); // The preview never owns or deletes the active document.
         }
         yes(!cache.exists());
         System.out.println("PASS " + checks + " PdfSession render-order, unchanged original and filtered gap/letterbox checks");
