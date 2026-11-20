@@ -3,15 +3,25 @@ package io.github.tachyonagnes.foldreader;
 
 import android.content.SharedPreferences;
 
-/** Stores only lens dimensions, never its position or target. */
+/** Stores dimensions and display mode, never the target coordinates. */
 final class LensSizePreferences {
     static final float DEFAULT_WIDTH_DP = 280, DEFAULT_HEIGHT_DP = 180, MIN_DP = 96, MAX_DP = 1200;
-    private static final String WIDTH = "lens.width.dp", HEIGHT = "lens.height.dp";
+    private static final String WIDTH = "lens.width.dp", HEIGHT = "lens.height.dp", MODE = "lens.mode", PAGE_WIDTH = "lens.pageWidth";
     private LensSizePreferences() { }
     static float width(SharedPreferences prefs) { return valid(prefs.getFloat(WIDTH, DEFAULT_WIDTH_DP), DEFAULT_WIDTH_DP); }
     static float height(SharedPreferences prefs) { return valid(prefs.getFloat(HEIGHT, DEFAULT_HEIGHT_DP), DEFAULT_HEIGHT_DP); }
+    static int mode(SharedPreferences prefs) {
+        int value = prefs.getInt(MODE, LensGeometry.FLOATING);
+        return value >= LensGeometry.FLOATING && value <= LensGeometry.BOTTOM ? value : LensGeometry.FLOATING;
+    }
+    static boolean pageWidth(SharedPreferences prefs) { return prefs.getBoolean(PAGE_WIDTH, true); }
     static void save(SharedPreferences prefs, float width, float height) {
-        prefs.edit().putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP)).putFloat(HEIGHT, valid(height, DEFAULT_HEIGHT_DP)).apply();
+        save(prefs, width, height, pageWidth(prefs), mode(prefs));
+    }
+    static void save(SharedPreferences prefs, float width, float height, boolean pageWidth, int mode) {
+        int position = mode >= LensGeometry.FLOATING && mode <= LensGeometry.BOTTOM ? mode : LensGeometry.FLOATING;
+        prefs.edit().putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP)).putFloat(HEIGHT, valid(height, DEFAULT_HEIGHT_DP))
+                .putBoolean(PAGE_WIDTH, pageWidth).putInt(MODE, position).apply();
     }
     private static float valid(float value, float fallback) {
         return Float.isFinite(value) ? Math.max(MIN_DP, Math.min(MAX_DP, value)) : fallback;

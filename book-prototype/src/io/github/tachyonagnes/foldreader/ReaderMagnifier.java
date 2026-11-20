@@ -7,35 +7,44 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import io.github.tachyonagnes.foldreader.prototype.R;
 import java.util.Map;
 
-/** A persistent, draggable lens; touches outside its glass pass through to the reader. */
+/** Floating or fixed magnification with a draggable source target. */
 final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private final ReaderUi ui;
     private final SharedPreferences preferences;
     private final LensGeometry geometry;
     private final LensView lens;
+    private final AimArea targetArea;
     private final View marker;
-    private final ImageButton dismiss, resize;
+    private final ImageButton dismiss, resize, settings;
     private PageSnapshot<Map<Integer, Bitmap>> snapshot;
     private MagnifierPages<Bitmap> pages;
     private int bookLeft, bookTop, bookWidth, bookHeight, safeLeft, safeTop, safeRight, safeBottom;
     private boolean closed;
     private float magnification = 2.5f;
     private float preferredWidth, preferredHeight, resizeWidth, resizeHeight, resizePreferredWidth, resizePreferredHeight;
+    private int positionMode;
+    private boolean followPageWidth, resizeFollowPageWidth;
     private AlertDialog sizeDialog;
 
     ReaderMagnifier(Context context, SharedPreferences preferences, PageSnapshot<Map<Integer, Bitmap>> snapshot,
@@ -44,33 +53,40 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                     float targetX, float targetY, Runnable onClose) {
         super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot;
         preferredWidth = LensSizePreferences.width(preferences) * density(); preferredHeight = LensSizePreferences.height(preferences) * density();
+        followPageWidth = LensSizePreferences.pageWidth(preferences); positionMode = LensSizePreferences.mode(preferences);
         pages = new MagnifierPages<>(snapshot, Bitmap::recycle);
         this.bookLeft = bookLeft; this.bookTop = bookTop; this.bookWidth = bookWidth; this.bookHeight = bookHeight;
         this.safeLeft = safeLeft; this.safeTop = safeTop; this.safeRight = safeRight; this.safeBottom = safeBottom;
         geometry = new LensGeometry(bookLeft, bookTop, bookWidth, bookHeight); geometry.aim(targetX, targetY);
         setClipChildren(false); setClipToPadding(false); setClickable(false); setSaveEnabled(false); setSaveFromParentEnabled(false); setMotionEventSplittingEnabled(false);
+        targetArea = new AimArea(context); targetArea.setVisibility(View.GONE);
+        addView(targetArea, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         lens = new LensView(context); addView(lens, new LayoutParams(ui.dp(280), ui.dp(180), Gravity.TOP | Gravity.LEFT));
         marker = new AimMarker(context, ui.primary); marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         addView(marker, new LayoutParams(ui.dp(18), ui.dp(18), Gravity.TOP | Gravity.LEFT));
+        settings = ui.icon("settings", "放大镜设置：显示方式和尺寸"); settings.setBackground(ui.toggleBackground(true));
+        addView(settings, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT)); settings.setOnClickListener(view -> showSizeDialog());
         dismiss = ui.icon("close", "关闭放大镜"); dismiss.setBackground(ui.toggleBackground(true));
         addView(dismiss, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT)); dismiss.setOnClickListener(view -> onClose.run());
-        resize = ui.icon("resize", "调整放大镜宽度和高度，拖动手柄或点按使用滑块"); resize.setBackground(ui.toggleBackground(true));
+        resize = ui.icon("resize", "放大镜设置；拖动手柄调整大小，点按选择模式和尺寸"); resize.setBackground(ui.toggleBackground(true));
         addView(resize, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         resize.setOnClickListener(view -> showSizeDialog());
         LensResizeGesture resizing = new LensResizeGesture(resize, ViewConfiguration.get(context).getScaledTouchSlop(), new LensResizeGesture.Target() {
             @Override public void begin() {
                 float[] area = lensArea(); resizeWidth = area[2]; resizeHeight = area[3];
                 resizePreferredWidth = preferredWidth; resizePreferredHeight = preferredHeight;
+                resizeFollowPageWidth = followPageWidth;
             }
             @Override public void resize(float dx, float dy) {
                 float[] available = available();
-                preferredWidth = Math.abs(dx) < ui.dp(2) ? resizePreferredWidth : boundedSize(resizeWidth + 2 * dx, available[0]);
+                if (Math.abs(dx) < ui.dp(2)) { preferredWidth = resizePreferredWidth; followPageWidth = resizeFollowPageWidth; }
+                else { preferredWidth = boundedSize(resizeWidth + 2 * dx, available[0]); followPageWidth = false; }
                 preferredHeight = Math.abs(dy) < ui.dp(2) ? resizePreferredHeight : boundedSize(resizeHeight + 2 * dy, available[1]);
                 layoutLens(); lens.invalidate();
             }
             @Override public void finish(boolean commit) {
                 if (commit) saveSize();
-                else { preferredWidth = resizePreferredWidth; preferredHeight = resizePreferredHeight; layoutLens(); lens.invalidate(); }
+                else { preferredWidth = resizePreferredWidth; preferredHeight = resizePreferredHeight; followPageWidth = resizeFollowPageWidth; layoutLens(); lens.invalidate(); }
             }
             @Override public void click() { resize.performClick(); }
         });
@@ -93,7 +109,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         MagnifierPages<Bitmap> replacement;
         try { replacement = new MagnifierPages<>(value, Bitmap::recycle); }
         catch (RuntimeException | OutOfMemoryError error) { value.close(); return false; }
-        MagnifierPages<Bitmap> old = pages; pages = replacement; snapshot = value; lens.invalidate(); old.close(); return true;
+        MagnifierPages<Bitmap> old = pages; pages = replacement; snapshot = value; layoutLens(); lens.invalidate(); old.close(); return true;
     }
     void setEnhancedPages(Map<Integer, Bitmap> value) { pages.replace(value); if (!closed) lens.invalidate(); }
     @Override public void close() { if (!closed) { closed = true; if (sizeDialog != null) sizeDialog.dismiss(); lens.dispose(); pages.close(); } }
@@ -107,13 +123,17 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private float density() { return getResources().getDisplayMetrics().density; }
     private float[] available() { return LensGeometry.available(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, ui.dp(8)); }
     private float[] lensArea() {
-        return geometry.layout(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, preferredWidth, preferredHeight, ui.dp(8));
+        float width = followPageWidth ? PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio)[0] : preferredWidth;
+        return positionMode == LensGeometry.FLOATING ?
+                geometry.layout(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, width, preferredHeight, ui.dp(8)) :
+                geometry.fixedLayout(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, width, preferredHeight, ui.dp(8), positionMode == LensGeometry.TOP);
     }
     private float boundedSize(float value, float maximum) {
         maximum = Math.min(maximum, ui.dp(LensSizePreferences.MAX_DP));
         return Math.max(Math.min(ui.dp(LensSizePreferences.MIN_DP), maximum), Math.min(maximum, value));
     }
-    private void saveSize() { LensSizePreferences.save(preferences, preferredWidth / density(), preferredHeight / density()); }
+    private void saveSize() { LensSizePreferences.save(preferences, preferredWidth / density(), preferredHeight / density(), followPageWidth, positionMode); }
+    private void zoom(float factor) { magnification = LensGesture.magnify(magnification, factor); layoutLens(); lens.invalidate(); }
 
     private void layoutLens() {
         if (getWidth() <= 0 || getHeight() <= 0 || closed) return;
@@ -124,20 +144,37 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         lens.setX(area[0]); lens.setY(area[1]);
         float maxX = Math.max(safeLeft, getWidth() - safeRight - ui.dp(48));
         float maxY = Math.max(safeTop, getHeight() - safeBottom - ui.dp(48));
+        settings.setX(Math.max(safeLeft, Math.min(maxX, area[0] - ui.dp(12))));
+        settings.setY(Math.max(safeTop, Math.min(maxY, area[1] - ui.dp(12))));
         dismiss.setX(Math.max(safeLeft, Math.min(maxX, area[0] + width - ui.dp(36))));
         dismiss.setY(Math.max(safeTop, Math.min(maxY, area[1] - ui.dp(12))));
         resize.setX(Math.max(safeLeft, Math.min(maxX, area[0] + width - ui.dp(36))));
         resize.setY(Math.max(safeTop, Math.min(maxY, area[1] + height - ui.dp(36))));
+        boolean fixed = positionMode != LensGeometry.FLOATING;
+        targetArea.setVisibility(fixed ? VISIBLE : GONE);
+        if (fixed) {
+            float[] target = LensGeometry.targetArea(geometry.targetX(), geometry.targetY(), width, height, magnification, ui.dp(48));
+            LayoutParams targetParams = (LayoutParams)targetArea.getLayoutParams();
+            int targetWidth = Math.max(1, Math.round(target[2])), targetHeight = Math.max(1, Math.round(target[3]));
+            if (targetParams.width != targetWidth || targetParams.height != targetHeight) {
+                targetParams.width = targetWidth; targetParams.height = targetHeight; targetArea.setLayoutParams(targetParams);
+            }
+            targetArea.setX(target[0]); targetArea.setY(target[1]); targetArea.setSample(target[4], target[5]);
+        }
         marker.setX(geometry.targetX() - ui.dp(9)); marker.setY(geometry.targetY() - ui.dp(9));
         boolean offset = Math.abs(geometry.targetX() - (area[0] + width / 2f)) > ui.dp(1) ||
                 Math.abs(geometry.targetY() - (area[1] + height / 2f)) > ui.dp(1);
-        marker.setVisibility(offset ? VISIBLE : INVISIBLE);
+        marker.setVisibility(!fixed && offset ? VISIBLE : INVISIBLE);
+        String description = fixed ? "固定放大镜；拖动书页虚线框定位，或在镜片上拖动，双指调整放大倍数。" :
+                "浮动放大镜，可拖动到想看的位置，双指调整放大倍数；松手后保留。";
+        if (!TextUtils.equals(lens.getContentDescription(), description)) lens.setContentDescription(description);
     }
 
     /** Sliders provide precise, keyboard- and screen-reader-accessible sizing. */
     private void showSizeDialog() {
         if (closed || getWidth() <= 0 || getHeight() <= 0 || (sizeDialog != null && sizeDialog.isShowing())) return;
         float oldWidth = preferredWidth, oldHeight = preferredHeight;
+        boolean oldFollowPageWidth = followPageWidth; int oldMode = positionMode;
         float[] bounds = available(), area = lensArea();
         int maxWidth = Math.max(1, Math.min(Math.round(LensSizePreferences.MAX_DP), Math.round(bounds[0] / density())));
         int maxHeight = Math.max(1, Math.min(Math.round(LensSizePreferences.MAX_DP), Math.round(bounds[1] / density())));
@@ -145,21 +182,37 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         LinearLayout content = new LinearLayout(getContext()); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(8));
         ScrollView scroll = new ScrollView(getContext()); scroll.setVerticalScrollBarEnabled(false); scroll.addView(content);
-        TextView hint = ui.text("拖动镜片右下角也可调整；双指可调节放大倍数。", 14, false); content.addView(hint);
+        TextView hint = ui.text("固定时拖动书页虚线框或镜片定位；双指可调节放大倍数。", 14, false); content.addView(hint);
+        ui.section(content, "显示方式");
+        ReaderUi.Choices modes = ui.choices(new String[] {"悬浮", "顶部固定", "底部固定"}, positionMode); content.addView(modes);
+        CheckBox pageWidth = new CheckBox(getContext()); pageWidth.setText("宽度跟随单页"); pageWidth.setTextSize(15); pageWidth.setTextColor(ui.ink);
+        pageWidth.setButtonTintList(android.content.res.ColorStateList.valueOf(ui.primary)); pageWidth.setMinHeight(ui.dp(48)); pageWidth.setChecked(followPageWidth); content.addView(pageWidth);
         SeekBar widthBar = sizeSlider(content, "宽度", minWidth, maxWidth, Math.round(area[2] / density()), true);
+        widthBar.setEnabled(!followPageWidth);
         SeekBar heightBar = sizeSlider(content, "高度", minHeight, maxHeight, Math.round(area[3] / density()), false);
+        modes.setOnCheckedChangeListener((group, id) -> { positionMode = modes.selected(); layoutLens(); lens.invalidate(); });
+        pageWidth.setOnCheckedChangeListener((button, checked) -> {
+            if (!checked) preferredWidth = boundedSize(lensArea()[2], available()[0]);
+            followPageWidth = checked; widthBar.setEnabled(!checked);
+            if (!checked) widthBar.setProgress(Math.max(0, Math.min(widthBar.getMax(), Math.round(preferredWidth / density()) - minWidth)));
+            layoutLens(); lens.invalidate();
+        });
         final boolean[] applied = {false};
-        AlertDialog dialog = new AlertDialog.Builder(getContext()).setTitle("放大镜尺寸").setView(scroll)
+        AlertDialog dialog = new AlertDialog.Builder(getContext()).setTitle("放大镜设置").setView(scroll)
                 .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
         sizeDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
-            if (!applied[0] && !closed) { preferredWidth = oldWidth; preferredHeight = oldHeight; layoutLens(); lens.invalidate(); }
+            if (!applied[0] && !closed) {
+                preferredWidth = oldWidth; preferredHeight = oldHeight; followPageWidth = oldFollowPageWidth; positionMode = oldMode;
+                layoutLens(); lens.invalidate();
+            }
             if (sizeDialog == dialog) sizeDialog = null;
         });
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 440);
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
-                widthBar.setProgress(Math.max(0, Math.min(widthBar.getMax(), Math.round(LensSizePreferences.DEFAULT_WIDTH_DP) - minWidth)));
+                pageWidth.setChecked(true);
+                widthBar.setProgress(Math.max(0, Math.min(widthBar.getMax(), Math.round(lensArea()[2] / density()) - minWidth)));
                 heightBar.setProgress(Math.max(0, Math.min(heightBar.getMax(), Math.round(LensSizePreferences.DEFAULT_HEIGHT_DP) - minHeight)));
                 preferredWidth = ui.dp(LensSizePreferences.DEFAULT_WIDTH_DP); preferredHeight = ui.dp(LensSizePreferences.DEFAULT_HEIGHT_DP);
                 layoutLens(); lens.invalidate();
@@ -184,6 +237,59 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         return slider;
     }
 
+    /** Dashed corners identify exactly the part of the page shown in the fixed window. */
+    private final class AimArea extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path corners = new Path();
+        private final LensGesture gesture;
+        private final int moveLeft = R.id.lens_target_left, moveRight = R.id.lens_target_right;
+        private final int moveUp = R.id.lens_target_up, moveDown = R.id.lens_target_down;
+        private float sampleWidth, sampleHeight;
+        AimArea(Context context) {
+            super(context); setFocusable(true); setClickable(true);
+            setContentDescription("放大区域，拖动虚线四角内的书页可移动位置，双指调整放大倍数。");
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setPathEffect(new DashPathEffect(new float[] {ui.dp(5), ui.dp(3)}, 0));
+            gesture = new LensGesture(this, ui.dp(24), new LensGesture.Target() {
+                @Override public void drag(float dx, float dy) { aim(geometry.targetX() + dx, geometry.targetY() + dy); }
+                @Override public void zoom(float factor) { ReaderMagnifier.this.zoom(factor); }
+                @Override public void click() { performClick(); }
+            });
+            setAccessibilityDelegate(new AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveLeft, "向左移动放大区域"));
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveRight, "向右移动放大区域"));
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveUp, "向上移动放大区域"));
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveDown, "向下移动放大区域"));
+                }
+                @Override public boolean performAccessibilityAction(View host, int action, Bundle arguments) {
+                    float dx = action == moveLeft ? -ui.dp(24) : action == moveRight ? ui.dp(24) : 0;
+                    float dy = action == moveUp ? -ui.dp(24) : action == moveDown ? ui.dp(24) : 0;
+                    if (dx != 0 || dy != 0) { aim(geometry.targetX() + dx, geometry.targetY() + dy); return true; }
+                    return super.performAccessibilityAction(host, action, arguments);
+                }
+            });
+        }
+        void setSample(float width, float height) {
+            if (sampleWidth != width || sampleHeight != height) { sampleWidth = width; sampleHeight = height; invalidate(); }
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) { return positionMode != LensGeometry.FLOATING && gesture.touch(event); }
+        @Override public boolean performClick() { super.performClick(); return true; }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas); if (sampleWidth <= 0 || sampleHeight <= 0) return;
+            float left = (getWidth() - sampleWidth) / 2, top = (getHeight() - sampleHeight) / 2;
+            float right = left + sampleWidth, bottom = top + sampleHeight;
+            float arm = Math.min(ui.dp(15), Math.min(sampleWidth, sampleHeight) / 3);
+            corners.reset();
+            corners.moveTo(left + arm, top); corners.lineTo(left, top); corners.lineTo(left, top + arm);
+            corners.moveTo(right - arm, top); corners.lineTo(right, top); corners.lineTo(right, top + arm);
+            corners.moveTo(left, bottom - arm); corners.lineTo(left, bottom); corners.lineTo(left + arm, bottom);
+            corners.moveTo(right, bottom - arm); corners.lineTo(right, bottom); corners.lineTo(right - arm, bottom);
+            paint.setColor(ui.surface); paint.setStrokeWidth(ui.dp(4)); canvas.drawPath(corners, paint);
+            paint.setColor(ui.primary); paint.setStrokeWidth(ui.dp(2)); canvas.drawPath(corners, paint);
+        }
+    }
     private static final class AimMarker extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         AimMarker(Context context, int color) { super(context); paint.setColor(color); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * getResources().getDisplayMetrics().density); }
@@ -203,9 +309,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             setContentDescription("浮动放大镜，可拖动到想看的位置，双指调整放大倍数；松手后保留。");
             gesture = new LensGesture(this, ui.dp(24), new LensGesture.Target() {
                 @Override public void drag(float dx, float dy) { aim(geometry.targetX() + dx, geometry.targetY() + dy); }
-                @Override public void zoom(float factor) {
-                    magnification = LensGesture.magnify(magnification, factor); invalidate();
-                }
+                @Override public void zoom(float factor) { ReaderMagnifier.this.zoom(factor); }
                 @Override public void click() { performClick(); }
             });
         }

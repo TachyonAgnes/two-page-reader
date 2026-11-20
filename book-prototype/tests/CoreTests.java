@@ -108,6 +108,23 @@ public final class CoreTests {
         near(280, placed[2]); near(114, placed[3]); // Height is clamped without narrowing the lens.
         float[] usable = LensGeometry.available(500, 150, 10, 10, 20, 10, 8);
         near(454, usable[0]); near(114, usable[1]);
+        LensGeometry fixed = new LensGeometry(20, 40, 960, 1400); fixed.aim(150, 300);
+        float[] fixedTop = fixed.fixedLayout(1000, 1500, 20, 40, 30, 50, 480, 180, 8, true);
+        near(260, fixedTop[0]); near(48, fixedTop[1]); near(480, fixedTop[2]); near(180, fixedTop[3]);
+        fixed.aim(900, 1300);
+        float[] fixedTopMoved = fixed.fixedLayout(1000, 1500, 20, 40, 30, 50, 480, 180, 8, true);
+        for (int i = 0; i < 4; i++) near(fixedTop[i], fixedTopMoved[i]);
+        float[] fixedBottom = fixed.fixedLayout(1000, 1500, 20, 40, 30, 50, 480, 180, 8, false);
+        near(260, fixedBottom[0]); near(1262, fixedBottom[1]);
+        float[] sample = LensGeometry.targetArea(900, 1300, 480, 180, 2.5f, 48);
+        near(804, sample[0]); near(1264, sample[1]); near(192, sample[2]); near(72, sample[3]);
+        near(192, sample[4]); near(72, sample[5]);
+        sample = LensGeometry.targetArea(50, 70, 100, 100, 5, 48);
+        near(26, sample[0]); near(46, sample[1]); near(48, sample[2]); near(48, sample[3]);
+        near(20, sample[4]); near(20, sample[5]);
+        near(480, PageLayout.leaf(960, 1400, false, 0)[0]);
+        near(280, PageLayout.leaf(960, 1400, false, .2f)[0]);
+        near(960, PageLayout.leaf(960, 1400, true, 0)[0]);
         yes(LensGeometry.contains(100, 100, 200, 200, 14));
         yes(LensGeometry.contains(0, 100, 200, 200, 14));
         yes(LensGeometry.contains(14, 0, 200, 200, 14));

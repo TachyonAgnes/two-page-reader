@@ -3,6 +3,7 @@ package io.github.tachyonagnes.foldreader;
 
 /** Keeps the aim point exact while placing the movable lens within the safe screen area. */
 final class LensGeometry {
+    static final int FLOATING = 0, TOP = 1, BOTTOM = 2;
     private float left, top, width, height, targetX, targetY;
     LensGeometry(float left, float top, float width, float height) {
         this.left = left; this.top = top; this.width = Math.max(1, width); this.height = Math.max(1, height);
@@ -41,6 +42,23 @@ final class LensGeometry {
         float minX = safeLeft + gap, minY = safeTop + gap;
         float maxX = Math.max(minX, rootWidth - safeRight - gap - lensWidth), maxY = Math.max(minY, rootHeight - safeBottom - gap - lensHeight);
         return new float[] {clamp(targetX - lensWidth / 2, minX, maxX), clamp(targetY - lensHeight / 2, minY, maxY), lensWidth, lensHeight};
+    }
+    /** Fixed windows stay in place as the target moves. */
+    float[] fixedLayout(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom,
+                        float preferredWidth, float preferredHeight, float inset, boolean atTop) {
+        float[] area = layout(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, preferredWidth, preferredHeight, inset);
+        float gap = available(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, inset)[2];
+        float minX = safeLeft + gap, minY = safeTop + gap;
+        float maxX = Math.max(minX, rootWidth - safeRight - gap - area[2]);
+        float maxY = Math.max(minY, rootHeight - safeBottom - gap - area[3]);
+        area[0] = clamp(left + (width - area[2]) / 2, minX, maxX); area[1] = atTop ? minY : maxY;
+        return area;
+    }
+    /** Position of the draggable hit area plus the actual source rectangle dimensions. */
+    static float[] targetArea(float targetX, float targetY, float lensWidth, float lensHeight, float zoom, float minTouch) {
+        float factor = Math.max(1, zoom), sampleWidth = Math.max(1, lensWidth / factor), sampleHeight = Math.max(1, lensHeight / factor);
+        float hitWidth = Math.max(minTouch, sampleWidth), hitHeight = Math.max(minTouch, sampleHeight);
+        return new float[] {targetX - hitWidth / 2, targetY - hitHeight / 2, hitWidth, hitHeight, sampleWidth, sampleHeight};
     }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
 }

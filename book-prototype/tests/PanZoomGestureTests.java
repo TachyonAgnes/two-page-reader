@@ -109,6 +109,24 @@ public final class PanZoomGestureTests {
         resize.touch(event(6,0,new int[]{4,5},new float[]{62,90},new float[]{50,90},1));
         yes(committed[0]); near(resizeDelta[0],12); near(resizeDelta[1],0);
         resize.touch(event(1,0,new int[]{5},new float[]{90},new float[]{90},1)); yes(resizeCalls[2] == 1);
+        View targetView = new View(); LensGeometry fixed = new LensGeometry(0, 0, 1000, 1600); fixed.aim(300, 800);
+        final float[] fixedZoom = {2};
+        LensGesture targetGesture = new LensGesture(targetView, 24, new LensGesture.Target() {
+            public void drag(float x, float y) { fixed.aim(fixed.targetX() + x, fixed.targetY() + y); }
+            public void zoom(float factor) { fixedZoom[0] = LensGesture.magnify(fixedZoom[0], factor); }
+            public void click() { }
+        });
+        float[] anchored = fixed.fixedLayout(1000, 1600, 0, 0, 0, 0, 500, 180, 8, true);
+        targetGesture.touch(event(0,0,new int[]{1},new float[]{300},new float[]{800},1));
+        targetGesture.touch(event(2,0,new int[]{1},new float[]{360},new float[]{850},1));
+        near(fixed.targetX(),360); near(fixed.targetY(),850);
+        float[] stillAnchored = fixed.fixedLayout(1000, 1600, 0, 0, 0, 0, 500, 180, 8, true);
+        near(stillAnchored[0],anchored[0]); near(stillAnchored[1],anchored[1]);
+        targetGesture.touch(event(5,1,new int[]{1,2},new float[]{360,410},new float[]{850,850},1));
+        targetGesture.touch(event(2,0,new int[]{1,2},new float[]{350,420},new float[]{850,850},1)); near(fixedZoom[0],2.8f);
+        float[] target = LensGeometry.targetArea(fixed.targetX(), fixed.targetY(), 500, 180, fixedZoom[0], 48);
+        near(target[4],500 / 2.8f); near(target[5],180 / 2.8f);
+        targetGesture.touch(event(3,0,new int[]{1,2},new float[]{350,420},new float[]{850,850},1));
         System.out.println("PASS " + checks + " pan, pinch, resizing and pointer-handoff checks");
     }
 }

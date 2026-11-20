@@ -12,6 +12,7 @@ public final class LibraryTests {
     public static void main(String[] args) throws Exception {
         FakePrefs lens = new FakePrefs();
         yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
+        yes(LensSizePreferences.pageWidth(lens) && LensSizePreferences.mode(lens) == LensGeometry.FLOATING);
         LensSizePreferences.save(lens, 340, 160);
         yes(LensSizePreferences.width(lens) == 340 && LensSizePreferences.height(lens) == 160);
         yes(!lens.contains("lens.x") && !lens.contains("lens.y") && !lens.contains("lens.targetX") && !lens.contains("lens.targetY"));
@@ -19,6 +20,15 @@ public final class LibraryTests {
         yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
         LensSizePreferences.save(lens, 1, 2000);
         yes(LensSizePreferences.width(lens) == 96 && LensSizePreferences.height(lens) == 1200);
+        LensSizePreferences.save(lens, 340, 160, false, LensGeometry.BOTTOM);
+        yes(!LensSizePreferences.pageWidth(lens) && LensSizePreferences.mode(lens) == LensGeometry.BOTTOM);
+        yes(LensSizePreferences.width(lens) == 340 && LensSizePreferences.height(lens) == 160);
+        LensSizePreferences.save(lens, 340, 160, true, LensGeometry.TOP);
+        yes(LensSizePreferences.pageWidth(lens) && LensSizePreferences.mode(lens) == LensGeometry.TOP);
+        lens.edit().putInt("lens.mode", 99).apply(); yes(LensSizePreferences.mode(lens) == LensGeometry.FLOATING);
+        FakePrefs olderLens = new FakePrefs(); olderLens.edit().putFloat("lens.width.dp", 340).putFloat("lens.height.dp", 160).apply();
+        yes(LensSizePreferences.pageWidth(olderLens) && LensSizePreferences.mode(olderLens) == LensGeometry.FLOATING);
+        yes(LensSizePreferences.width(olderLens) == 340 && LensSizePreferences.height(olderLens) == 160);
         FakePrefs pairing = new FakePrefs();
         yes(PagePairingPreferences.load(pairing, "content://a"));
         pairing.edit().putBoolean("cover", false).apply();
