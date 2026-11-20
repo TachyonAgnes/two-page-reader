@@ -359,6 +359,12 @@ Host tests cover global and per-book pairing, PDF crop, filter and section defau
 
 The package builds with versionCode 31 and the existing signing key. No Android device was attached. The categorized settings layout, dialog interaction, upgrade installation and Find N5 display remain unverified on device.
 
+## v0.1.32 sound and touch feedback (2026-11-21)
+
+An Android 15 emulator accepted the signed update and displayed separate switches under global reading settings. Turning both switches off, restarting and reopening the settings preserved their state. With sound disabled, a page turn produced no new application SoundPool start. With sound enabled, a page turn produced an application SoundPool start. A short cancelled swipe produced no new start. With haptics disabled, moving the magnifier produced no new application haptic record. With haptics enabled, moving it produced system touch-feedback records.
+
+The bundled CC0 WAV is 0.3 seconds long. Host tests cover the independent preferences and the 250 ms haptic interval, along with the existing gesture, magnifier painter, PDF and page geometry checks. The emulator ran without audio output and has no physical vibration motor, so actual loudness and motor feel on Find N5 remain unverified.
+
 ## v0.1.31 long landscape layout (2026-11-21)
 
 On an Android 15 emulator with a 2160 × 1080 viewport, the demo PDF displayed the fixed magnifier at (0, 0)–(698, 1080), with the spread at (702, 0)–(2160, 1080). Forward turns selected the left leaf's top edge, and backward turns selected the right leaf's bottom edge. The displayed pixels and marked rectangle matched after downsampling, with mean grayscale differences of 0.41–0.85 on a 0–255 scale. A narrow 1:2 PDF used a 1080 px wide spread against the right edge and a 1076 px wide magnifier; both leaves filled the available height. Moving the reading trackball to the current side again preserved its vertical position.

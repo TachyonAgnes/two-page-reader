@@ -11,6 +11,17 @@ public final class LibraryTests {
     private static void yes(boolean value) { checks++; if (!value) throw new AssertionError("check " + checks); }
     public static void main(String[] args) throws Exception {
         FakePrefs lens = new FakePrefs();
+        FakePrefs feedback = new FakePrefs();
+        yes(!FeedbackPreferences.pageSound(feedback) && !FeedbackPreferences.magnifierHaptic(feedback));
+        FeedbackPreferences.savePageSound(feedback, true);
+        yes(FeedbackPreferences.pageSound(feedback) && !FeedbackPreferences.magnifierHaptic(feedback));
+        FeedbackPreferences.saveMagnifierHaptic(feedback, true);
+        yes(FeedbackPreferences.pageSound(feedback) && FeedbackPreferences.magnifierHaptic(feedback));
+        FeedbackPreferences.savePageSound(feedback, false);
+        yes(!FeedbackPreferences.pageSound(feedback) && FeedbackPreferences.magnifierHaptic(feedback));
+        HapticGate gate = new HapticGate();
+        yes(gate.allow(0) && !gate.allow(249) && gate.allow(250) && !gate.allow(280));
+        gate.reset(); yes(gate.allow(280));
         FakePrefs previousTrackball = new FakePrefs();
         previousTrackball.edit().putInt("lens.trackball.flickSensitivity", 88).putInt("lens.trackball.moveSpeed", 100).apply();
         yes(LensSizePreferences.trackballFlick(previousTrackball) == 50 && LensSizePreferences.trackballSpeed(previousTrackball) == 50);

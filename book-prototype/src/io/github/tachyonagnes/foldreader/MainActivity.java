@@ -37,6 +37,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.Switch;
 import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.text.TextUtils;
@@ -91,6 +92,7 @@ public final class MainActivity extends Activity {
     private Button positionGripButton;
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
+    private ReaderFeedback feedback;
     private boolean pullingMagnifier;
     private boolean splitRenderPending;
     private float sidePageRatio;
@@ -127,6 +129,7 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(this, LibraryActivity.class)); finish(); return;
         }
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
+        feedback = new ReaderFeedback(this, preferences);
         library = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE));
         mode = preferences.getInt("mode", 0); coverAlone = preferences.getBoolean("cover", true);
         textStyle = TextStylePreferences.load(preferences);
@@ -140,6 +143,7 @@ public final class MainActivity extends Activity {
             if (l != ol || t != ot) syncMagnifierGeometry();
         });
         book.setListener(new BookView.Listener() {
+            @Override public void onPageTurnStarted() { feedback.pageTurn(); }
             @Override public void onSpreadChanged(int direction) {
                 if (direction != 0 && magnifier != null && state != null) {
                     magnifier.pageTurned(direction, state.leftPage(), state.rightPage());
@@ -426,6 +430,15 @@ public final class MainActivity extends Activity {
         TextView positionHint = ui.text("开启顶部或底部放大区后，可拖动圆柄到顺手的位置。", 13, false);
         positionHint.setPadding(0, dp(8), 0, 0); globalGrip.addView(positionHint);
         globalReading.addView(turnOptions);
+        ui.section(globalReading, "声音与触感");
+        Switch pageSound = new Switch(this); pageSound.setText("翻页音效"); pageSound.setTextColor(ui.ink);
+        pageSound.setMinHeight(dp(48)); pageSound.setChecked(FeedbackPreferences.pageSound(preferences));
+        pageSound.setOnCheckedChangeListener((button, checked) -> FeedbackPreferences.savePageSound(preferences, checked));
+        globalReading.addView(pageSound);
+        Switch magnifierHaptic = new Switch(this); magnifierHaptic.setText("放大镜移动震动"); magnifierHaptic.setTextColor(ui.ink);
+        magnifierHaptic.setMinHeight(dp(48)); magnifierHaptic.setChecked(FeedbackPreferences.magnifierHaptic(preferences));
+        magnifierHaptic.setOnCheckedChangeListener((button, checked) -> FeedbackPreferences.saveMagnifierHaptic(preferences, checked));
+        globalReading.addView(magnifierHaptic);
         ui.section(globalPdf, "PDF 默认设置");
         TextView globalPdfHint = ui.text("用于没有单独设置的 PDF；打开 PDF 后可使用当前页面预览。", 13, false); globalPdf.addView(globalPdfHint);
         globalCrop = ui.button("默认裁边与页面比例", false); globalCrop.setOnClickListener(view -> showCropSettings(true));
@@ -629,7 +642,7 @@ public final class MainActivity extends Activity {
         ReaderMagnifier created = null;
         try {
             created = new ReaderMagnifier(this, preferences, snapshot, book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(),
-                    safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged);
+                    safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged, feedback);
             readerRoot.setMotionEventSplittingEnabled(false);
             created.setElevation(dp(7)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
             if (created.usesScreenWidth()) magnifierSplitChanged();
@@ -1264,12 +1277,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (feedback != null) feedback.resume();
         if (book != null) {
             book.onReaderResume();
             waitForReadyFrame();
         }
     }
-    @Override protected void onPause() { clearJumpHistory(); hidePagePreview(); closeMagnifier(); cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
+    @Override protected void onPause() { if (feedback != null) feedback.pause(); clearJumpHistory(); hidePagePreview(); closeMagnifier(); cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
@@ -1284,6 +1298,7 @@ public final class MainActivity extends Activity {
         return super.onKeyDown(key, event);
     }
     @Override protected void onDestroy() {
+        if (feedback != null) feedback.close();
         clearJumpHistory(); hidePagePreview();
         closeMagnifier();
         if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();

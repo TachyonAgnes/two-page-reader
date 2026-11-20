@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.HashMap;
 
 public final class BookView extends FrameLayout {
-    public interface Listener { void onSpreadChanged(int direction); void onBookSizeChanged(); void onToggleControls(); void onRendererFailed(); void onFrameReady(); void onFrameLost(); }
+    public interface Listener { void onPageTurnStarted(); void onSpreadChanged(int direction); void onBookSizeChanged(); void onToggleControls(); void onRendererFailed(); void onFrameReady(); void onFrameLost(); }
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF left = new RectF(), right = new RectF();
     private final int slop;
@@ -174,6 +174,7 @@ public final class BookView extends FrameLayout {
     }
     private void animateTo(boolean complete) {
         if (state == null || !state.turning) return;
+        if (complete && listener != null) listener.onPageTurnStarted();
         final int direction = state.direction;
         if (state.isSinglePage() || curlFailed || !ValueAnimator.areAnimatorsEnabled()) {
             state.settle(complete); redraw(); if (listener != null) listener.onSpreadChanged(complete ? direction : 0); return;

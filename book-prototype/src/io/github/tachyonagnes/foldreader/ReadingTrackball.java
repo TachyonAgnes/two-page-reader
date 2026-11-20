@@ -6,7 +6,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.VelocityTracker;
-import android.view.HapticFeedbackConstants;
 import android.widget.Toast;
 
 /** A spring-centered reading grip. A held displacement controls speed independently of touch events. */
@@ -69,7 +68,7 @@ final class ReadingTrackball implements Runnable {
     }
     boolean isPlacing() { return placing; }
     private void beginPlacement() {
-        placing = true; grip.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        placing = true; reader.placementFeedback(grip);
         Toast.makeText(grip.getContext(), "拖动圆柄到顺手的位置，松手固定", Toast.LENGTH_SHORT).show();
         grip.invalidate();
     }
