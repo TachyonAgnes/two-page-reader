@@ -378,3 +378,7 @@ On an Android 15 emulator with a 2160 × 1080 viewport, the demo PDF displayed t
 A mixed-ratio PDF exposed a stale display width when turning from a 1:2 cover to 7:10 pages. After the layout fix, the display changed from 1076 px to 644 px wide and returned to 1076 px on the reverse turn, maintaining the 4 px divider. Both saved top and bottom modes were exercised in the landscape layout.
 
 On a 1240 × 1124 viewport the existing top split reopened with a full-width 270 px display and a 4 px divider. The fixed-display regression also exercised both page-turn directions, continuous trackball scrolling, position, resizing and reopening. Host geometry, PDF rendering and magnifier painter tests passed. The Find N5's physical outer screen and cutout have not been tested.
+
+## v0.1.34 settings scope icons (2026-11-21)
+
+On an Android 15 emulator, the signed update installed successfully. At 1240 × 1124 and 720 × 1280, the global and book scope controls showed their globe and book icons with distinct selected states. Switching to book settings exposed the corresponding controls, and accessibility labels and checked states remained available. The native build, signature verification and gesture regression passed. Find N5 hardware remains untested.

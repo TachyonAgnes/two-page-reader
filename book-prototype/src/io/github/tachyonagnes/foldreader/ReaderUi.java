@@ -16,6 +16,9 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ImageSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -114,6 +117,29 @@ public final class ReaderUi {
         }
         group.select(selected); return group;
     }
+    /** A distinct, labeled switch for the scope controlling the settings below it. */
+    public Choices scopeChoices(int selected) {
+        String[] labels = {"全局设置", "本书设置"};
+        String[] symbols = {"global", "book"};
+        Choices group = choices(labels, selected);
+        group.setPadding(dp(4), dp(4), dp(4), dp(4));
+        group.setBackground(shape(ground, 14));
+        for (int i = 0; i < labels.length; i++) {
+            RadioButton option = (RadioButton) group.getChildAt(i);
+            Drawable icon = new LineIcon(symbols[i], primary);
+            icon.setBounds(0, 0, dp(18), dp(18));
+            SpannableString text = new SpannableString("\ufffc\u2002" + labels[i]);
+            text.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            option.setText(text); option.setContentDescription(labels[i]);
+            StateListDrawable states = new StateListDrawable();
+            GradientDrawable focused = shape(tonal, 10); focused.setStroke(dp(2), primary);
+            states.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_focused}, focused);
+            states.addState(new int[] {android.R.attr.state_checked}, shape(tonal, 10));
+            states.addState(new int[] {}, interactive(Color.TRANSPARENT, 10));
+            option.setBackground(states);
+        }
+        return group;
+    }
     public void styleDialog(AlertDialog dialog, int maxWidthDp) {
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(shape(surface, 20));
@@ -146,6 +172,15 @@ public final class ReaderUi {
                 paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 5, 1.4f, paint); canvas.drawCircle(12, 12, 1.4f, paint); canvas.drawCircle(12, 19, 1.4f, paint); paint.setStyle(Paint.Style.STROKE);
             } else if (symbol.equals("magnify")) {
                 canvas.drawCircle(10.5f, 10.5f, 6.5f, paint); path.moveTo(15.5f, 15.5f); path.lineTo(21, 21);
+            } else if (symbol.equals("global")) {
+                canvas.drawCircle(12, 12, 8.5f, paint);
+                canvas.drawOval(8, 3.5f, 16, 20.5f, paint);
+                path.moveTo(4, 9); path.lineTo(20, 9); path.moveTo(4, 15); path.lineTo(20, 15);
+            } else if (symbol.equals("book")) {
+                path.moveTo(12, 6); path.cubicTo(9, 4, 5, 4, 3.5f, 5.5f); path.lineTo(3.5f, 18);
+                path.cubicTo(6, 16.5f, 9.5f, 17, 12, 19); path.cubicTo(14.5f, 17, 18, 16.5f, 20.5f, 18);
+                path.lineTo(20.5f, 5.5f); path.cubicTo(19, 4, 15, 4, 12, 6); path.close();
+                path.moveTo(12, 6); path.lineTo(12, 19);
             } else if (symbol.equals("rotate")) {
                 canvas.drawRoundRect(7, 5, 17, 19, 2, 2, paint);
                 path.moveTo(3, 10); path.cubicTo(3, 6, 5, 3, 9, 2); path.moveTo(6, 2); path.lineTo(9, 2); path.lineTo(9, 5);

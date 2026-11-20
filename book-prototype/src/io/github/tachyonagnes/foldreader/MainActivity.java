@@ -306,7 +306,7 @@ public final class MainActivity extends Activity {
         root.addView(pagePreview, new FrameLayout.LayoutParams(dp(124), dp(174), Gravity.TOP | Gravity.LEFT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         settingsHeader = row(); settingsHeader.setPadding(dp(20), 0, dp(20), 0); settingsHeader.setVisibility(View.GONE);
-        settingsScope = ui.choices(new String[] {"全局设置", "本书设置"}, 0);
+        settingsScope = ui.scopeChoices(0);
         settingsHeader.addView(settingsScope, new LinearLayout.LayoutParams(0, -2, 1));
         ImageButton closeSettings = ui.icon("settings", "返回阅读工具");
         closeSettings.setOnClickListener(view -> setSettingsExpanded(false)); addIcon(settingsHeader, closeSettings, true);
