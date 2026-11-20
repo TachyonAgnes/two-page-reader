@@ -13,6 +13,7 @@ public final class CurlGeometryTests {
     private static int poses;
     public static void main(String[] args) throws Exception {
         projectionTests();
+        singlePageTests();
         for (int[] size : new int[][] {{300, 1000}, {900, 2400}, {1800, 1200}, {2400, 300}, {80, 240}, {8, 4}}) {
             PageFlip curl = new PageFlip(null); curl.useDoublePages(); curl.onSurfaceChanged(size[0], size[1]);
             if (curl.getSecondPage() == null) throw new AssertionError("Portrait dual page missing");
@@ -41,6 +42,24 @@ public final class CurlGeometryTests {
             for (int id : android.opengl.GLES20.deletedNames) if (id >= 101 && id <= 106) throw new AssertionError("Deleted borrowed texture");
         }
         System.out.println("PASS " + poses + " actual-engine curl poses; finite mesh/UV/shadow buffers and borrowed texture lifetime");
+    }
+    private static void singlePageTests() throws Exception {
+        for (int[] size : new int[][] {{300, 1000}, {900, 2400}, {1800, 1200}, {80, 240}}) {
+            PageFlip curl = new PageFlip(null); curl.onSurfaceChanged(size[0], size[1]);
+            if (curl.getSecondPage() != null) throw new AssertionError("Unexpected second leaf in single page mode");
+            for (int direction : new int[] {-1, 1}) for (float grip : new float[] {0, .2f, .5f, .8f, 1}) {
+                SpreadState state = new SpreadState(12, false); state.setSinglePage(true); state.jumpTo(4); state.begin(direction);
+                for (int step = 1; step < 100; step++) {
+                    state.setProgress(step / 100f); CurlFrameSpec pose = new CurlFrameSpec(state, grip, 0);
+                    boolean built = curl.buildControlledFold(pose.offsetX(size[0]), pose.offsetY(size[0], size[1]));
+                    if (built) {
+                        checkVertices(curl, "mFoldBackVertexes"); checkVertices(curl, "mFoldFrontVertexes");
+                        checkShadow(curl, "mFoldEdgesShadow"); checkShadow(curl, "mFoldBaseShadow");
+                    } else if (step > 10 && step < 90) throw new AssertionError("Single-page interior fold absent");
+                    poses++;
+                }
+            }
+        }
     }
     private static void projectionTests() throws Exception {
         PageFlip first = new PageFlip(null); first.useDoublePages(); first.onSurfaceChanged(1800, 1200);

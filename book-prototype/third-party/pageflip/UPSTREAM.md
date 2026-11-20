@@ -8,7 +8,7 @@ Imported: the 18 Java engine files in `PageFlip/src/main/java/com/eschao/android
 
 Local modifications (2026-11-18):
 
-- PageFlip: explicit dual-page mode independent of aspect ratio; controlled fold geometry driven by the reader's immutable frame, including the upstream animation's second-half radius constraint; safe minimum mesh allocation; full-window projection around fitted pages; subtle depth-tested spine shadow; explicit GL cleanup.
+- PageFlip: explicit dual-page mode independent of aspect ratio; controlled fold geometry driven by the reader's immutable frame, including single-page turns from either edge, including the upstream animation's second-half radius constraint; safe minimum mesh allocation; full-window projection around fitted pages; subtle depth-tested spine shadow; explicit GL cleanup.
 - VertexProgram, Page, FoldBackVertexes and ShadowVertexes: per-engine projection matrix (rather than a mutable process-global matrix); Page also borrows cache-owned texture IDs with ownership-aware teardown.
 - ShadowVertexes: remove invalid GLES 1.x texture enable state in the GLES 2.0 drawing path.
 - PageFlipUtils and shadow texture setup: quieter black-only self-shading and clamped texture edges.

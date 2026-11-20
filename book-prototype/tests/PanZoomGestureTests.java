@@ -23,18 +23,18 @@ public final class PanZoomGestureTests {
             public void aim(MotionEvent e) { routes.append("a").append(e.getActionMasked()); }
         });
         targetTouch.touch(timed(0, 100, 100, 1000));
-        targetTouch.touch(timed(2, 60, 100, 1100));
+        targetTouch.touch(timed(2, 60, 100, 1099));
         targetTouch.touch(timed(1, 20, 100, 1180));
         yes(routes.toString().equals("b0b2b1"));
         routes.setLength(0);
         targetTouch.touch(timed(0, 100, 100, 2000));
-        targetTouch.touch(timed(2, 100, 100, 2100));
-        targetTouch.touch(timed(2, 80, 100, 2210));
+        targetTouch.touch(timed(2, 100, 100, 2099));
+        targetTouch.touch(timed(2, 80, 100, 2100));
         targetTouch.touch(timed(1, 70, 100, 2250));
         yes(routes.toString().equals("b0b2b3a0a2a1"));
         routes.setLength(0);
         targetTouch.touch(timed(0, 100, 100, 3000));
-        targetTouch.touch(timed(2, 70, 100, 3100));
+        targetTouch.touch(timed(2, 70, 100, 3099));
         targetTouch.touch(timed(2, 50, 100, 3300));
         targetTouch.touch(timed(1, 30, 100, 3400));
         yes(routes.toString().equals("b0b2b2b1"));

@@ -124,9 +124,9 @@ public class PageFlip {
      * Returns false only at a degenerate endpoint, which the caller draws as a static spread.
      */
     public boolean buildControlledFold(float dx, float dy) {
-        if (mPages[SECOND_PAGE] == null || !Float.isFinite(dx + dy) || Math.abs(dx) < .01f) return false;
+        if (mPages[FIRST_PAGE] == null || !Float.isFinite(dx + dy) || Math.abs(dx) < .01f) return false;
         Page page = mPages[FIRST_PAGE];
-        page.setOriginAndDiagonalPoints(true, dy);
+        page.setOriginAndDiagonalPoints(mPages[SECOND_PAGE] != null || dx > 0, dy);
         GLPoint origin = page.originP, diagonal = page.diagonalP;
         mFlipState = PageFlipState.FORWARD_FLIP;
         mIsVertical = Math.abs(dy) < 1f;

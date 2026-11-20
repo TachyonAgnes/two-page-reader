@@ -218,7 +218,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     /** Apply the turn to the matching snapshot, including its own rendered body bounds. */
     void pageTurned(int direction, int leftPage, int rightPage) {
         splitControls.stopReading(); atReadingEdge = false;
-        selectedSide = 0; turnDirection = direction; turnLeft = leftPage; turnRight = rightPage;
+        selectedSide = 0; turnDirection = freeTrackball() ? 0 : direction; turnLeft = leftPage; turnRight = rightPage;
     }
     void updateGeometry(int left, int top, int width, int height, int safeLeft, int safeTop, int safeRight, int safeBottom) {
         if (closed || width < 1 || height < 1) return;
@@ -331,7 +331,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         int width = Math.max(1, Math.round(area[2])), height = Math.max(1, Math.round(area[3]));
         boolean fixed = positionMode != LensGeometry.FLOATING;
         boolean side = sideLayout(rootWidth, rootHeight);
-        if (side && !previousSideLayout) {
+        if (side && !previousSideLayout && !freeTrackball()) {
             turnLeft = snapshot.left; turnRight = snapshot.right; turnDirection = 1;
             selectedSide = 0; atReadingEdge = false;
         }
@@ -340,7 +340,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 Math.max(width / Math.max(1f, bookWidth / 2f), height / (float)Math.max(1, bookHeight))) :
                 fixed && freeTrackball() ? SplitViewport.freeZoom(freeZoom, width, height, bookWidth, bookHeight) : ZOOM;
         float sourceWidth = width / activeZoom, sourceHeight = height / activeZoom;
-        boolean anchored = turnDirection != 0 && (turnLeft >= 0 || turnRight >= 0) && snapshot.left == turnLeft && snapshot.right == turnRight;
+        boolean anchored = !freeTrackball() && turnDirection != 0 && (turnLeft >= 0 || turnRight >= 0) && snapshot.left == turnLeft && snapshot.right == turnRight;
         float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
         if (anchored) {
             float anchorWidth = fixed ? SplitViewport.pageWidth(bookWidth, snapshot.single) : leaf[0];

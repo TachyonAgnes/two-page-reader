@@ -86,7 +86,7 @@ public final class BookView extends FrameLayout {
     private void redraw() {
         if (released) return;
         layoutBook();
-        boolean show = !curlFailed && state != null && !state.isSinglePage() && getWidth() > 0 && getHeight() > 0;
+        boolean show = !curlFailed && state != null && getWidth() > 0 && getHeight() > 0;
         if (show && curl == null) {
             curl = new CurlSurface(getContext(), new ReaderUi(getContext()).ground, () -> {
                 curlFailed = true; interrupt(); if (listener != null) listener.onRendererFailed();
@@ -176,7 +176,7 @@ public final class BookView extends FrameLayout {
         if (state == null || !state.turning) return;
         if (complete && listener != null) listener.onPageTurnStarted();
         final int direction = state.direction;
-        if (state.isSinglePage() || curlFailed || !ValueAnimator.areAnimatorsEnabled()) {
+        if (curlFailed || !ValueAnimator.areAnimatorsEnabled()) {
             state.settle(complete); redraw(); if (listener != null) listener.onSpreadChanged(complete ? direction : 0); return;
         }
         final float target = complete ? 1 : 0;

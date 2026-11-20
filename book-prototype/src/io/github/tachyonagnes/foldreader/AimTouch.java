@@ -6,7 +6,7 @@ import android.view.MotionEvent;
 /** Sends an immediate swipe to the book, or a held drag to the magnifier target. */
 final class AimTouch {
     interface Receiver { void book(MotionEvent event); void aim(MotionEvent event); }
-    private static final long HOLD_MS = 200;
+    private static final long HOLD_MS = 100;
     private final Receiver receiver;
     private final float slop;
     private MotionEvent down;

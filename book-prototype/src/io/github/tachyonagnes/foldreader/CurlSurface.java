@@ -30,7 +30,7 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
         final int width, height;
         final SharedResource<Map<Integer, Bitmap>> images;
         Frame(CurlFrameSpec pose, float leafWidth, float leafHeight, SharedResource<Map<Integer, Bitmap>> images) {
-            this.pose = pose; width = Math.max(2, Math.round(leafWidth) * 2); height = Math.max(1, Math.round(leafHeight));
+            this.pose = pose; width = Math.max(2, Math.round(leafWidth) * (pose.single ? 1 : 2)); height = Math.max(1, Math.round(leafHeight));
             this.images = images.retain();
         }
         @Override public void close() { images.close(); }
@@ -159,6 +159,7 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
         private final Map<Integer, Integer> textures = new HashMap<>();
         private SharedResource<Map<Integer, Bitmap>> uploadedImages;
         private int blankTexture, bookWidth, bookHeight, projectionWidth, projectionHeight;
+        private boolean singlePage;
 
         void render(SurfaceTexture texture, long generation, int width, int height) {
             if (session == null || target != texture || targetEpoch != generation) {
@@ -204,7 +205,9 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
         @Override public void draw() throws Exception {
             Trace.beginSection("FoldReader.draw");
             try {
-                if (bookWidth != current.width || bookHeight != current.height) {
+                if (bookWidth != current.width || bookHeight != current.height || singlePage != current.pose.single) {
+                    singlePage = current.pose.single;
+                    if (singlePage) curl.enableAutoPage(false); else curl.useDoublePages();
                     bookWidth = current.width; bookHeight = current.height; curl.onSurfaceChanged(bookWidth, bookHeight);
                     projectionWidth = projectionHeight = 0;
                 }
@@ -213,7 +216,8 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
                 }
                 if (uploadedImages != current.images) uploadImages(current.images);
                 CurlFrameSpec p = current.pose;
-                if (!p.turning || p.progress <= 0) drawSpread(p.left, p.right);
+                if (p.single) drawSingle(p);
+                else if (!p.turning || p.progress <= 0) drawSpread(p.left, p.right);
                 else {
                     curl.selectTurnPage(p.direction);
                     Page active = curl.getFirstPage(), other = curl.getSecondPage();
@@ -224,7 +228,7 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
                     else if (p.progress < .5f) drawSpread(p.left, p.right);
                     else drawSpread(p.direction > 0 ? p.back : p.underLeft, p.direction > 0 ? p.underRight : p.back);
                 }
-                curl.drawSpineShadow(); checkGl("draw");
+                if (!p.single) curl.drawSpineShadow(); checkGl("draw");
                 if (!EGL14.eglSwapBuffers(display, window)) throw eglFailure("eglSwapBuffers");
             } finally { Trace.endSection(); }
         }
@@ -247,6 +251,20 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
             Page first = curl.getFirstPage(), second = curl.getSecondPage();
             int a = texture(first.isLeftPage() ? left : right), b = texture(second.isLeftPage() ? left : right);
             first.setSharedTextures(a, a, a); second.setSharedTextures(b, b, b); curl.drawPageFrame();
+        }
+        private void drawSingle(CurlFrameSpec p) {
+            Page page = curl.getFirstPage();
+            int currentPage = texture(p.left), targetPage = texture(p.back);
+            if (!p.turning || p.progress <= 0) {
+                page.setSharedTextures(currentPage, currentPage, currentPage); curl.drawPageFrame();
+            } else {
+                page.setSharedTextures(currentPage, targetPage, targetPage);
+                if (p.progress < 1 && curl.buildControlledFold(p.offsetX(bookWidth), p.offsetY(bookWidth, bookHeight))) curl.drawFlipFrame();
+                else {
+                    int visible = p.progress < .5f ? currentPage : targetPage;
+                    page.setSharedTextures(visible, visible, visible); curl.drawPageFrame();
+                }
+            }
         }
         private int texture(int page) { Integer id = textures.get(page); return id == null ? blankTexture : id; }
         private void uploadImages(SharedResource<Map<Integer, Bitmap>> batch) {
