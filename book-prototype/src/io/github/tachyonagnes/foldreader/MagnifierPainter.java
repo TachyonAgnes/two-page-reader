@@ -12,14 +12,13 @@ final class MagnifierPainter {
     interface Pages { Bitmap page(int index); }
     private MagnifierPainter() { }
 
-    static void draw(Canvas canvas, Paint paint, int ground, float viewWidth, float viewHeight, float scale,
-                     float targetX, float targetY, float bookWidth, float bookHeight,
+    static void draw(Canvas canvas, Paint paint, int ground, float scale, float sourceLeft, float sourceTop,
+                     float bookWidth, float bookHeight,
                      boolean single, float ratio, int leftPage, int rightPage, Pages pages) {
         canvas.drawColor(ground);
         canvas.save();
-        canvas.translate(viewWidth / 2f, viewHeight / 2f);
         canvas.scale(scale, scale);
-        canvas.translate(-targetX, -targetY);
+        canvas.translate(-sourceLeft, -sourceTop);
         float[] size = PageLayout.leaf(bookWidth, bookHeight, single, ratio);
         float width = size[0], height = size[1], spine = bookWidth / 2f, top = (bookHeight - height) / 2f;
         if (single) drawPage(canvas, paint, pages, leftPage, new RectF(spine - width / 2, top, spine + width / 2, top + height));

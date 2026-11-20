@@ -96,7 +96,10 @@ public final class PanZoomGestureTests {
         resize.touch(event(1,0,new int[]{5},new float[]{90},new float[]{90},1)); yes(resizeCalls[2] == 1);
         View targetView = new View(); LensGeometry fixed = new LensGeometry(0, 0, 1000, 1600); fixed.aim(300, 800);
         LensGesture targetGesture = new LensGesture(targetView, new LensGesture.Target() {
-            public void drag(float x, float y) { fixed.aim(fixed.targetX() + x, fixed.targetY() + y); fixed.containTarget(500, 90); }
+            public void drag(float x, float y) {
+                MagnifierTarget sample = MagnifierTarget.atCenter(fixed.targetX() + x, fixed.targetY() + y, 500, 90).inside(0, 0, 1000, 1600);
+                fixed.aim(sample.centerX(), sample.centerY());
+            }
             public void click() { }
         });
         float[] anchored = SplitViewport.filledPanel(1000, 1600, 0, 0, 180, 48, 160, LensGeometry.TOP);
@@ -107,8 +110,7 @@ public final class PanZoomGestureTests {
         near(stillAnchored[0],anchored[0]); near(stillAnchored[1],anchored[1]);
         targetGesture.touch(event(5,1,new int[]{1,2},new float[]{360,410},new float[]{850,850},1));
         targetGesture.touch(event(2,0,new int[]{1,2},new float[]{350,420},new float[]{850,850},1)); near(fixed.targetX(),360);
-        float[] target = LensGeometry.targetArea(fixed.targetX(), fixed.targetY(), 1000, 180, SplitViewport.fixedZoom(), 48);
-        near(target[4],500); near(target[5],90);
+        near(SplitViewport.sourceWidth(1000),500); near(180 / SplitViewport.fixedZoom(),90);
         targetGesture.touch(event(3,0,new int[]{1,2},new float[]{350,420},new float[]{850,850},1));
         targetGesture.touch(event(0,0,new int[]{1},new float[]{360},new float[]{850},1));
         targetGesture.touch(event(2,0,new int[]{1},new float[]{-2000},new float[]{-2000},1));

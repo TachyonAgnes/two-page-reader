@@ -133,9 +133,12 @@ public final class MainActivity extends Activity {
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged(int direction) {
                 if (direction != 0 && magnifier != null && state != null) {
-                    int leftPage = state.leftPage(), rightPage = state.rightPage();
-                    int targetPage = direction > 0 ? (leftPage >= 0 ? leftPage : rightPage) : (rightPage >= 0 ? rightPage : leftPage);
-                    magnifier.pageTurned(direction, state.isSinglePage(), leftPage, rightPage, book.pageBody(targetPage));
+                    magnifier.pageTurned(direction, state.leftPage(), state.rightPage());
+                    PageSnapshot<Map<Integer, Bitmap>> settled = book.snapshot();
+                    if (settled != null) {
+                        magnifierGeneration.incrementAndGet();
+                        magnifier.replaceSnapshot(settled);
+                    }
                 }
                 savePosition(); renderCurrent();
             }
@@ -411,7 +414,7 @@ public final class MainActivity extends Activity {
     private void updateBookBounds() {
         if (book == null) return;
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
-        int[] vertical = magnifier == null ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(bookCutoutTop, bookCutoutBottom);
+        int[] vertical = magnifier == null ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(readerRoot.getHeight(), bookCutoutTop, bookCutoutBottom);
         int left = magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutLeft;
         int right = magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutRight;
         if (page.leftMargin != left || page.topMargin != vertical[0] || page.rightMargin != right || page.bottomMargin != vertical[1]) {
@@ -490,6 +493,7 @@ public final class MainActivity extends Activity {
                     safeLeft, safeTop, safeRight, safeBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged);
             readerRoot.setMotionEventSplittingEnabled(false);
             created.setElevation(dp(20)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
+            if (created.usesScreenWidth()) magnifierSplitChanged();
             updateMagnifierButton();
             prepareMagnifier(created, snapshot);
             return true;

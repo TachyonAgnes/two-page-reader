@@ -29,10 +29,10 @@ public final class PdfSessionFilterTests {
             PdfPageSections.Settings separated = new PdfPageSections.Settings(true, .2f, .2f);
             PdfSession.RenderedPage splitPage = session.renderPage(0, 10, 20, full, separated, enhanced, () -> true);
             Bitmap split = splitPage.image; yes(splitPage.body.top == .35f && splitPage.body.bottom == .65f);
-            float[] forward = MagnifierTarget.afterTurn(1, false, 0, 1, 0, 40, 1000, 1000, 500, 1000, 500, 100, splitPage.body);
-            yes(forward[0] == 250 && forward[1] - 50 == 390);
-            float[] backward = MagnifierTarget.afterTurn(-1, false, 0, 1, 0, 40, 1000, 1000, 500, 1000, 500, 100, splitPage.body);
-            yes(backward[0] == 750 && backward[1] + 50 == 690);
+            MagnifierTarget forward = MagnifierTarget.afterTurn(1, false, 0, 1, 0, 40, 1000, 1000, 500, 1000, 500, 100, splitPage.body);
+            yes(forward.left == 0 && forward.top == 390);
+            MagnifierTarget backward = MagnifierTarget.afterTurn(-1, false, 0, 1, 0, 40, 1000, 1000, 500, 1000, 500, 100, splitPage.body);
+            yes(backward.right() == 1000 && backward.bottom() == 690);
             yes(split.getPixel(0, 0) == paper && split.getPixel(0, 4) == paper && split.getPixel(0, 19) == paper);
             yes((split.getPixel(5, 10) & 255) < (paper & 255));
             Bitmap manual = session.render(0, 10, 20, full, new PdfPageSections.Settings(true, .2f, .2f, .5f, .5f), enhanced, () -> true);

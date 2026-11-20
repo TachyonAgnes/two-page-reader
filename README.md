@@ -4,9 +4,11 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载：[最新测试版与 APK](https://github.com/TachyonAgnes/find-n5-reader/releases) · [v0.1.23 版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.23-prototype)。
+下载 [v0.1.24 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.24-prototype/fold-reader-v0.1.24-prototype.apk)，或查看[版本说明和实测截图](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.24-prototype)。
 
-当前版本支持悬浮、顶部固定和底部固定放大镜。固定分区横向铺满屏幕，书页上的取样框为半屏宽，内容以 2 倍显示；可调整高度并拖动虚线框定位，控制条与画面分开。前翻后取样框贴左，后翻后贴右；开启 PDF 页眉页脚分离时分别从正文顶部和底部开始。分区会优先压缩排版生成的留白。进度条拖动时显示目标页预览，连续跳转后可一键回到最早的起点。PDF 裁边与页眉页脚设置在宽屏下提供左侧纵向预览。
+顶部或底部固定放大时，整块分区以 2 倍显示书页虚线框里的内容。框宽是屏幕的一半，高度可调，控制条位于分区外。前翻时，框的左上角贴住新左页的正文左上角。后翻时，框的右下角贴住新右页的正文右下角。PDF 开启页眉页脚分离后，取样范围从页眉下方开始，或到页脚上方结束。也可以拖动虚线框逐行阅读，或选择悬浮放大镜。
+
+固定分区会优先压缩排版生成的留白。进度条拖动时显示目标页预览，连续跳转后可一键回到最早的起点。PDF 裁边与页眉页脚设置在宽屏下提供左侧纵向预览。
 
 当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
 

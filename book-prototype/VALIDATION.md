@@ -295,3 +295,20 @@ Fixed modes now extend both the display band and book across the entire reader w
 No Android device was attached. A fresh headless emulator could not complete startup, so host tests cannot confirm real Android view layout, display-cutout behavior, touch routing or Find N5 performance. Verify both fixed positions and orientations on the device with PDF sections enabled, including split sizes, manual dragging, completed and canceled page turns, and first/last pages. The full-width content can extend beneath a physical display cutout.
 
 Built APK: package `io.github.tachyonagnes.foldreader.prototype`, versionCode 24, versionName `0.1.23-prototype`, 181,405 bytes, SHA-256 `be5e9cf7dda1d05b4d1ee980524956e60b83d51754c8bce7303de84b5929767a`. Signer certificate SHA-256 `adb1e2486c1065ceaf13554a0fdf935409cca7a86b062ec2d46617e1435c7d7a` matches earlier prototype builds.
+
+## v0.1.24 fixed display and corner alignment (2026-11-20)
+
+On an Android 15 emulator at 1240 × 1124 px, closing and reopening the saved bottom mode in the v0.1.23 APK produced a 420 px wide output surface. In v0.1.24 both the top and bottom modes reopened at the full 1240 px width. The marker and the display now use the same source rectangle. The separate control strip is outside the displayed image.
+
+The installed v0.1.24 APK was tested with the bundled PDF, two-page layout, 10% header and footer sections, and a 270 px display height. Forward turned pages 2–3 to 4–5. Backward returned to pages 2–3. All bounds below are reader coordinates in pixels.
+
+| Placement and turn | Marked rectangle | Display rectangle |
+| --- | --- | --- |
+| Bottom, forward | (0, 78) to (620, 213) | (0, 854) to (1240, 1124) |
+| Bottom, backward | (620, 569) to (1240, 704) | (0, 854) to (1240, 1124) |
+| Top, forward | (0, 420) to (620, 555) | (0, 0) to (1240, 270) |
+| Top, backward | (620, 911) to (1240, 1046) | (0, 0) to (1240, 270) |
+
+`tests/fixed_display_device.py` reopens a saved mode, turns both ways, reads Android view bounds, and compares pixels from an actual screenshot. After reducing the display to the marked rectangle's size and excluding the marker and binding shadow, the mean grayscale difference was 0.94 on forward turns and 0.36 on backward turns on a 0–255 scale. Touch swipes produced the same bounds. A short canceled swipe retained the target. Resizing to 370 px produced a 185 px tall source. Rotating to 1124 × 1240 px produced a 562 px wide source and a 1124 px wide display. Find N5 hardware remains untested.
+
+The host suites passed, including 6,926 core assertions, 72,000 painter pixel comparisons, PDF section composition, gesture handling, reflow, library and curl rendering. Android verified the upgrade over v0.1.23. The package is `io.github.tachyonagnes.foldreader.prototype`, versionCode 25, versionName `0.1.24-prototype`. The 181,405-byte APK has SHA-256 `0f3e7c7046e72dd34c6ac7d5be74da5936156c8c32ba4420b8e916470040f03d`. Its v2 and v3 signatures use the same certificate as v0.1.23.

@@ -68,7 +68,6 @@ public final class BookView extends FrameLayout {
         images = ownedPages(value); pages = images.value();
         pageBodies = Collections.unmodifiableMap(new HashMap<>(bodies)); old.close(); redraw();
     }
-    PageBody pageBody(int page) { PageBody body = pageBodies.get(page); return body == null ? PageBody.FULL : body; }
     private static SharedResource<Map<Integer, Bitmap>> ownedPages(Map<Integer, Bitmap> value) {
         return new SharedResource<>(Collections.unmodifiableMap(new HashMap<>(value)),
                 retired -> { for (Bitmap image : retired.values()) image.recycle(); });
@@ -79,7 +78,8 @@ public final class BookView extends FrameLayout {
         if (released || busy || state == null || state.turning || !isFrameReady()) return null;
         int leftPage = state.leftPage(), rightPage = state.rightPage();
         if ((leftPage >= 0 && !pages.containsKey(leftPage)) || (rightPage >= 0 && !pages.containsKey(rightPage))) return null;
-        return new PageSnapshot<>(images, leftPage, rightPage, state.isSinglePage(), customRatio);
+        return new PageSnapshot<>(images, leftPage, rightPage, state.isSinglePage(), customRatio,
+                pageBodies.getOrDefault(leftPage, PageBody.FULL), pageBodies.getOrDefault(rightPage, PageBody.FULL));
     }
     public void onReaderResume() { resumed = true; if (curl != null) curl.resumeReader(); redraw(); }
     public void onReaderPause() { interrupt(); resumed = false; if (curl != null) curl.pauseReader(); }

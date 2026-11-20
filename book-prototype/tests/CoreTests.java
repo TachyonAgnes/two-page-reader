@@ -110,23 +110,22 @@ public final class CoreTests {
         near(454, usable[0]); near(114, usable[1]);
         LensGeometry fixed = new LensGeometry(20, 40, 960, 1400); fixed.aim(150, 300);
         float[] fixedTop = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 48, 160, LensGeometry.TOP);
-        near(0, fixedTop[0]); near(40, fixedTop[1]); near(1000, fixedTop[2]); near(180, fixedTop[3]);
+        near(0, fixedTop[0]); near(0, fixedTop[1]); near(1000, fixedTop[2]); near(180, fixedTop[3]);
         fixed.aim(900, 1300);
         float[] fixedTopMoved = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 48, 160, LensGeometry.TOP);
         for (int i = 0; i < 4; i++) near(fixedTop[i], fixedTopMoved[i]);
         float[] fixedBottom = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 48, 160, LensGeometry.BOTTOM);
-        near(0, fixedBottom[0]); near(1270, fixedBottom[1]);
+        near(0, fixedBottom[0]); near(1320, fixedBottom[1]);
         float zoom = SplitViewport.fixedZoom();
         near(2, zoom); near(500, SplitViewport.sourceWidth(1000));
-        float[] sample = LensGeometry.targetArea(900, 1300, 1000, 180, zoom, 48);
-        near(500, sample[4]); near(180 / zoom, sample[5]);
-        fixed.aim(-500, -500); fixed.containTarget(sample[4], sample[5]);
-        near(20, fixed.targetX() - sample[4] / 2); near(40, fixed.targetY() - sample[5] / 2);
-        fixed.aim(5000, 5000); fixed.containTarget(sample[4], sample[5]);
-        near(980, fixed.targetX() + sample[4] / 2); near(1440, fixed.targetY() + sample[5] / 2);
-        sample = LensGeometry.targetArea(50, 70, 100, 100, 5, 48);
-        near(26, sample[0]); near(46, sample[1]); near(48, sample[2]); near(48, sample[3]);
-        near(20, sample[4]); near(20, sample[5]);
+        MagnifierTarget sample = MagnifierTarget.atCenter(-500, -500, 500, 180 / zoom).inside(20, 40, 960, 1400);
+        near(20, sample.left); near(40, sample.top);
+        sample = MagnifierTarget.atCenter(5000, 5000, 500, 180 / zoom).inside(20, 40, 960, 1400);
+        near(980, sample.right()); near(1440, sample.bottom());
+        // Odd display dimensions must still sample precisely half a pixel at either edge.
+        sample = MagnifierTarget.atCenter(2000, 2000, SplitViewport.sourceWidth(1001), 181 / zoom).inside(0, 0, 1001, 799);
+        near(500.5f, sample.width); near(90.5f, sample.height);
+        near(1001, sample.right()); near(799, sample.bottom());
         near(480, PageLayout.leaf(960, 1400, false, 0)[0]);
         near(280, PageLayout.leaf(960, 1400, false, .2f)[0]);
         near(960, PageLayout.leaf(960, 1400, true, 0)[0]);
@@ -135,12 +134,12 @@ public final class CoreTests {
         near(20, SplitViewport.resizeHeightDelta(LensGeometry.TOP, 20));
         near(20, SplitViewport.resizeHeightDelta(LensGeometry.BOTTOM, -20));
         near(40, SplitViewport.resizeHeightDelta(LensGeometry.FLOATING, 20));
-        int[] margins = SplitViewport.bookMargins(1500, 10, 10, 40, 50, LensGeometry.BOTTOM, 180, 0, 48);
-        eq(10, margins[0]); eq(278, margins[1]);
+        int[] margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.BOTTOM, 180, 48);
+        eq(10, margins[0]); eq(228, margins[1]);
         near(1500 - margins[1], SplitViewport.toolbarTop(fixedBottom, LensGeometry.BOTTOM, 48));
-        margins = SplitViewport.bookMargins(1500, 10, 10, 40, 50, LensGeometry.TOP, 180, 0, 48);
-        eq(268, margins[0]); eq(10, margins[1]); near(fixedTop[1] + fixedTop[3] + 48, margins[0]);
-        margins = SplitViewport.bookMargins(1500, 10, 10, 40, 50, LensGeometry.FLOATING, 180, 8, 16);
+        margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.TOP, 180, 48);
+        eq(228, margins[0]); eq(10, margins[1]); near(fixedTop[1] + fixedTop[3] + 48, margins[0]);
+        margins = SplitViewport.bookMargins(1500, 10, 10, LensGeometry.FLOATING, 180, 16);
         eq(10, margins[0]); eq(10, margins[1]);
         yes("portrait".equals(SplitViewport.orientationKey(900, 1200, 0, 0, 0, 0)));
         yes("landscape".equals(PageLayout.orientationKey(900, 800))); // The split book is shorter than the physical portrait viewport.
@@ -148,7 +147,7 @@ public final class CoreTests {
         for (int rootH : new int[] {400, 700, 1400}) for (int safeT : new int[] {0, 30}) for (int safeB : new int[] {0, 24})
             for (int desired : new int[] {96, 180, 1000}) for (int placement : new int[] {LensGeometry.TOP, LensGeometry.BOTTOM}) {
                 float[] frame = SplitViewport.filledPanel(1000, rootH, safeT, safeB, desired, 48, 160, placement);
-                int[] vertical = SplitViewport.bookMargins(rootH, safeT, safeB, safeT, safeB, placement, frame[3], 0, 48);
+                int[] vertical = SplitViewport.bookMargins(rootH, safeT, safeB, placement, frame[3], 48);
                 yes(rootH - vertical[0] - vertical[1] > 0);
                 yes(Math.round(frame[3]) / 2f <= rootH - vertical[0] - vertical[1]);
                 if (placement == LensGeometry.TOP) yes(vertical[0] >= frame[1] + frame[3] + 47);
@@ -156,32 +155,32 @@ public final class CoreTests {
             }
         for (int rootH = 200; rootH < 800; rootH++) {
             float[] frame = SplitViewport.filledPanel(1000, rootH, 17, 23, 2000, 48, 160, LensGeometry.BOTTOM);
-            int[] vertical = SplitViewport.bookMargins(rootH, 17, 23, 17, 23, LensGeometry.BOTTOM, frame[3], 0, 48);
+            int[] vertical = SplitViewport.bookMargins(rootH, 17, 23, LensGeometry.BOTTOM, frame[3], 48);
             yes(Math.round(frame[3]) / 2f <= rootH - vertical[0] - vertical[1]);
         }
-        float[] corner = MagnifierTarget.afterTurn(1, false, 1, 2, 20, 40, 960, 1000, 480, 800, 480, 100, PageBody.FULL);
-        near(260, corner[0]); near(190, corner[1]);
+        MagnifierTarget corner = MagnifierTarget.afterTurn(1, false, 1, 2, 20, 40, 960, 1000, 480, 800, 480, 100, PageBody.FULL);
+        near(20, corner.left); near(140, corner.top);
         corner = MagnifierTarget.afterTurn(-1, false, 1, 2, 20, 40, 960, 1000, 480, 800, 480, 100, PageBody.FULL);
-        near(740, corner[0]); near(890, corner[1]);
+        near(980, corner.right()); near(940, corner.bottom());
         corner = MagnifierTarget.afterTurn(1, false, -1, 0, 20, 40, 960, 1000, 480, 800, 480, 100, PageBody.FULL);
-        near(740, corner[0]); near(190, corner[1]);
+        near(500, corner.left); near(140, corner.top);
         corner = MagnifierTarget.afterTurn(-1, false, 7, -1, 20, 40, 960, 1000, 480, 800, 480, 100, PageBody.FULL);
-        near(260, corner[0]); near(890, corner[1]);
+        near(500, corner.right()); near(940, corner.bottom());
         corner = MagnifierTarget.afterTurn(1, true, 4, -1, 20, 40, 960, 1000, 960, 800, 480, 100, PageBody.FULL);
-        near(260, corner[0]); near(190, corner[1]);
+        near(20, corner.left); near(140, corner.top);
         corner = MagnifierTarget.afterTurn(-1, true, 4, -1, 20, 40, 960, 1000, 960, 800, 480, 100, PageBody.FULL);
-        near(740, corner[0]); near(890, corner[1]);
+        near(980, corner.right()); near(940, corner.bottom());
         corner = MagnifierTarget.afterTurn(1, false, 1, 2, 20, 40, 960, 1000, 280, 800, 120, 100, PageBody.FULL);
-        near(280, corner[0]); near(190, corner[1]); // Narrow left page, rather than the blank slot edge.
+        near(220, corner.left); near(140, corner.top);
         corner = MagnifierTarget.afterTurn(-1, false, 1, 2, 20, 40, 960, 1000, 280, 800, 120, 100, PageBody.FULL);
-        near(720, corner[0]); near(890, corner[1]);
+        near(780, corner.right()); near(940, corner.bottom());
         corner = MagnifierTarget.afterTurn(1, false, 1, 2, 20, 40, 960, 1000, 280, 800, 480, 100, PageBody.FULL);
-        near(260, corner[0]); // Full half-screen fixed sample stays within its page slot.
+        near(20, corner.left); near(500, corner.right());
         PageBody body = new PageBody(.2f, .8f);
         corner = MagnifierTarget.afterTurn(1, false, 1, 2, 0, 40, 1000, 1000, 500, 1000, 500, 100, body);
-        near(0, corner[0] - 250); near(240, corner[1] - 50); // Source starts at the body's actual top.
+        near(0, corner.left); near(240, corner.top);
         corner = MagnifierTarget.afterTurn(-1, false, 1, 2, 0, 40, 1000, 1000, 500, 1000, 500, 100, body);
-        near(1000, corner[0] + 250); near(840, corner[1] + 50); // Source ends at the body's actual bottom.
+        near(1000, corner.right()); near(840, corner.bottom());
         yes(MagnifierTarget.afterTurn(0, false, 1, 2, 20, 40, 960, 1000, 480, 800, 480, 100, body) == null);
         yes(MagnifierTarget.afterTurn(1, false, -1, -1, 20, 40, 960, 1000, 480, 800, 480, 100, body) == null);
         yes(LensGeometry.contains(100, 100, 200, 200, 14));
@@ -208,12 +207,13 @@ public final class CoreTests {
         lens.aim(-100, 2000); near(0, lens.targetX()); near(1000, lens.targetY());
         java.util.concurrent.atomic.AtomicInteger retired = new java.util.concurrent.atomic.AtomicInteger();
         SharedResource<String> pages = new SharedResource<>("spread", ignored -> retired.incrementAndGet());
-        PageSnapshot<String> snapshot = new PageSnapshot<>(pages, 1, 2, false, 0);
+        PageSnapshot<String> snapshot = new PageSnapshot<>(pages, 1, 2, false, 0, body, PageBody.FULL);
+        yes(snapshot.leftBody == body && snapshot.rightBody == PageBody.FULL);
         pages.close(); eq(0, retired.get()); yes("spread".equals(snapshot.pages())); eq(1, snapshot.left); eq(2, snapshot.right);
         snapshot.close(); snapshot.close(); eq(1, retired.get());
         java.util.Map<Integer, String> baseMap = new java.util.HashMap<>(); baseMap.put(1, "base"); baseMap.put(-1, "themed blank");
         SharedResource<java.util.Map<Integer, String>> base = new SharedResource<>(baseMap, ignored -> retired.incrementAndGet());
-        PageSnapshot<java.util.Map<Integer, String>> baseSnapshot = new PageSnapshot<>(base, 1, -1, false, 0); base.close();
+        PageSnapshot<java.util.Map<Integer, String>> baseSnapshot = new PageSnapshot<>(base, 1, -1, false, 0, PageBody.FULL, PageBody.FULL); base.close();
         MagnifierPages<String> cache = new MagnifierPages<>(baseSnapshot, ignored -> retired.incrementAndGet());
         yes("base".equals(cache.page(1)) && "themed blank".equals(cache.page(-1))); java.util.Map<Integer, String> hi = new java.util.HashMap<>(); hi.put(1, "detail"); cache.replace(hi);
         yes("detail".equals(cache.page(1))); cache.close(); cache.close(); eq(3, retired.get());
