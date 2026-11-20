@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.41 trackball flick calibration (2026-11-21)
+
+At the midpoint, the horizontal flick velocity threshold follows the previous 0–100 curve extrapolated to 120; movements of at most 3 dp are still rejected. Existing saved slider values remain unchanged and use the more sensitive curve. `test-gestures.ps1` covered both directions, the new threshold, taps, diagonal rejection and opposing velocity; `test-library.ps1` covered existing preference handling. The prototype APK compiled and passed v2/v3 signature verification. No Android device or emulator was connected for this revision, so actual Find N5 touch feel remains to be verified.
+
 ## v0.1.40 fixed magnifier controls (2026-11-21)
 
 The divider grip is drawn as a 28 × 16 dp rounded rectangle; the close control has a 16 dp visible background while retaining its 48 dp touch target. The prototype APK compiled and passed v2/v3 signature verification, and `test-gestures.ps1` passed. No Android device or emulator was connected for this revision; the appearance and touch behavior still need device verification.
