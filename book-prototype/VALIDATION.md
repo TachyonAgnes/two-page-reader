@@ -338,3 +338,9 @@ The host suites passed, including the 72,000 magnifier-painter pixel checks and 
 The Android package was rebuilt with versionCode 28 and the existing signing key. Host checks passed for page geometry, gesture thresholds, reader preferences, PDF sections and filtering, reflow layout, and actual magnifier painter pixels at 1×, 2× and 4×. The device regression script was updated for the faster horizontal flick.
 
 The Android emulator stalled during graphics initialization and no device was attached. The updated menu, trackball feel, pinch gesture, upgrade installation, and Find N5 layout therefore still need on-device verification.
+
+## v0.1.28 trackball sensitivity (2026-11-21)
+
+Host tests cover the saved settings, their limits, default flick thresholds, diagonal rejection, reversed velocity and the movement speed range. At the default setting, a horizontal flick requires 12 dp and 175 dp/s, half of the previous release's thresholds. A slider adjusts both thresholds while retaining the directional checks. A second slider independently adjusts held movement speed from 0.5× to 1.5×, with the former speed at its midpoint.
+
+The package builds with versionCode 29 and the existing signing key. No Android device was attached for this release, so the slider UI and physical trackball feel remain unverified on Find N5.

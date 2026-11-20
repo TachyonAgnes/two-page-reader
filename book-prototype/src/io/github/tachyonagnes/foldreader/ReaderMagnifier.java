@@ -128,6 +128,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         return mode == LensSizePreferences.TRACKBALL_FREE ||
                 mode == LensSizePreferences.TRACKBALL_AUTO && snapshot.single;
     }
+    int trackballFlickSensitivity() { return LensSizePreferences.trackballFlick(preferences); }
+    int trackballMoveSpeed() { return LensSizePreferences.trackballSpeed(preferences); }
     void trackballModeChanged() {
         splitControls.stopReading(); selectedSide = 0; atReadingEdge = false; turnDirection = 0;
         layoutLens();

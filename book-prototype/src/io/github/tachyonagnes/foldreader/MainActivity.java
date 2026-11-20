@@ -362,6 +362,10 @@ public final class MainActivity extends Activity {
             LensSizePreferences.saveTrackballMode(preferences, trackballMode.selected());
             if (magnifier != null) magnifier.trackballModeChanged();
         });
+        addTrackballSlider(settingsPanel, "左右切换灵敏度", "数值越高，轻拨越容易切换书页",
+                LensSizePreferences.trackballFlick(preferences), value -> LensSizePreferences.saveTrackballFlick(preferences, value));
+        addTrackballSlider(settingsPanel, "圆柄移动速度", "数值越高，轻推时移动越快",
+                LensSizePreferences.trackballSpeed(preferences), value -> LensSizePreferences.saveTrackballSpeed(preferences, value));
         settingsPanel.addView(turnOptions);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             // Transient system bars must not resize the book or cancel a turn.
@@ -600,6 +604,34 @@ public final class MainActivity extends Activity {
                     else target.setEnhancedPages(result);
                 });
             } catch (Exception | OutOfMemoryError error) { recycle(result); }
+        });
+    }
+    private void addTrackballSlider(LinearLayout parent, String label, String hint, int initial, java.util.function.IntConsumer save) {
+        ui.section(parent, label);
+        LinearLayout controls = row();
+        ImageButton less = ui.icon("minus", "降低" + label); controls.addView(less);
+        SeekBar slider = new SeekBar(this); slider.setMax(100); slider.setKeyProgressIncrement(1);
+        slider.setProgressTintList(ColorStateList.valueOf(ui.primary));
+        slider.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
+        slider.setThumbTintList(ColorStateList.valueOf(ui.primary)); slider.setSplitTrack(false);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
+        params.setMargins(dp(8), 0, dp(8), 0); controls.addView(slider, params);
+        ImageButton more = ui.icon("plus", "提高" + label); controls.addView(more); parent.addView(controls);
+        TextView status = ui.text("", 13, false); parent.addView(status);
+        Runnable refresh = () -> {
+            int value = slider.getProgress();
+            status.setText(value + " / 100 · " + hint);
+            slider.setContentDescription(label + "，" + value + "，" + hint);
+            if (Build.VERSION.SDK_INT >= 30) slider.setStateDescription(value + " / 100");
+            less.setEnabled(value > 0); more.setEnabled(value < 100);
+        };
+        less.setOnClickListener(view -> slider.setProgress(slider.getProgress() - 5));
+        more.setOnClickListener(view -> slider.setProgress(slider.getProgress() + 5));
+        slider.setProgress(initial); refresh.run();
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { save.accept(progress); refresh.run(); }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
     }
     private LinearLayout row() {

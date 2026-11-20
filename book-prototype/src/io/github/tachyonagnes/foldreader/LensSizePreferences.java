@@ -7,6 +7,21 @@ import android.content.SharedPreferences;
 final class LensSizePreferences {
     static final int TRACKBALL_AUTO = 0, TRACKBALL_SPREAD = 1, TRACKBALL_FREE = 2;
     private static final String TRACKBALL_MODE = "lens.trackball.mode";
+    private static final String TRACKBALL_FLICK = "lens.trackball.flickSensitivity";
+    private static final String TRACKBALL_SPEED = "lens.trackball.moveSpeed";
+    static final int DEFAULT_TRACKBALL_FLICK = 50, DEFAULT_TRACKBALL_SPEED = 50;
+    static int trackballFlick(SharedPreferences prefs) {
+        return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_FLICK, DEFAULT_TRACKBALL_FLICK)));
+    }
+    static int trackballSpeed(SharedPreferences prefs) {
+        return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_SPEED, DEFAULT_TRACKBALL_SPEED)));
+    }
+    static void saveTrackballFlick(SharedPreferences prefs, int value) {
+        prefs.edit().putInt(TRACKBALL_FLICK, Math.max(0, Math.min(100, value))).apply();
+    }
+    static void saveTrackballSpeed(SharedPreferences prefs, int value) {
+        prefs.edit().putInt(TRACKBALL_SPEED, Math.max(0, Math.min(100, value))).apply();
+    }
     static int trackballMode(SharedPreferences prefs) {
         int mode = prefs.getInt(TRACKBALL_MODE, TRACKBALL_AUTO);
         return mode >= TRACKBALL_AUTO && mode <= TRACKBALL_FREE ? mode : TRACKBALL_AUTO;

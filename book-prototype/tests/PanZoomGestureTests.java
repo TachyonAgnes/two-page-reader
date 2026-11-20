@@ -13,15 +13,20 @@ public final class PanZoomGestureTests {
         return new MotionEvent(action,index,ids,xs,ys,factor);
     }
     public static void main(String[] args) {
-        yes(TrackballMotion.flick(40, 4, 500, 20) == 1);
-        yes(TrackballMotion.flick(-40, 4, -500, 20) == -1);
-        yes(TrackballMotion.flick(40, 25, 500, 20) == 0);
-        yes(TrackballMotion.flick(40, 4, 120, 20) == 0);
-        yes(TrackballMotion.flick(15, 2, 700, 20) == 0);
-        yes(TrackballMotion.flick(40, 3, -500, 10) == 0);
-        yes(TrackballMotion.speed(2) == 0 && TrackballMotion.speed(-2) == 0);
-        yes(TrackballMotion.speed(8) > 0 && TrackballMotion.speed(-8) < 0);
-        yes(TrackballMotion.speed(20) > TrackballMotion.speed(8));
+        yes(TrackballMotion.flick(40, 4, 500, 20, 50) == 1);
+        yes(TrackballMotion.flick(-40, 4, -500, 20, 50) == -1);
+        yes(TrackballMotion.flick(40, 25, 500, 20, 50) == 0);
+        yes(TrackballMotion.flick(40, 4, 120, 20, 50) == 0);
+        yes(TrackballMotion.flick(11, 2, 700, 20, 50) == 0);
+        yes(TrackballMotion.flick(12, 2, 175, 20, 50) == 1);
+        yes(TrackballMotion.flick(12, 2, 175, 20, 0) == 0);
+        yes(TrackballMotion.flick(6, 1, 88, 10, 100) == 1);
+        yes(TrackballMotion.flick(40, 3, -500, 10, 50) == 0);
+        yes(TrackballMotion.speed(2, 50) == 0 && TrackballMotion.speed(-2, 50) == 0);
+        yes(TrackballMotion.speed(8, 50) > 0 && TrackballMotion.speed(-8, 50) < 0);
+        yes(TrackballMotion.speed(20, 50) > TrackballMotion.speed(8, 50));
+        near(TrackballMotion.speed(8, 0), TrackballMotion.speed(8, 50) / 2);
+        near(TrackballMotion.speed(8, 100), TrackballMotion.speed(8, 50) * 1.5f);
         MagnifierTarget leftLeaf = new MagnifierTarget(0, 300, 500, 100);
         yes(leftLeaf.atSide(false, 0, 1000) && !leftLeaf.atSide(true, 0, 1000));
         MagnifierTarget rightLeaf = new MagnifierTarget(500, 200, 500, 100);

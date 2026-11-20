@@ -54,7 +54,7 @@ final class ReadingTrackball implements Runnable {
                     deflect(event);
                     velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
                     float vx = velocity.getXVelocity() / density, vy = velocity.getYVelocity() / density;
-                    int side = TrackballMotion.flick(dx, dy, vx, vy);
+                    int side = TrackballMotion.flick(dx, dy, vx, vy, reader.trackballFlickSensitivity());
                     if (!reader.freeTrackball() && side != 0) reader.selectSourceSide(side > 0);
                     if (!moved && SystemClock.uptimeMillis() - pressedAt < ViewConfiguration.getLongPressTimeout()) {
                         lastTap = SystemClock.uptimeMillis(); lastTapX = touchX; lastTapY = touchY;
@@ -91,8 +91,9 @@ final class ReadingTrackball implements Runnable {
         dx = x; dy = y;
         float ax = Math.abs(x), ay = Math.abs(y);
         if (Math.max(ax, ay) > DEAD_DP) moved = true;
-        speedX = reader.freeTrackball() ? TrackballMotion.speed(x) : 0;
-        setSpeed(reader.freeTrackball() || ay > ax ? TrackballMotion.speed(y) : 0);
+        int sensitivity = reader.trackballMoveSpeed();
+        speedX = reader.freeTrackball() ? TrackballMotion.speed(x, sensitivity) : 0;
+        setSpeed(reader.freeTrackball() || ay > ax ? TrackballMotion.speed(y, sensitivity) : 0);
         grip.invalidate();
     }
     private void setSpeed(float value) {
