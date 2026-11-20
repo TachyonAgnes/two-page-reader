@@ -132,8 +132,11 @@ public final class MainActivity extends Activity {
         });
         book.setListener(new BookView.Listener() {
             @Override public void onSpreadChanged(int direction) {
-                if (direction != 0 && magnifier != null && state != null)
-                    magnifier.pageTurned(direction, state.isSinglePage(), state.leftPage(), state.rightPage());
+                if (direction != 0 && magnifier != null && state != null) {
+                    int leftPage = state.leftPage(), rightPage = state.rightPage();
+                    int targetPage = direction > 0 ? (leftPage >= 0 ? leftPage : rightPage) : (rightPage >= 0 ? rightPage : leftPage);
+                    magnifier.pageTurned(direction, state.isSinglePage(), leftPage, rightPage, book.pageBody(targetPage));
+                }
                 savePosition(); renderCurrent();
             }
             @Override public void onBookSizeChanged() {
@@ -409,8 +412,10 @@ public final class MainActivity extends Activity {
         if (book == null) return;
         FrameLayout.LayoutParams page = (FrameLayout.LayoutParams)book.getLayoutParams();
         int[] vertical = magnifier == null ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(bookCutoutTop, bookCutoutBottom);
-        if (page.leftMargin != bookCutoutLeft || page.topMargin != vertical[0] || page.rightMargin != bookCutoutRight || page.bottomMargin != vertical[1]) {
-            page.setMargins(bookCutoutLeft, vertical[0], bookCutoutRight, vertical[1]); book.setLayoutParams(page);
+        int left = magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutLeft;
+        int right = magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutRight;
+        if (page.leftMargin != left || page.topMargin != vertical[0] || page.rightMargin != right || page.bottomMargin != vertical[1]) {
+            page.setMargins(left, vertical[0], right, vertical[1]); book.setLayoutParams(page);
         }
     }
     private void magnifierSplitChanged() { updateBookBounds(); updateChromeBounds(); }
@@ -656,14 +661,16 @@ public final class MainActivity extends Activity {
         worker.execute(() -> {
             if (generation.get() != token || session == null) return;
             Map<Integer, Bitmap> result = new HashMap<>();
+            Map<Integer, PageBody> bodies = new HashMap<>();
             try {
                 for (int page = first; page <= last; page++) {
                     if (generation.get() != token) { recycle(result); return; }
-                    result.put(page, session.render(page, width, height, pageSettings, sections, filter, () -> generation.get() == token));
+                    PdfSession.RenderedPage rendered = session.renderPage(page, width, height, pageSettings, sections, filter, () -> generation.get() == token);
+                    result.put(page, rendered.image); bodies.put(page, rendered.body);
                 }
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { recycle(result); return; }
-                    readyGate.await(token); book.setPages(result); finishReadyFrame();
+                    readyGate.await(token); book.setPages(result, bodies); finishReadyFrame();
                 });
             } catch (Exception | OutOfMemoryError error) {
                 recycle(result);

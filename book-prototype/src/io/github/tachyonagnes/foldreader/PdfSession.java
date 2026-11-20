@@ -35,6 +35,11 @@ public final class PdfSession implements Closeable {
         public final PageLayout.Bounds bounds;
         Preview(Bitmap image, PageLayout.Bounds bounds) { this.image = image; this.bounds = bounds; }
     }
+    static final class RenderedPage {
+        final Bitmap image;
+        final PageBody body;
+        RenderedPage(Bitmap image, PageBody body) { this.image = image; this.body = body; }
+    }
     private Bitmap probe(PdfRenderer.Page page) {
         float scale = 1600f / Math.max(page.getWidth(), page.getHeight());
         int w = Math.max(1, Math.round(page.getWidth() * scale)), h = Math.max(1, Math.round(page.getHeight() * scale));
@@ -60,8 +65,13 @@ public final class PdfSession implements Closeable {
         }
     }
     public Bitmap render(int index, int width, int height, PageLayout.Settings settings, PdfPageSections.Settings sections, PdfImageFilter.Settings filter, BooleanSupplier active) {
+        return renderPage(index, width, height, settings, sections, filter, active).image;
+    }
+    /** The body coordinates describe this exact raster, including crop, trim and section gaps. */
+    RenderedPage renderPage(int index, int width, int height, PageLayout.Settings settings, PdfPageSections.Settings sections, PdfImageFilter.Settings filter, BooleanSupplier active) {
         Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         image.eraseColor(Color.WHITE);
+        PageBody body = PageBody.FULL;
         try (PdfRenderer.Page page = renderer.openPage(index)) {
             PageLayout.Bounds detected = PageLayout.FULL;
             if (settings.cropMode == 1) {
@@ -97,7 +107,8 @@ public final class PdfSession implements Closeable {
                     PdfFilterPainter.apply(content, source, filter, active);
                     int color = PdfSectionPainter.sampleBackground(content, source);
                     if (sections.enabled) {
-                        PdfSectionPainter.draw(new Canvas(image), content, source, new Rect(0, 0, width, height), sections, color);
+                        PdfPageSections.Plan plan = PdfSectionPainter.draw(new Canvas(image), content, source, new Rect(0, 0, width, height), sections, color);
+                        body = new PageBody(plan.bodyTop / (float)height, (plan.bodyTop + plan.bodyHeight) / (float)height);
                     } else {
                         image.eraseColor(color);
                         Rect destination = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
@@ -106,7 +117,7 @@ public final class PdfSession implements Closeable {
                 } finally { content.recycle(); }
             }
         } catch (RuntimeException | OutOfMemoryError error) { image.recycle(); throw error; }
-        return image;
+        return new RenderedPage(image, body);
     }
     @Override public void close() {
         try { renderer.close(); } finally { cachedFile.delete(); }

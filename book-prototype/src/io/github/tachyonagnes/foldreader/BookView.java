@@ -30,6 +30,7 @@ public final class BookView extends FrameLayout {
     private final int slop;
     private SpreadState state;
     private Map<Integer, Bitmap> pages = Collections.emptyMap();
+    private Map<Integer, PageBody> pageBodies = Collections.emptyMap();
     private SharedResource<Map<Integer, Bitmap>> images = ownedPages(Collections.emptyMap());
     private CurlSurface curl;
     private boolean curlFailed, resumed, released;
@@ -60,9 +61,14 @@ public final class BookView extends FrameLayout {
     public boolean isBusy() { return busy; }
     /** Takes ownership of fresh, distinct bitmaps; callers must not reuse them in a later batch. */
     public void setPages(Map<Integer, Bitmap> value) {
-        SharedResource<Map<Integer, Bitmap>> old = images;
-        images = ownedPages(value); pages = images.value(); old.close(); redraw();
+        setPages(value, Collections.emptyMap());
     }
+    void setPages(Map<Integer, Bitmap> value, Map<Integer, PageBody> bodies) {
+        SharedResource<Map<Integer, Bitmap>> old = images;
+        images = ownedPages(value); pages = images.value();
+        pageBodies = Collections.unmodifiableMap(new HashMap<>(bodies)); old.close(); redraw();
+    }
+    PageBody pageBody(int page) { PageBody body = pageBodies.get(page); return body == null ? PageBody.FULL : body; }
     private static SharedResource<Map<Integer, Bitmap>> ownedPages(Map<Integer, Bitmap> value) {
         return new SharedResource<>(Collections.unmodifiableMap(new HashMap<>(value)),
                 retired -> { for (Bitmap image : retired.values()) image.recycle(); });
@@ -96,7 +102,7 @@ public final class BookView extends FrameLayout {
     public void release() {
         interrupt(); released = true;
         if (curl != null) { curl.dispose(); removeView(curl); curl = null; }
-        images.close(); pages = Collections.emptyMap();
+        images.close(); pages = Collections.emptyMap(); pageBodies = Collections.emptyMap();
         if (blank != null) { blank.recycle(); blank = null; }
     }
     private void layoutBook() {

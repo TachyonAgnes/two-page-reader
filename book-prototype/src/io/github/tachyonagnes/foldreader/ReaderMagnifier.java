@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -110,13 +109,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     void aim(float x, float y) { if (!closed) { geometry.aim(x, y); layoutLens(); lens.invalidate(); } }
     /** Reposition only after a committed turn, using the newly settled spread. */
-    void pageTurned(int direction, boolean single, int leftPage, int rightPage) {
+    void pageTurned(int direction, boolean single, int leftPage, int rightPage, PageBody body) {
         if (closed || direction == 0 || getWidth() < 1 || getHeight() < 1) return;
         float[] area = lensArea();
-        float scale = positionMode == LensGeometry.FLOATING ? FLOATING_ZOOM : fixedScale(area[2]);
+        float scale = positionMode == LensGeometry.FLOATING ? FLOATING_ZOOM : SplitViewport.fixedZoom();
         float[] leaf = PageLayout.leaf(bookWidth, bookHeight, single, snapshot.ratio);
         float[] point = MagnifierTarget.afterTurn(direction, single, leftPage, rightPage,
-                bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], area[2] / scale, area[3] / scale);
+                bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], area[2] / scale, area[3] / scale, body);
         if (point != null) aim(point[0], point[1]);
     }
     void updateGeometry(int left, int top, int width, int height, int safeLeft, int safeTop, int safeRight, int safeBottom) {
@@ -147,10 +146,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
 
     private float density() { return getResources().getDisplayMetrics().density; }
     private float[] available() { return LensGeometry.available(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, ui.dp(8)); }
-    private float fixedScale(float panelWidth) { return SplitViewport.fixedZoom(panelWidth, bookWidth); }
     private float maxFixedHeight() {
-        float width = Math.max(1, getWidth() - safeLeft - safeRight);
-        return SplitViewport.maxFilledPanelHeight(getHeight(), safeTop, safeBottom, ui.dp(48), ui.dp(160), fixedScale(width));
+        return SplitViewport.maxFilledPanelHeight(getHeight(), safeTop, safeBottom, ui.dp(48), ui.dp(160), SplitViewport.fixedZoom());
     }
     private float fixedHeight(float preferred) {
         return Math.max(1, Math.min(preferred, maxFixedHeight()));
@@ -160,6 +157,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         return SplitViewport.bookMargins(getHeight(), baseTop, baseBottom, safeTop, safeBottom, committedMode,
                 fixedHeight(committedHeight), 0, ui.dp(48));
     }
+    boolean usesScreenWidth() { return !closed && committedMode != LensGeometry.FLOATING; }
     private void commitSplit() {
         committedMode = positionMode; committedHeight = preferredHeight;
         if (!closed && onSplitChanged != null) onSplitChanged.run();
@@ -168,8 +166,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float width = followPageWidth ? SplitViewport.pageWidth(bookWidth, snapshot.single) : preferredWidth;
         return positionMode == LensGeometry.FLOATING ?
                 geometry.layout(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, width, preferredHeight, ui.dp(8)) :
-                SplitViewport.filledPanel(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom,
-                        preferredHeight, ui.dp(48), ui.dp(160), bookWidth, positionMode);
+                SplitViewport.filledPanel(getWidth(), getHeight(), safeTop, safeBottom,
+                        preferredHeight, ui.dp(48), ui.dp(160), positionMode);
     }
     private float boundedSize(float value, float maximum) {
         maximum = Math.min(maximum, ui.dp(LensSizePreferences.MAX_DP));
@@ -194,8 +192,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             LayoutParams bar = (LayoutParams)toolbar.getLayoutParams();
             if (bar.width != width) { bar.width = width; toolbar.setLayoutParams(bar); }
             toolbar.setX(area[0]); toolbar.setY(toolbarY);
-            settings.setX(area[0]); settings.setY(toolbarY);
-            dismiss.setX(area[0] + width - ui.dp(48)); dismiss.setY(toolbarY);
+            settings.setX(Math.min(maxX, safeLeft)); settings.setY(toolbarY);
+            dismiss.setX(Math.max(safeLeft, width - safeRight - ui.dp(48))); dismiss.setY(toolbarY);
             fixedResize.setX(area[0] + (width - ui.dp(48)) / 2f); fixedResize.setY(toolbarY);
         } else {
             settings.setX(Math.max(safeLeft, Math.min(maxX, area[0] - ui.dp(12))));
@@ -207,8 +205,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         }
         targetArea.setVisibility(fixed ? VISIBLE : GONE);
         if (fixed) {
-            float zoom = fixedScale(width);
-            geometry.containTarget(SplitViewport.sourceWidth(bookWidth), height / zoom);
+            float zoom = SplitViewport.fixedZoom();
+            geometry.containTarget(SplitViewport.sourceWidth(width), height / zoom);
             float[] target = LensGeometry.targetArea(geometry.targetX(), geometry.targetY(), width, height, zoom, ui.dp(48));
             LayoutParams targetParams = (LayoutParams)targetArea.getLayoutParams();
             int targetWidth = Math.max(1, Math.round(target[2])), targetHeight = Math.max(1, Math.round(target[3]));
@@ -343,9 +341,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         @Override public boolean performClick() { super.performClick(); return true; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (sampleWidth <= 0 || sampleHeight <= 0) return;
-            float left = (getWidth() - sampleWidth) / 2, top = (getHeight() - sampleHeight) / 2;
-            float right = left + sampleWidth, bottom = top + sampleHeight;
-            float arm = Math.min(ui.dp(15), Math.min(sampleWidth, sampleHeight) / 3);
+            float inset = Math.min(ui.dp(2), Math.min(sampleWidth, sampleHeight) / 4);
+            float left = (getWidth() - sampleWidth) / 2 + inset, top = (getHeight() - sampleHeight) / 2 + inset;
+            float right = left + sampleWidth - 2 * inset, bottom = top + sampleHeight - 2 * inset;
+            float arm = Math.min(ui.dp(15), Math.min(right - left, bottom - top) / 3);
             corners.reset();
             corners.moveTo(left + arm, top); corners.lineTo(left, top); corners.lineTo(left, top + arm);
             corners.moveTo(right - arm, top); corners.lineTo(right, top); corners.lineTo(right, top + arm);
@@ -394,18 +393,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             canvas.save();
             if (fixed) canvas.clipRect(0, 0, getWidth(), getHeight());
             else { clip.reset(); clip.addRoundRect(outline, radius, radius, Path.Direction.CW); canvas.clipPath(clip); }
-            canvas.drawColor(ui.ground);
-            float scale = fixed ? fixedScale(getWidth()) : FLOATING_ZOOM;
-            canvas.save(); canvas.translate(x, y); canvas.scale(scale, scale);
-            canvas.translate(-(geometry.targetX() - bookLeft), -(geometry.targetY() - bookTop));
-            float[] size = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
-            float width = size[0], height = size[1], spine = bookWidth / 2f, top = (bookHeight - height) / 2f;
-            if (snapshot.single) drawPage(canvas, snapshot.left, new RectF(spine - width / 2, top, spine + width / 2, top + height));
-            else {
-                drawPage(canvas, snapshot.left, new RectF(spine - width, top, spine, top + height));
-                drawPage(canvas, snapshot.right, new RectF(spine, top, spine + width, top + height));
-            }
-            canvas.restore();
+            float scale = fixed ? SplitViewport.fixedZoom() : FLOATING_ZOOM;
+            MagnifierPainter.draw(canvas, paint, ui.ground, getWidth(), getHeight(), scale,
+                    geometry.targetX() - bookLeft, geometry.targetY() - bookTop, bookWidth, bookHeight,
+                    snapshot.single, snapshot.ratio, snapshot.left, snapshot.right, pages::page);
             canvas.restore();
             if (!fixed) {
                 paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(ui.dp(2)); paint.setColor(ui.primary); canvas.drawRoundRect(outline, radius, radius, paint);
@@ -414,12 +405,6 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 canvas.drawLine(x, y - arm, x, y - shortGap, paint); canvas.drawLine(x, y + shortGap, x, y + arm, paint);
                 paint.setAlpha(255); paint.setStyle(Paint.Style.FILL);
             }
-        }
-        private void drawPage(Canvas canvas, int page, RectF destination) {
-            Bitmap image = pages.page(page);
-            paint.setShader(null); paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE); paint.setAlpha(page < 0 && image == null ? 85 : 255);
-            if (image == null) canvas.drawRect(destination, paint); else canvas.drawBitmap(image, null, destination, paint);
-            paint.setAlpha(255);
         }
     }
 }

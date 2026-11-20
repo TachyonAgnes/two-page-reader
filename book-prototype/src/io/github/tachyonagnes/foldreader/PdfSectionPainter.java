@@ -21,7 +21,7 @@ final class PdfSectionPainter {
         }
         return PdfPageSections.pageColor(samples);
     }
-    static void draw(Canvas canvas, Bitmap bitmap, Rect source, Rect destination, PdfPageSections.Settings settings, int background) {
+    static PdfPageSections.Plan draw(Canvas canvas, Bitmap bitmap, Rect source, Rect destination, PdfPageSections.Settings settings, int background) {
         checkSource(bitmap, source);
         if (destination.width() < 1 || destination.height() < 1) throw new IllegalArgumentException("Invalid target");
         PdfPageSections.Plan plan = PdfPageSections.plan(source.width(), source.height(), destination.width(), destination.height(), settings);
@@ -34,6 +34,7 @@ final class PdfSectionPainter {
                 x, destination.top + plan.bodyTop, plan.width, plan.bodyHeight, filtered);
         copy(canvas, bitmap, source.left, source.top + plan.sourceFooterStart, source.right, source.top + plan.sourceFooterEnd,
                 x, destination.top + plan.footerTop, plan.width, plan.footerHeight, filtered);
+        return plan;
     }
     private static void copy(Canvas canvas, Bitmap image, int l, int t, int r, int b, int x, int y, int width, int height, Paint paint) {
         if (b <= t || height <= 0) return;

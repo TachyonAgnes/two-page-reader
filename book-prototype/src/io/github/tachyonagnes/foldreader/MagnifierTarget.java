@@ -6,7 +6,7 @@ final class MagnifierTarget {
     private MagnifierTarget() { }
     static float[] afterTurn(int direction, boolean single, int leftPage, int rightPage,
                              float left, float top, float width, float height, float leafWidth, float leafHeight,
-                             float sampleWidth, float sampleHeight) {
+                             float sampleWidth, float sampleHeight, PageBody body) {
         if (direction == 0 || (leftPage < 0 && rightPage < 0)) return null;
         boolean useLeft = single || (direction > 0 ? leftPage >= 0 : rightPage < 0);
         float slotWidth = single ? width : width / 2f;
@@ -19,8 +19,9 @@ final class MagnifierTarget {
         float x = Math.max(slotLeft + halfSampleWidth, Math.min(slotLeft + slotWidth - halfSampleWidth, wantedX));
         float pageHeight = Math.min(height, Math.max(0, leafHeight));
         float pageTop = top + (height - pageHeight) / 2f;
-        float halfSampleHeight = Math.min(pageHeight, sampleHeight) / 2f;
-        float y = pageTop + (direction > 0 ? halfSampleHeight : pageHeight - halfSampleHeight);
+        PageBody section = body == null ? PageBody.FULL : body;
+        float bodyTop = pageTop + pageHeight * section.top, bodyBottom = pageTop + pageHeight * section.bottom;
+        float y = direction > 0 ? bodyTop + sampleHeight / 2f : bodyBottom - sampleHeight / 2f;
         return new float[] {x, y};
     }
 }

@@ -4,24 +4,25 @@ package io.github.tachyonagnes.foldreader;
 /** Keeps the fixed magnifier and the full-width book in separate vertical regions. */
 final class SplitViewport {
     private SplitViewport() { }
-    /** Full-width fixed output displays an undistorted half-screen source at roughly 2×. */
-    static float sourceWidth(float bookWidth) { return Math.max(1, bookWidth) / 2f; }
-    static float fixedZoom(float panelWidth, float bookWidth) { return Math.max(.01f, panelWidth / sourceWidth(bookWidth)); }
+    /** The source always covers half the physical reader width and is enlarged uniformly by 2×. */
+    static float sourceWidth(float screenWidth) { return Math.max(1, screenWidth) / 2f; }
+    static float fixedZoom() { return 2f; }
     static float maxFilledPanelHeight(float rootHeight, float safeTop, float safeBottom, float toolbar, float minimumBookHeight, float zoom) {
         float available = Math.max(1, rootHeight - safeTop - safeBottom - toolbar);
         float minBook = Math.min(Math.max(1, minimumBookHeight), Math.max(1, available / 2));
         // The source rectangle must fit inside the remaining book area after the split.
-        float sourceLimit = available * zoom / (1 + zoom);
+        // A whole-pixel limit prevents a rounded panel from sampling past the rounded book edge.
+        float sourceLimit = (float)Math.floor(available * zoom / (1 + zoom));
         return Math.max(1, Math.min(available - minBook, sourceLimit));
     }
-    /** Returns left, top, full safe width and bounded image height. The toolbar is separate. */
-    static float[] filledPanel(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom,
-                               float desiredHeight, float toolbar, float minimumBookHeight, float bookWidth, int mode) {
-        float width = Math.max(1, rootWidth - safeLeft - safeRight);
-        float zoom = fixedZoom(width, bookWidth);
+    /** Returns left, top, full reader width and bounded image height. The toolbar is separate. */
+    static float[] filledPanel(float rootWidth, float rootHeight, float safeTop, float safeBottom,
+                               float desiredHeight, float toolbar, float minimumBookHeight, int mode) {
+        float width = Math.max(1, rootWidth);
+        float zoom = fixedZoom();
         float height = Math.max(1, Math.min(desiredHeight, maxFilledPanelHeight(rootHeight, safeTop, safeBottom, toolbar, minimumBookHeight, zoom)));
         float top = mode == LensGeometry.TOP ? safeTop : Math.max(safeTop, rootHeight - safeBottom - height);
-        return new float[] {safeLeft, top, width, height};
+        return new float[] {0, top, width, height};
     }
     static float toolbarTop(float[] panel, int mode, float toolbarHeight) {
         return mode == LensGeometry.TOP ? panel[1] + panel[3] : panel[1] - toolbarHeight;
