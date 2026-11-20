@@ -4,9 +4,9 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载 [v0.1.42 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.42-prototype/fold-reader-v0.1.42-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.42-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
+下载 [v0.1.43 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.43-prototype/fold-reader-v0.1.43-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.43-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
 
-v0.1.42 修复单屏横屏分区时的屏幕中间菜单与自由放大镜跨页拖动；v0.1.41 提高手柄左右快拨灵敏度，v0.1.40 调整了固定放大区控件。
+v0.1.43 降低轨迹球左右快拨的速度门槛，并改善松手速度判定；v0.1.42 修复单屏横屏分区时的屏幕中间菜单与自由放大镜跨页拖动。
 
 “全局 → 阅读 → 声音与触感”可以分别开启翻页音效和放大镜移动震动，两个开关默认关闭。
 
