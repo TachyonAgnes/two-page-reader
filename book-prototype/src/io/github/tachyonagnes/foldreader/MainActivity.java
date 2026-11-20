@@ -413,7 +413,7 @@ public final class MainActivity extends Activity {
         settingsUi.section(globalGrip, "操控模式");
         ReaderUi.Choices trackballMode = settingsUi.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences));
         globalGrip.addView(trackballMode);
-        TextView trackballHelp = settingsUi.text("自动模式在单页时自由移动，双页时左右快拨切换书页。", 13, false);
+        TextView trackballHelp = settingsUi.text("双页模式向内快拨切换书页；在左页向左或右页向右快拨可翻页。", 13, false);
         trackballHelp.setPadding(0, dp(8), 0, 0); globalGrip.addView(trackballHelp);
         trackballMode.setOnCheckedChangeListener((group, id) -> {
             LensSizePreferences.saveTrackballMode(preferences, trackballMode.selected());

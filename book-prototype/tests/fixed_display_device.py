@@ -51,7 +51,7 @@ def main():
         adb("shell", "input", "swipe", x, y, x + dx, y + dy, duration)
 
     def close_split(tree):
-        drag(find(tree, "分隔方块"), 0, 0, 900)
+        tap(find(tree, "关闭放大区"))
 
     density = int(re.findall(rb"\d+", adb("shell", "wm", "density"))[-1]) / 160
     seam = max(1, int(2.5 * density + .5))
@@ -128,7 +128,19 @@ def main():
 
         ball = find(nodes(), "阅读圆柄")
         gx, gy = center(ball)
-        assert move_reading_grip(step, 3) == again
+        # An outward flick from the current right leaf turns a spread at any height.
+        tap(ball)
+        assert find(nodes(), "原创示例").attrib["content-desc"] == initial
+        drag(find(nodes(), "阅读圆柄"), step, 3, 100)
+        time.sleep(2)
+        advanced = nodes()
+        assert find(advanced, "原创示例").attrib["content-desc"] != initial
+        drag(find(advanced, "阅读圆柄"), -step, 3, 100)
+        time.sleep(2)
+        returned = nodes()
+        assert find(returned, "原创示例").attrib["content-desc"] == initial
+        move_reading_grip(-step, 3)
+        again = move_reading_grip(step, 3)
         slow = nodes()
         drag(find(slow, "阅读圆柄"), -step, 0, 900)
         assert bounds(find(nodes(), "放大区域，按住后拖动")) == again
@@ -239,7 +251,7 @@ def main():
         print(f"Seam {seam} px. Trackball stayed at {custom} through resize, edge switch and reopen.")
     finally:
         tree = nodes()
-        if any(n.get("content-desc", "").startswith("分隔方块") for n in tree):
+        if any(n.get("content-desc", "").startswith("关闭放大区") for n in tree):
             close_split(tree)
 
 

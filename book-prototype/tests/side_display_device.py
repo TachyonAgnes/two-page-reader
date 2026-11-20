@@ -103,9 +103,7 @@ def main():
             assert book == old_book and output == old_display, (book, output, old_book, old_display)
             print(f"Page aspect transition restored the display: {old_display} -> {bounds(find(after, '固定放大区'))} -> {output}.")
         finally:
-            divider = find(nodes(), "分隔方块")
-            x, y = center(divider)
-            adb("shell", "input", "swipe", x, y, x, y, 900)
+            tap(find(nodes(), "关闭放大区"))
         return
     assert "第 2–3 页" in find(tree, "原创示例").get("content-desc", "")
     tap(find(tree, "拖出放大镜"))
@@ -127,9 +125,7 @@ def main():
         assert bounds(find(backward, "固定放大区")) == output
     finally:
         tree = nodes()
-        divider = find(tree, "分隔方块")
-        x, y = center(divider)
-        adb("shell", "input", "swipe", x, y, x, y, 900)
+        tap(find(tree, "关闭放大区"))
     restored = nodes()
     assert bounds(find(restored, "原创示例")) == (0, 0, book[2], book[3])
     print("Side layout, sampled pixels, both turn directions and close passed.")

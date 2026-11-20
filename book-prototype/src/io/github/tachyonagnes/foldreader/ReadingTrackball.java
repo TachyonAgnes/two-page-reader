@@ -36,7 +36,7 @@ final class ReadingTrackball implements Runnable {
                 releaseTouch(); pressed = true;
                 velocity = VelocityTracker.obtain(); velocity.addMovement(event);
                 touchX = event.getRawX(); touchY = event.getRawY();
-                startAtFirst = reader.canTurnAtReadingBoundary(-1); startAtLast = reader.canTurnAtReadingBoundary(1);
+                startAtFirst = reader.canTurnFromSide(-1); startAtLast = reader.canTurnFromSide(1);
                 pressedAt = SystemClock.uptimeMillis(); grip.setPressed(true);
                 secondTap = lastTap != 0 && pressedAt - lastTap <= ViewConfiguration.getDoubleTapTimeout()
                         && Math.hypot(touchX - lastTapX, touchY - lastTapY) <= doubleTapSlop;
@@ -56,7 +56,7 @@ final class ReadingTrackball implements Runnable {
                     velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
                     float vx = velocity.getXVelocity() / density, vy = velocity.getYVelocity() / density;
                     int side = TrackballMotion.flick(dx, dy, vx, vy, reader.trackballFlickSensitivity());
-                    if (side != 0 && (side < 0 ? startAtFirst : startAtLast) && reader.canTurnAtReadingBoundary(side))
+                    if (side != 0 && (side < 0 ? startAtFirst : startAtLast) && reader.canTurnFromSide(side))
                         reader.turnFromTrackball(side);
                     else if (!reader.freeTrackball() && side != 0) reader.selectSourceSide(side > 0);
                     if (!moved && SystemClock.uptimeMillis() - pressedAt < ViewConfiguration.getLongPressTimeout()) {

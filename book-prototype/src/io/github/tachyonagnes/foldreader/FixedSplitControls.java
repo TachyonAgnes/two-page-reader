@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Bundle;
 import android.view.GestureDetector;
 import android.view.KeyEvent;
@@ -12,6 +13,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import io.github.tachyonagnes.foldreader.prototype.R;
 
 /** An edge-mounted divider grip and an independently positioned reading trackball. */
@@ -21,6 +23,7 @@ final class FixedSplitControls extends FrameLayout {
     private final ReaderMagnifier reader;
     private final SharedPreferences preferences;
     private final Grip divider, navigator;
+    private final ImageButton closeButton;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private float seamTop, gripX, gripY;
     private boolean sideDivider;
@@ -34,11 +37,14 @@ final class FixedSplitControls extends FrameLayout {
         super(ui.context); this.ui = ui; this.reader = reader; this.preferences = preferences;
         setWillNotDraw(false); setClickable(false);
         divider = new Grip(false); navigator = new Grip(true);
-        addView(divider); addView(navigator);
-        divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度，长按关闭");
+        closeButton = ui.icon("close", "关闭放大区");
+        closeButton.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16));
+        closeButton.setBackground(new InsetDrawable(ui.toggleBackground(true), ui.dp(9)));
+        closeButton.setOnClickListener(view -> close.run());
+        addView(divider); addView(closeButton); addView(navigator);
+        divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度");
         divider.setOnClickListener(view -> reader.switchSplitEdge());
-        divider.setOnLongClickListener(view -> { close.run(); return true; });
-        navigator.setContentDescription("阅读圆柄，按住轻推持续移动，双页模式左右快拨切换书页，双击后拖动可移位");
+        navigator.setContentDescription("阅读圆柄，按住轻推持续移动，向外快拨翻页，双页模式向内快拨切换书页，双击后拖动可移位");
     }
     void setPaper(int left, int right) { leftPaper = left; rightPaper = right; invalidate(); }
     void stopReading() { navigator.trackball.stop(); }
@@ -48,13 +54,14 @@ final class FixedSplitControls extends FrameLayout {
         if (!sideDivider && seamTop == y && atTop == top && left == safeLeft && insetTop == safeTop && right == safeRight && bottom == safeBottom) return;
         sideDivider = false;
         seamTop = y; atTop = top; safeLeft = left; safeTop = insetTop; safeRight = right; safeBottom = bottom;
-        divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度，长按关闭");
+        divider.setVisibility(VISIBLE);
+        divider.setContentDescription("分隔方块，点按切换上下位置，拖动调整高度");
         positionGrips(); invalidate();
     }
     void setSideDivider(float x, int left, int insetTop, int right, int bottom) {
         if (sideDivider && seamTop == x && left == safeLeft && insetTop == safeTop && right == safeRight && bottom == safeBottom) return;
         sideDivider = true; seamTop = x; safeLeft = left; safeTop = insetTop; safeRight = right; safeBottom = bottom;
-        divider.setContentDescription("分隔方块，长按关闭放大区");
+        divider.setVisibility(INVISIBLE);
         positionGrips(); invalidate();
     }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -62,11 +69,15 @@ final class FixedSplitControls extends FrameLayout {
         int hit = Math.max(1, Math.min(ui.dp(Math.max(48, LensSizePreferences.trackballSize(preferences) + 8)), Math.min(width, height)));
         int spec = MeasureSpec.makeMeasureSpec(hit, MeasureSpec.EXACTLY);
         divider.measure(spec, spec); navigator.measure(spec, spec);
+        int closeHit = Math.max(1, Math.min(ui.dp(48), Math.min(width, height)));
+        int closeSpec = MeasureSpec.makeMeasureSpec(closeHit, MeasureSpec.EXACTLY);
+        closeButton.measure(closeSpec, closeSpec);
         setMeasuredDimension(width, height);
     }
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int hit = divider.getMeasuredWidth();
-        divider.layout(0, 0, hit, hit); navigator.layout(0, 0, hit, hit); positionGrips();
+        divider.layout(0, 0, hit, hit); navigator.layout(0, 0, hit, hit);
+        closeButton.layout(0, 0, closeButton.getMeasuredWidth(), closeButton.getMeasuredHeight()); positionGrips();
     }
     private void positionGrips() {
         if (getWidth() < 1 || navigator.getWidth() < 1) return;
@@ -87,21 +98,30 @@ final class FixedSplitControls extends FrameLayout {
         positionDivider();
     }
     private void positionDivider() {
-        int hit = divider.getWidth();
+        int hit = divider.getWidth(), closeHit = closeButton.getWidth(), gap = ui.dp(4);
         if (sideDivider) {
             float left = seamTop - (hit - ui.dp(DIVIDER_DP)) / 2f, top = (getHeight() - hit) / 2f;
-            if (Math.abs(left - navigator.getTranslationX()) < hit && Math.abs(top - navigator.getTranslationY()) < hit)
+            float closeLeft = Math.max(safeLeft, Math.min(seamTop + gap, getWidth() - safeRight - closeHit));
+            if (Math.abs(closeLeft - navigator.getTranslationX()) < hit && Math.abs(top - navigator.getTranslationY()) < hit)
                 top = navigator.getTranslationY() > top ? navigator.getTranslationY() - hit : navigator.getTranslationY() + hit;
             divider.setTranslationX(left);
-            divider.setTranslationY(Math.max(safeTop, Math.min(top, getHeight() - safeBottom - hit)));
+            top = Math.max(safeTop, Math.min(top, getHeight() - safeBottom - hit));
+            divider.setTranslationY(top);
+            closeButton.setTranslationX(closeLeft); closeButton.setTranslationY(top + (hit - closeHit) / 2f);
             return;
         }
         float left = (getWidth() - hit) / 2f, top = seamTop - (hit - ui.dp(DIVIDER_DP)) / 2f;
-        float ball = navigator.getTranslationX();
-        if (Math.abs(top - navigator.getTranslationY()) < hit && Math.abs(left - ball) < hit)
-            left = ball > left ? ball - hit : ball + hit;
-        divider.setTranslationX(Math.max(safeLeft, Math.min(left, getWidth() - safeRight - hit)));
+        float ball = navigator.getTranslationX(), pairWidth = hit + gap + closeHit;
+        float maxLeft = Math.max(safeLeft, getWidth() - safeRight - pairWidth);
+        left = Math.max(safeLeft, Math.min(left, maxLeft));
+        if (Math.abs(top - navigator.getTranslationY()) < hit && left < ball + hit && left + pairWidth > ball) {
+            float before = ball - pairWidth - gap, after = ball + hit + gap;
+            left = before >= safeLeft ? before : Math.min(maxLeft, after);
+        }
+        divider.setTranslationX(left);
         divider.setTranslationY(top);
+        closeButton.setTranslationX(Math.min(getWidth() - safeRight - closeHit, left + hit + gap));
+        closeButton.setTranslationY(Math.max(safeTop, Math.min(top + (hit - closeHit) / 2f, getHeight() - safeBottom - closeHit)));
     }
     void saveGrip() {
         if (rangeX() > 0) gripX = (navigator.getTranslationX() - safeLeft) / rangeX();
@@ -154,7 +174,6 @@ final class FixedSplitControls extends FrameLayout {
             detector = round ? null : new GestureDetector(ui.context, new GestureDetector.SimpleOnGestureListener() {
                 @Override public boolean onDown(MotionEvent event) { return true; }
                 @Override public boolean onSingleTapUp(MotionEvent event) { if (!sideDivider) performClick(); return true; }
-                @Override public void onLongPress(MotionEvent event) { if (isPressed() && isShown() && isAttachedToWindow()) performLongClick(); }
                 @Override public boolean onScroll(MotionEvent first, MotionEvent current, float distanceX, float distanceY) {
                     if (sideDivider) return true;
                     if (!dragging) {

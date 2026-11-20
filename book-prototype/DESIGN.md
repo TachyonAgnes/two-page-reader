@@ -34,7 +34,7 @@ Provide a PDF-only scan filter with original, enhanced color and enhanced graysc
 
 Keep the magnifier in the top-right safe area when reading controls are closed. Tap it to reopen the saved mode, drag it to aim, or hold it to choose floating, top or bottom. Floating mode retains its rounded lens and size controls.
 
-In fixed mode the full-width display copies a half-screen-width source at 2×. A 2.5 dp divider rounds toward the display at both ends. The exposed corners use the adjacent leaf’s rendered paper color. Tap the square on the divider to switch edges, drag it to resize or hold it to close.
+In fixed mode the full-width display copies a half-screen-width source at 2×. A 2.5 dp divider rounds toward the display at both ends. The exposed corners use the adjacent leaf’s rendered paper color. Tap the square on the divider to switch edges, drag it to resize, and use the adjacent close button to close the fixed display.
 
 The reading trackball starts near the lower right of the screen. Double-tap and drag it within the safe area. Remember its position per orientation independently of the display edge, height and sampled text. Keep the trackball under the thumb while the center square controls the divider. Both have 48 dp touch targets and support directional accessibility actions and keyboard input. A small held vertical deflection scrolls slowly, larger deflections scroll faster, and centering or releasing the ball stops motion. A rightward command selects the top of the right leaf’s body. A leftward command selects the bottom of the left leaf’s body. On a cover or an unpaired end page both commands use the populated leaf.
 

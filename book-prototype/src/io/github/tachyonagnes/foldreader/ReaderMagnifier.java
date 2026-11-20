@@ -141,11 +141,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     int trackballFlickSensitivity() { return LensSizePreferences.trackballFlick(preferences); }
     int trackballMoveSpeed() { return LensSizePreferences.trackballSpeed(preferences); }
-    boolean canTurnAtReadingBoundary(int direction) {
+    boolean canTurnFromSide(int direction) {
         if (closed || source == null || !book.canTurn(direction)) return false;
-        float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
-        return source.atReadingBoundary(direction, snapshot.single, snapshot.left, snapshot.right,
-                bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], snapshot.leftBody, snapshot.rightBody, ui.dp(2));
+        return source.atTurnSide(direction, snapshot.single, snapshot.left, snapshot.right, bookLeft, bookWidth);
     }
     void turnFromTrackball(int direction) { if (!closed) book.turn(direction); }
     void trackballModeChanged() {
@@ -280,6 +278,12 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         if (!closed && onSplitChanged != null) post(() -> { if (!closed) onSplitChanged.run(); });
     }
     @Override public boolean onTouchEvent(MotionEvent event) { return false; }
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (!closed && positionMode != LensGeometry.FLOATING && event.getActionMasked() == MotionEvent.ACTION_DOWN &&
+                display.getVisibility() == VISIBLE && LensGeometry.reserveTopSystemGesture(event.getX(), event.getY(),
+                display.getX(), display.getY(), display.getWidth(), display.getHeight(), safeTop, density())) return false;
+        return super.dispatchTouchEvent(event);
+    }
 
     private float density() { return getResources().getDisplayMetrics().density; }
     private float[] available() { return LensGeometry.available(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, ui.dp(8)); }

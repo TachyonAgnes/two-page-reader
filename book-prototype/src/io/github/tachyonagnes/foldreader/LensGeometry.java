@@ -29,6 +29,12 @@ final class LensGeometry {
         float dx = x - clamp(x, r, width - r), dy = y - clamp(y, r, height - r);
         return dx * dx + dy * dy <= r * r;
     }
+    /** Keep a small top-edge strip of a fixed display free for the system shade gesture. */
+    static boolean reserveTopSystemGesture(float x, float y, float left, float top, float width, float height,
+                                           float safeTop, float density) {
+        float band = Math.max(24 * density, safeTop + 8 * density);
+        return y >= 0 && y < band && x >= left && x < left + width && y >= top && y < top + height;
+    }
     /** Returns the independent space available to the lens after safe insets and its gap. */
     static float[] available(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom, float inset) {
         float safeWidth = Math.max(1, rootWidth - safeLeft - safeRight), safeHeight = Math.max(1, rootHeight - safeTop - safeBottom);

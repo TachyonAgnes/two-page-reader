@@ -4,7 +4,7 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载 [v0.1.37 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.37-prototype/fold-reader-v0.1.37-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.37-prototype)。
+下载 [v0.1.38 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.38-prototype/fold-reader-v0.1.38-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.38-prototype)。
 
 “全局 → 阅读 → 声音与触感”可以分别开启翻页音效和放大镜移动震动，两个开关默认关闭。
 
@@ -14,7 +14,7 @@
 
 长按右上角放大镜可选择顶部或底部固定，分区以 2 倍显示半屏宽的书页内容。双击阅读手柄，再把它拖到拇指顺手的位置。即使把放大区切到顶部，手柄也可以留在下方。横屏和竖屏可各记一个位置。
 
-按住手柄轻推，保持偏移就能持续移动，回中或松手即停。双页模式下左右快拨切换书页。自由模式下可向四个方向移动，并在放大显示区双指捏合调整倍率。阅读设置可选择自动、双页或自由模式。分隔线上的方块可轻点换边、上下拖动调高度、长按关闭。
+按住手柄轻推，保持偏移就能持续移动，回中或松手即停。双页模式下，向内快拨切换左右页；在左页向左或右页向右快拨可直接翻页。自由模式下可向四个方向移动，并在放大显示区双指捏合调整倍率。阅读设置可选择自动、双页或自由模式。分隔线上的方块可轻点换边、上下拖动调高度；右侧关闭按钮可关闭放大区。
 
 “全局设置 → 控制手柄”提供左右切换灵敏度、移动速度和大小调节，以及调整位置的入口。左右切换的新刻度中位数对应旧版 88，上下移动速度的新刻度中位数对应旧版 100。
 

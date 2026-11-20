@@ -55,15 +55,22 @@ public final class PanZoomGestureTests {
         MagnifierTarget leftLeaf = new MagnifierTarget(0, 300, 500, 100);
         yes(leftLeaf.atSide(false, 0, 1000) && !leftLeaf.atSide(true, 0, 1000));
         MagnifierTarget rightLeaf = new MagnifierTarget(500, 200, 500, 100);
-        PageBody body = new PageBody(.12f, .88f);
-        MagnifierTarget firstEdge = new MagnifierTarget(0, 158, 500, 100);
-        MagnifierTarget lastEdge = new MagnifierTarget(500, 742, 500, 100);
-        yes(firstEdge.atReadingBoundary(-1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
-        yes(lastEdge.atReadingBoundary(1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
-        yes(!new MagnifierTarget(0, 200, 500, 100).atReadingBoundary(-1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
-        yes(!new MagnifierTarget(500, 700, 500, 100).atReadingBoundary(1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
-        yes(!firstEdge.atReadingBoundary(1, false, 0, 1, 0, 0, 1000, 1000, 500, 900, body, body, 1));
-        yes(new MagnifierTarget(500, 158, 500, 100).atReadingBoundary(-1, false, -1, 0, 0, 0, 1000, 1000, 500, 900, body, body, 1));
+        for (float y : new float[] {0, 350, 850}) {
+            MagnifierTarget leftPage = new MagnifierTarget(0, y, 500, 100);
+            MagnifierTarget rightPage = new MagnifierTarget(500, y, 500, 100);
+            yes(leftPage.atTurnSide(-1, false, 0, 1, 0, 1000));
+            yes(!leftPage.atTurnSide(1, false, 0, 1, 0, 1000));
+            yes(rightPage.atTurnSide(1, false, 0, 1, 0, 1000));
+            yes(!rightPage.atTurnSide(-1, false, 0, 1, 0, 1000));
+        }
+        yes(new MagnifierTarget(100, 300, 200, 100).atTurnSide(-1, false, 0, 1, 0, 1000));
+        yes(new MagnifierTarget(700, 300, 200, 100).atTurnSide(1, false, 0, 1, 0, 1000));
+        yes(!new MagnifierTarget(0, 300, 500, 100).atTurnSide(-1, false, -1, 0, 0, 1000));
+        yes(!new MagnifierTarget(500, 300, 500, 100).atTurnSide(1, false, 0, -1, 0, 1000));
+        yes(new MagnifierTarget(0, 300, 500, 100).atTurnSide(-1, true, 0, -1, 0, 1000));
+        yes(new MagnifierTarget(500, 300, 500, 100).atTurnSide(1, true, 0, -1, 0, 1000));
+        yes(new MagnifierTarget(0, 300, 1000, 100).atTurnSide(-1, true, 0, -1, 0, 1000));
+        yes(new MagnifierTarget(0, 300, 1000, 100).atTurnSide(1, true, 0, -1, 0, 1000));
         yes(rightLeaf.atSide(true, 0, 1000) && !rightLeaf.atSide(false, 0, 1000));
         near(SplitViewport.freeZoom(2, 1000, 300, 1000, 1200), 2);
         near(SplitViewport.freeZoom(.5f, 1000, 300, 1000, 1200), 1);
@@ -71,6 +78,11 @@ public final class PanZoomGestureTests {
         near(SplitViewport.freeZoom(1, 1000, 750, 1000, 500), 1.5f);
         near(LensGeometry.floatingWidth(1000, true, 300), 1000);
         near(LensGeometry.floatingWidth(1000, false, 300), 300);
+        yes(LensGeometry.reserveTopSystemGesture(500, 5, 0, 0, 1000, 300, 36, 1.5f));
+        yes(!LensGeometry.reserveTopSystemGesture(500, 80, 0, 0, 1000, 300, 36, 1.5f));
+        yes(!LensGeometry.reserveTopSystemGesture(500, 5, 0, 1200, 1000, 300, 36, 1.5f));
+        yes(LensGeometry.reserveTopSystemGesture(100, 5, 0, 0, 300, 1000, 36, 1.5f));
+        yes(!LensGeometry.reserveTopSystemGesture(500, 5, 0, 0, 300, 1000, 36, 1.5f));
         yes(SplitViewport.sideBySide(2400, 1080, false, LensGeometry.TOP));
         yes(!SplitViewport.sideBySide(1240, 1124, false, LensGeometry.TOP));
         yes(!SplitViewport.sideBySide(2400, 1080, true, LensGeometry.TOP));
