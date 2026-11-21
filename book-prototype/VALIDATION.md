@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.53 quick control distinctions (2026-11-21)
+
+The quick menu uses Android switches for the three two-state choices and a separate PDF settings button, hidden for other document formats. It gives the progress bar extra separation and stacks quick controls for larger system text. Host preference tests and APK compilation passed. No Android device or emulator was connected; real screen layout, accessibility scaling, touch routing and visual separation remain to be verified on device.
+
 ## v0.1.52 quick controls and stacked scan preview (2026-11-21)
 
 Host layout tests cover a single preview remaining above its controls even at wide widths, while other preview editors retain their adaptive layout. Preference tests cover per-book pairing, global defaults and PDF settings. APK compilation passed. No Android device or emulator was connected; quick-menu button layout, touch handling, settings navigation and the scan editor's appearance still need device verification.

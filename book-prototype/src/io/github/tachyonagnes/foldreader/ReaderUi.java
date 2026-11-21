@@ -91,9 +91,9 @@ public final class ReaderUi {
         view.setSelectAllOnFocus(true);
     }
     public Drawable toggleBackground(boolean selected) { return interactive(selected ? tonal : Color.TRANSPARENT, 12); }
-    public void setButtonIcon(Button button, String symbol) {
-        Drawable icon = new LineIcon(symbol, primary); icon.setBounds(0, 0, dp(17), dp(17));
-        button.setCompoundDrawablesRelative(icon, null, null, null); button.setCompoundDrawablePadding(dp(6));
+    public void setButtonIcon(TextView button, String symbol) {
+        Drawable icon = new LineIcon(symbol, primary); icon.setBounds(0, 0, dp(15), dp(15));
+        button.setCompoundDrawablesRelative(icon, null, null, null); button.setCompoundDrawablePadding(dp(4));
         button.setCompoundDrawableTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
     }
     public void section(LinearLayout parent, String label) {
