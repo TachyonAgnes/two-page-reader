@@ -47,7 +47,7 @@ final class FixedSplitControls extends FrameLayout {
         addView(divider); addView(closeButton); addView(navigator);
         divider.setContentDescription("分隔拖拽柄，点按切换上下位置，拖动调整高度");
         divider.setOnClickListener(view -> reader.switchSplitEdge());
-        navigator.setContentDescription("阅读圆柄，按住轻推持续移动，向外快拨翻页，双页模式向内快拨切换书页，双击后拖动可移位");
+        navigator.setContentDescription("阅读圆柄，按住轻推持续移动，向外拨动并松手翻页，双页模式向内拨动并松手切换书页，双击后拖动可移位");
     }
     void setPaper(int left, int right) { leftPaper = left; rightPaper = right; invalidate(); }
     void stopReading() { navigator.trackball.stop(); }

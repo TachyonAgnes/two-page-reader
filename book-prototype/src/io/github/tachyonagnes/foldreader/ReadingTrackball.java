@@ -5,7 +5,6 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.VelocityTracker;
 import android.widget.Toast;
 
 /** A spring-centered reading grip. A held displacement controls speed independently of touch events. */
@@ -19,11 +18,8 @@ final class ReadingTrackball implements Runnable {
     private boolean pressed, moved, posted, placing, secondTap;
     private boolean startAtFirst, startAtLast;
     private float touchX, touchY, dx, dy, speed, speedX;
-    private float lastMotionX, lastMotionY, recentVx, recentVy;
     private float lastTapX, lastTapY, originalLeft, originalTop;
     private long pressedAt, lastFrame, lastTap;
-    private long recentMotionAt = -1;
-    private VelocityTracker velocity;
 
     ReadingTrackball(View grip, ReaderMagnifier reader, FixedSplitControls controls) {
         this.grip = grip; this.reader = reader; this.controls = controls;
@@ -35,9 +31,7 @@ final class ReadingTrackball implements Runnable {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 releaseTouch(); pressed = true;
-                velocity = VelocityTracker.obtain(); velocity.addMovement(event);
                 touchX = event.getRawX(); touchY = event.getRawY();
-                lastMotionX = touchX; lastMotionY = touchY; recentMotionAt = -1;
                 startAtFirst = reader.canTurnFromSide(-1); startAtLast = reader.canTurnFromSide(1);
                 pressedAt = SystemClock.uptimeMillis(); grip.setPressed(true);
                 secondTap = lastTap != 0 && pressedAt - lastTap <= ViewConfiguration.getDoubleTapTimeout()
@@ -48,16 +42,8 @@ final class ReadingTrackball implements Runnable {
                 grip.getParent().requestDisallowInterceptTouchEvent(true); break;
             case MotionEvent.ACTION_MOVE:
                 if (pressed) {
-                    velocity.addMovement(event);
                     if (placing) place(event);
-                    else {
-                        if (Math.hypot(event.getRawX() - lastMotionX, event.getRawY() - lastMotionY) >= density * .5f) {
-                            velocity.computeCurrentVelocity(1000);
-                            recentVx = velocity.getXVelocity() / density; recentVy = velocity.getYVelocity() / density;
-                            recentMotionAt = event.getEventTime(); lastMotionX = event.getRawX(); lastMotionY = event.getRawY();
-                        }
-                        deflect(event);
-                    }
+                    else deflect(event);
                 }
                 break;
             case MotionEvent.ACTION_UP:
@@ -66,10 +52,7 @@ final class ReadingTrackball implements Runnable {
                     if (moved || !secondTap) { controls.saveGrip(); placing = false; }
                 } else if (pressed) {
                     deflect(event);
-                    velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
-                    float vx = velocity.getXVelocity() / density, vy = velocity.getYVelocity() / density;
-                    long age = recentMotionAt < 0 ? -1 : event.getEventTime() - recentMotionAt;
-                    int side = TrackballMotion.flickAfterRelease(dx, dy, vx, vy, reader.trackballFlickSensitivity(), recentVx, recentVy, age, reader.trackballDeadZone());
+                    int side = TrackballMotion.horizontalDirection(dx, dy, reader.trackballDeadZone());
                     if (side != 0 && (side < 0 ? startAtFirst : startAtLast) && reader.canTurnFromSide(side))
                         reader.turnFromTrackball(side);
                     else if (!reader.freeTrackball() && side != 0) reader.selectSourceSide(side > 0);
@@ -150,7 +133,6 @@ final class ReadingTrackball implements Runnable {
     }
     private void releaseTouch() {
         speedX = 0; setSpeed(0); pressed = moved = false;
-        if (velocity != null) { velocity.recycle(); velocity = null; }
         dx = dy = 0; grip.setPressed(false); grip.invalidate();
     }
     void stop() {

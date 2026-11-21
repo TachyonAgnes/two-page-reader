@@ -7,29 +7,16 @@ import android.content.SharedPreferences;
 final class LensSizePreferences {
     static final int TRACKBALL_AUTO = 0, TRACKBALL_SPREAD = 1, TRACKBALL_FREE = 2;
     private static final String TRACKBALL_MODE = "lens.trackball.mode";
-    private static final String TRACKBALL_FLICK = "lens.trackball.flickSensitivity";
     private static final String TRACKBALL_SPEED = "lens.trackball.moveSpeed";
-    private static final String TRACKBALL_FLICK_V2 = "lens.trackball.flickSensitivity.v2";
     private static final String TRACKBALL_SPEED_V2 = "lens.trackball.moveSpeed.v2";
     private static final String TRACKBALL_SIZE = "lens.trackball.size.dp";
     private static final String TRACKBALL_DEAD_ZONE = "lens.trackball.deadZone";
-    static final int DEFAULT_TRACKBALL_FLICK = 50, DEFAULT_TRACKBALL_SPEED = 50;
+    static final int DEFAULT_TRACKBALL_SPEED = 50;
     static final int MIN_TRACKBALL_SIZE = 28, DEFAULT_TRACKBALL_SIZE = 42, MAX_TRACKBALL_SIZE = 70;
-    static int trackballFlick(SharedPreferences prefs) {
-        if (prefs.contains(TRACKBALL_FLICK_V2)) return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_FLICK_V2, 50)));
-        if (prefs.contains(TRACKBALL_FLICK)) {
-            int previous = Math.max(0, Math.min(75, prefs.getInt(TRACKBALL_FLICK, 75)));
-            return Math.round(previous * 50f / 75);
-        }
-        return DEFAULT_TRACKBALL_FLICK;
-    }
     static int trackballSpeed(SharedPreferences prefs) {
         if (prefs.contains(TRACKBALL_SPEED_V2)) return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_SPEED_V2, 50)));
         if (prefs.contains(TRACKBALL_SPEED)) return Math.round(Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_SPEED, 100))) / 2f);
         return DEFAULT_TRACKBALL_SPEED;
-    }
-    static void saveTrackballFlick(SharedPreferences prefs, int value) {
-        prefs.edit().putInt(TRACKBALL_FLICK_V2, Math.max(0, Math.min(100, value))).apply();
     }
     static void saveTrackballSpeed(SharedPreferences prefs, int value) {
         prefs.edit().putInt(TRACKBALL_SPEED_V2, Math.max(0, Math.min(100, value))).apply();

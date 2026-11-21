@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.50 direction-only trackball (2026-11-21)
+
+Host tests cover radial dead-zone and angular boundaries, both horizontal directions, vertical movement and taps. The direction calculation accepts no time or velocity input; actual Android touch dispatch, behavior while moving in free mode and the subjective feel have not been verified on a device or emulator.
+
 ## v0.1.49 trackball sensitivity recalibration (2026-11-21)
 
 Host gesture tests cover the new midpoint's velocity boundary matching the v0.1.48 maximum, the more sensitive maximum, both directions, dead-zone and tap rejection, and reversed movement. No Android device or emulator was connected; actual touch feel and Android velocity sampling still need device verification. Minimum displacement and directional checks still apply even at maximum sensitivity.

@@ -147,7 +147,6 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         int w = root != null ? root.getWidth() : getWidth(), h = root != null ? root.getHeight() : getHeight();
         return SplitViewport.screenProfile(w, h);
     }
-    int trackballFlickSensitivity() { return LensSizePreferences.trackballFlick(preferences); }
     int trackballMoveSpeed() { return LensSizePreferences.trackballSpeed(preferences); }
     float trackballDeadZone() { return 2f + LensSizePreferences.trackballDeadZone(preferences) / 10f; }
     boolean canTurnFromSide(int direction) {
@@ -469,7 +468,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         LinearLayout content = new LinearLayout(getContext()); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(8));
         ScrollView scroll = new ScrollView(getContext()); scroll.setVerticalScrollBarEnabled(false); scroll.addView(content);
-        TextView hint = ui.text("按住手柄轻推可持续移动。双页模式下左右快拨切换书页，双击手柄后可拖到顺手的位置。", 14, false); content.addView(hint);
+        TextView hint = ui.text("按住手柄轻推可持续移动。双页模式下向左或右拨动并松手切换书页，双击手柄后可拖到顺手的位置。", 14, false); content.addView(hint);
         ui.section(content, "显示方式");
         ReaderUi.Choices modes = ui.choices(new String[] {"悬浮", "顶部固定", "底部固定"}, positionMode); content.addView(modes);
         LinearLayout widthOptions = new LinearLayout(getContext()); widthOptions.setOrientation(LinearLayout.VERTICAL); content.addView(widthOptions);
