@@ -481,6 +481,20 @@ public final class CoreTests {
         java.util.Arrays.fill(pixels, 0xffffffff); pixels[100 * w + 50] = 0xff222222;
         PageLayout.Bounds sparse = PageLayout.detect(pixels, w, h);
         near(.3f, sparse.left); near(.7f, sparse.right); // Do not enlarge a tiny mark to fill the screen.
+        // Corrected content keeps every crop edge inside the viewport and changes only its aspect ratio.
+        for (float widthFactor : new float[] {.5f, .8f, 1f, 1.5f}) {
+            for (int[] target : new int[][] {{600, 900}, {900, 600}, {137, 211}}) {
+                PageLayout.Bounds sourceCrop = new PageLayout.Bounds(.1f, .2f, .9f, .95f);
+                float[] fit = PageLayout.fitScan(1000, 1400, sourceCrop, target[0], target[1], widthFactor);
+                near(fit[0] / fit[1], widthFactor);
+                float x1 = sourceCrop.left * 1000 * fit[0] + fit[2];
+                float y1 = sourceCrop.top * 1400 * fit[1] + fit[3];
+                float x2 = sourceCrop.right * 1000 * fit[0] + fit[2];
+                float y2 = sourceCrop.bottom * 1400 * fit[1] + fit[3];
+                yes(x1 >= -.001f && y1 >= -.001f && x2 <= target[0] + .001f && y2 <= target[1] + .001f);
+                near(x1, target[0] - x2); near(y1, target[1] - y2);
+            }
+        }
         PageLayout.Settings manual = new PageLayout.Settings(2, .75f, .1f, .2f, .05f, .15f);
         PageLayout.Bounds cut = manual.bounds(PageLayout.FULL);
         PageLayout.Settings mirrored = new PageLayout.Settings(2, 0, .1f, .05f, .25f, .02f, true);

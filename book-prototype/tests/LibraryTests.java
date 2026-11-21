@@ -130,6 +130,19 @@ public final class LibraryTests {
         PagePairingPreferences.clear(pairing, "content://b");
         yes(!PagePairingPreferences.hasOverride(pairing, "content://b") && PagePairingPreferences.load(pairing, "content://b"));
         FakePrefs pagePrefs = new FakePrefs();
+        yes(PageSettingsPreferences.scanWidth(pagePrefs, "book-a") == 1f);
+        PageSettingsPreferences.saveScanWidth(pagePrefs, "book-a", .8f);
+        yes(PageSettingsPreferences.scanWidth(pagePrefs, "book-a") == .8f);
+        yes(PageSettingsPreferences.scanWidth(pagePrefs, "book-b") == 1f);
+        PageSettingsPreferences.clearScanWidth(pagePrefs.edit(), "book-a").apply();
+        yes(PageSettingsPreferences.scanWidth(pagePrefs, "book-a") == 1f);
+        PageSettingsPreferences.saveScanWidth(pagePrefs, "book-a", .5f);
+        yes(PageSettingsPreferences.scanWidth(pagePrefs, "book-a") == .5f);
+        PageSettingsPreferences.saveScanWidth(pagePrefs, "book-a", 1.5f);
+        yes(PageSettingsPreferences.scanWidth(pagePrefs, "book-a") == 1.5f);
+        boolean invalidScan = false;
+        try { PageSettingsPreferences.saveScanWidth(pagePrefs, "book-a", Float.NaN); } catch (IllegalArgumentException expected) { invalidScan = true; }
+        yes(invalidScan && PageSettingsPreferences.scanWidth(pagePrefs, "book-a") == 1.5f);
         String globalPage = PageSettingsPreferences.globalProfile("portrait");
         String bookPage = "page.1:a.portrait.";
         PageLayout.Settings globalLayout = new PageLayout.Settings(2, .7f, .1f, .2f, .1f, .2f, true);

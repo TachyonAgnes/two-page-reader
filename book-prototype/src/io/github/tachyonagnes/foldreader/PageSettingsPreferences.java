@@ -6,6 +6,18 @@ import android.content.SharedPreferences;
 /** PDF page-layout persistence, including legacy global values. */
 final class PageSettingsPreferences {
     private PageSettingsPreferences() { }
+    private static String scanKey(String source) { return "book." + source.length() + ":" + source + ".pdf.scanWidth"; }
+    static float scanWidth(SharedPreferences prefs, String source) {
+        try {
+            float value = prefs.getFloat(scanKey(source), 1f);
+            return Float.isFinite(value) && value >= .5f && value <= 1.5f ? value : 1f;
+        } catch (ClassCastException ignored) { return 1f; }
+    }
+    static void saveScanWidth(SharedPreferences prefs, String source, float value) {
+        if (!Float.isFinite(value) || value < .5f || value > 1.5f) throw new IllegalArgumentException("扫描宽度须在 50–150% 之间");
+        prefs.edit().putFloat(scanKey(source), value).apply();
+    }
+    static SharedPreferences.Editor clearScanWidth(SharedPreferences.Editor edit, String source) { return edit.remove(scanKey(source)); }
     static PageLayout.Settings loadBook(SharedPreferences prefs, String profile) {
         return read(prefs, profile, PageLayout.defaults());
     }

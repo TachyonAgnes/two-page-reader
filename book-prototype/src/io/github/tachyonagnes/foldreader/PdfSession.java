@@ -86,18 +86,18 @@ public final class PdfSession implements Closeable {
                 }
             }
             PageLayout.Bounds crop = settings.bounds(detected, index);
-            float[] fit = PageLayout.fit(page.getWidth(), page.getHeight(), crop, width, height);
-            float scale = fit[0];
+            float[] fit = PageLayout.fitScan(page.getWidth(), page.getHeight(), crop, width, height, settings.scanWidth);
+            float scale = fit[1], scaleX = fit[0];
             float sourceWidth = page.getWidth() * (crop.right - crop.left), sourceHeight = page.getHeight() * (crop.bottom - crop.top);
             float retained = sections.enabled ? 1 - sections.header * sections.headerTrim - sections.footer * sections.footerTrim : 1;
-            contentRatio = sourceWidth / (sourceHeight * retained);
-            if (sections.enabled) scale = PdfPageSections.sourceScale(sourceWidth, sourceHeight, width, height, sections);
-            int cropW = Math.max(1, Math.round(sourceWidth * scale));
+            contentRatio = sourceWidth * settings.scanWidth / (sourceHeight * retained);
+            if (sections.enabled) { scale = PdfPageSections.sourceScale(sourceWidth * settings.scanWidth, sourceHeight, width, height, sections); scaleX = scale * settings.scanWidth; }
+            int cropW = Math.max(1, Math.round(sourceWidth * scaleX));
             int cropH = Math.max(1, Math.round(sourceHeight * scale));
             if (!sections.enabled) { cropW = Math.min(width, cropW); cropH = Math.min(height, cropH); }
-            Matrix transform = new Matrix(); transform.setScale(scale, scale);
+            Matrix transform = new Matrix(); transform.setScale(scaleX, scale);
             if (!sections.enabled && !filter.enabled()) {
-                transform.postTranslate(fit[1], fit[2]);
+                transform.postTranslate(fit[2], fit[3]);
                 // Clip to the selected region so manually excluded content cannot bleed into letterboxing.
                 Rect clip = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
                 page.render(image, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
@@ -106,7 +106,7 @@ public final class PdfSession implements Closeable {
                 Bitmap content = Bitmap.createBitmap(cropW, cropH, Bitmap.Config.ARGB_8888);
                 try {
                     content.eraseColor(Color.WHITE);
-                    transform.postTranslate(-crop.left * page.getWidth() * scale, -crop.top * page.getHeight() * scale);
+                    transform.postTranslate(-crop.left * page.getWidth() * scaleX, -crop.top * page.getHeight() * scale);
                     page.render(content, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                     Rect source = new Rect(0, 0, cropW, cropH);
                     // Filter the page first, then sample its resulting paper color for any added area.

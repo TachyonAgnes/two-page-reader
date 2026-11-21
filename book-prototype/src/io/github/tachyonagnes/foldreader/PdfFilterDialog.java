@@ -176,8 +176,9 @@ public final class PdfFilterDialog {
             int right = Math.max(left + 1, Math.min(raw.getWidth(), Math.round(crop.right * raw.getWidth())));
             int bottom = Math.max(top + 1, Math.min(raw.getHeight(), Math.round(crop.bottom * raw.getHeight())));
             int width = right - left, height = bottom - top;
-            float scale = Math.min(1f, 1200f / Math.max(width, height));
-            int outW = Math.max(1, Math.round(width * scale)), outH = Math.max(1, Math.round(height * scale));
+            float correctedWidth = width * settings.scanWidth;
+            float scale = Math.min(1f, 1200f / Math.max(correctedWidth, height));
+            int outW = Math.max(1, Math.round(correctedWidth * scale)), outH = Math.max(1, Math.round(height * scale));
             image = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
             new Canvas(image).drawBitmap(raw, new Rect(left, top, right, bottom), new Rect(0, 0, outW, outH), new Paint(Paint.FILTER_BITMAP_FLAG));
             int[] pixels = new int[outW * outH]; image.getPixels(pixels, 0, outW, 0, 0, outW, outH);

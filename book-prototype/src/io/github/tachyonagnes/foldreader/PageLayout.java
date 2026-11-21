@@ -17,16 +17,22 @@ public final class PageLayout {
         public final int cropMode; // 0 original, 1 automatic, 2 manual.
         public final float ratio, left, top, right, bottom; // ratio = width / height, zero = viewport.
         public final boolean mirrorEven;
+        public final float scanWidth;
         public Settings(int mode, float ratio, float l, float t, float r, float b) {
             this(mode, ratio, l, t, r, b, false);
         }
         public Settings(int mode, float ratio, float l, float t, float r, float b, boolean mirrorEven) {
+            this(mode, ratio, l, t, r, b, mirrorEven, 1f);
+        }
+        private Settings(int mode, float ratio, float l, float t, float r, float b, boolean mirrorEven, float scanWidth) {
             if (mode < 0 || mode > 2 || !Float.isFinite(ratio) || (ratio != 0 && (ratio < .15f || ratio > 4)))
                 throw new IllegalArgumentException("单页宽高比须在 0.15–4 之间");
+            if (!Float.isFinite(scanWidth) || scanWidth < .5f || scanWidth > 1.5f) throw new IllegalArgumentException("扫描宽度须在 50–150% 之间");
             for (float v : new float[] {l, t, r, b})
                 if (!Float.isFinite(v) || v < 0 || v > .4f) throw new IllegalArgumentException("每边裁去比例须在 0–40% 之间");
-            cropMode = mode; this.ratio = ratio; left = l; top = t; right = r; bottom = b; this.mirrorEven = mirrorEven;
+            cropMode = mode; this.ratio = ratio; left = l; top = t; right = r; bottom = b; this.mirrorEven = mirrorEven; this.scanWidth = scanWidth;
         }
+        public Settings withScanWidth(float width) { return new Settings(cropMode, ratio, left, top, right, bottom, mirrorEven, width); }
         public Bounds bounds(Bounds detected) {
             return bounds(detected, 0);
         }
@@ -80,9 +86,14 @@ public final class PageLayout {
     }
     /** Scale and translation for fitting the selected PDF region without stretching or dropping content. */
     public static float[] fit(float sourceWidth, float sourceHeight, Bounds bounds, int width, int height) {
+        float[] scaled = fitScan(sourceWidth, sourceHeight, bounds, width, height, 1f);
+        return new float[] {scaled[1], scaled[2], scaled[3]};
+    }
+    /** X and Y scales intentionally differ to undo an incorrectly proportioned scan. */
+    static float[] fitScan(float sourceWidth, float sourceHeight, Bounds bounds, int width, int height, float scanWidth) {
         float cropWidth = sourceWidth * (bounds.right - bounds.left), cropHeight = sourceHeight * (bounds.bottom - bounds.top);
-        float scale = Math.min(width / cropWidth, height / cropHeight);
-        return new float[] {scale, (width - cropWidth * scale) / 2 - bounds.left * sourceWidth * scale,
+        float scale = Math.min(width / (cropWidth * scanWidth), height / cropHeight), scaleX = scale * scanWidth;
+        return new float[] {scaleX, scale, (width - cropWidth * scaleX) / 2 - bounds.left * sourceWidth * scaleX,
                 (height - cropHeight * scale) / 2 - bounds.top * sourceHeight * scale};
     }
 }

@@ -22,9 +22,13 @@ final class PdfSectionPainter {
         return PdfPageSections.pageColor(samples);
     }
     static PdfPageSections.Plan draw(Canvas canvas, Bitmap bitmap, Rect source, Rect destination, PdfPageSections.Settings settings, int background) {
+        return draw(canvas, bitmap, source, destination, settings, background, 1f);
+    }
+    static PdfPageSections.Plan draw(Canvas canvas, Bitmap bitmap, Rect source, Rect destination, PdfPageSections.Settings settings, int background, float scanWidth) {
         checkSource(bitmap, source);
         if (destination.width() < 1 || destination.height() < 1) throw new IllegalArgumentException("Invalid target");
-        PdfPageSections.Plan plan = PdfPageSections.plan(source.width(), source.height(), destination.width(), destination.height(), settings);
+        int correctedWidth = Math.max(1, Math.round(source.width() * scanWidth));
+        PdfPageSections.Plan plan = PdfPageSections.plan(correctedWidth, source.height(), destination.width(), destination.height(), settings);
         Paint fill = new Paint(); fill.setColor(background); canvas.drawRect(destination, fill);
         Paint filtered = new Paint(Paint.FILTER_BITMAP_FLAG);
         int x = destination.left + plan.left;

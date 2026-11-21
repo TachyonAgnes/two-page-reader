@@ -42,7 +42,7 @@ public final class PdfSectionsDialog {
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
         previewLabel = text(activity, previewPanel, "正在加载第 " + page + " 页预览…", 14);
-        preview = new PreviewView(activity, viewportRatio, cropSettings.ratio, ui.primary);
+        preview = new PreviewView(activity, viewportRatio, cropSettings.ratio, cropSettings.scanWidth, ui.primary);
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
         previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, ui.dp(180)));
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
@@ -158,7 +158,7 @@ public final class PdfSectionsDialog {
     }
     private static final class PreviewView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final float viewportRatio, customRatio;
+        private final float viewportRatio, customRatio, scanWidth;
         private final int accent;
         private Bitmap image;
         private Rect source;
@@ -166,8 +166,8 @@ public final class PdfSectionsDialog {
         private boolean filtered;
         private boolean vertical;
         private PdfPageSections.Settings sections = PdfPageSections.defaults();
-        PreviewView(Context context, float viewportRatio, float customRatio, int accent) {
-            super(context); this.viewportRatio = viewportRatio; this.customRatio = customRatio; this.accent = accent;
+        PreviewView(Context context, float viewportRatio, float customRatio, float scanWidth, int accent) {
+            super(context); this.viewportRatio = viewportRatio; this.customRatio = customRatio; this.scanWidth = scanWidth; this.accent = accent;
             setContentDescription("PDF 页眉页脚预览：左侧绿色线为切分位置，右侧为调整后的单页");
         }
         void setImage(PreparedPreview value) {
@@ -179,7 +179,7 @@ public final class PdfSectionsDialog {
             super.onDraw(canvas); if (image == null || source == null || getWidth() < 4 || getHeight() < 4) return;
             float[] slots = PreviewLayout.slots(getWidth(), getHeight(), 8 * getResources().getDisplayMetrics().density, vertical);
             int beforeWidth = Math.max(1, Math.round(slots[2] - slots[0])), beforeHeight = Math.max(1, Math.round(slots[3] - slots[1]));
-            PdfPageSections.Plan original = PdfPageSections.plan(source.width(), source.height(), beforeWidth, beforeHeight, PdfPageSections.defaults());
+            PdfPageSections.Plan original = PdfPageSections.plan(Math.max(1, Math.round(source.width() * scanWidth)), source.height(), beforeWidth, beforeHeight, PdfPageSections.defaults());
             int originalX = Math.round(slots[0]) + original.left, originalY = Math.round(slots[1]) + (beforeHeight - original.height) / 2;
             Rect before = new Rect(originalX, originalY, originalX + original.width, originalY + original.height);
             paint.setColor(Color.WHITE); paint.setStyle(Paint.Style.FILL); canvas.drawBitmap(image, source, before, paint);
@@ -196,7 +196,7 @@ public final class PdfSectionsDialog {
             float[] leaf = PageLayout.leaf(afterWidth, afterHeight, true, ratio);
             int outW = Math.max(1, Math.min(afterWidth, Math.round(leaf[0]))), outH = Math.max(1, Math.min(afterHeight, Math.round(leaf[1])));
             int outX = Math.round(slots[4]) + (afterWidth - outW) / 2, outY = Math.round(slots[5]) + (afterHeight - outH) / 2;
-            PdfSectionPainter.draw(canvas, image, source, new Rect(outX, outY, outX + outW, outY + outH), sections, sections.enabled || filtered ? paper : Color.WHITE);
+            PdfSectionPainter.draw(canvas, image, source, new Rect(outX, outY, outX + outW, outY + outH), sections, sections.enabled || filtered ? paper : Color.WHITE, scanWidth);
         }
     }
 }

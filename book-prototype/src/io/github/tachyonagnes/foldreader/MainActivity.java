@@ -395,13 +395,14 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams filterButton = new LinearLayout.LayoutParams(-1, -2); filterButton.topMargin = dp(8); pdfOptions.addView(pdfFilterSettings, filterButton);
         pdfSectionsSettings = settingsUi.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
         LinearLayout.LayoutParams sectionsButton = new LinearLayout.LayoutParams(-1, -2); sectionsButton.topMargin = dp(8); pdfOptions.addView(pdfSectionsSettings, sectionsButton);
-        TextView helper = settingsUi.text("裁边和页眉页脚按方向保存；滤镜横竖屏共用。原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); pdfOptions.addView(helper);
+        TextView helper = settingsUi.text("裁边和页眉页脚按方向保存；扫描比例和滤镜横竖屏共用。原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); pdfOptions.addView(helper);
         Button resetPdf = settingsUi.button("清除本书 PDF 设置", false);
         resetPdf.setOnClickListener(view -> new AlertDialog.Builder(this).setTitle("清除本书 PDF 设置")
-                .setMessage("清除本书当前方向的裁边、页眉页脚设置，以及本书的扫描滤镜设置。滤镜将跟随全局默认。")
+                .setMessage("清除本书当前方向的裁边、页眉页脚设置，以及横竖屏共用的扫描比例和滤镜。滤镜将跟随全局默认。")
                 .setNegativeButton("取消", null).setPositiveButton("应用", (dialog, which) -> {
                     SharedPreferences.Editor edit = preferences.edit();
                     PageSettingsPreferences.clear(edit, pageProfile());
+                    PageSettingsPreferences.clearScanWidth(edit, sourceKey);
                     PdfSectionsPreferences.clear(edit, pageProfile());
                     PdfFilterPreferences.clear(edit, sourceKey); edit.apply(); renderCurrent();
                 }).show());
@@ -1020,7 +1021,7 @@ public final class MainActivity extends Activity {
     }
     private String globalPageProfile() { return PageSettingsPreferences.globalProfile(screenOrientation()); }
     private PageLayout.Settings loadPageSettings(String key) {
-        return PageSettingsPreferences.loadBook(preferences, key);
+        return PageSettingsPreferences.loadBook(preferences, key).withScanWidth(PageSettingsPreferences.scanWidth(preferences, sourceKey));
     }
     private PdfPageSections.Settings loadPdfSections(String key) {
         return PdfSectionsPreferences.load(preferences, key);
@@ -1035,6 +1036,7 @@ public final class MainActivity extends Activity {
                 (global ? PdfFilterPreferences.loadGlobal(preferences) : PdfFilterPreferences.load(preferences, sourceKey)).enabled(),
                 "landscape".equals(screenOrientation()) ? "横屏" : "竖屏", page + 1, value -> {
                     PageSettingsPreferences.save(preferences, profile, value);
+                    if (!global) PageSettingsPreferences.saveScanWidth(preferences, sourceKey, value.scanWidth);
                     setControlsVisible(false); renderCurrent();
                 });
         cropDialog = editor;

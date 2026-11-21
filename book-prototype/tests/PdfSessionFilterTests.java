@@ -22,9 +22,28 @@ public final class PdfSessionFilterTests {
             PdfSession.RenderedPage originalPage = session.renderPage(0, 10, 20, full, normal, PdfImageFilter.defaults(), () -> true);
             Bitmap original = originalPage.image; yes(originalPage.body.top == 0 && originalPage.body.bottom == 1);
             yes(Math.abs(originalPage.contentRatio - 1f) < .001f);
+            PageLayout.Settings narrowed = full.withScanWidth(.8f);
+            PdfSession.RenderedPage narrowPage = session.renderPage(0, 20, 10, narrowed, normal, PdfImageFilter.defaults(), () -> true);
+            yes(Math.abs(narrowPage.contentRatio - .8f) < .001f);
+            yes(narrowPage.image.getPixel(5, 1) == 0xffffffff && narrowPage.image.getPixel(6, 1) == rawPaper);
+            yes(narrowPage.image.getPixel(10, 5) == ink);
+            PdfSession.RenderedPage narrowSplit = session.renderPage(0, 10, 20, narrowed,
+                    new PdfPageSections.Settings(true, .2f, .2f), enhanced, () -> true);
+            yes(Math.abs(narrowSplit.contentRatio - .8f) < .001f);
+            yes(narrowSplit.body.top > 0 && narrowSplit.body.bottom < 1);
+            PdfSession.RenderedPage halfSplit = session.renderPage(0, 20, 20, full.withScanWidth(.5f),
+                    new PdfPageSections.Settings(true, .2f, .2f), PdfImageFilter.defaults(), () -> true);
+            yes(halfSplit.image.getPixel(0, 10) == rawPaper && halfSplit.image.getPixel(10, 10) == ink);
+            halfSplit.image.recycle();
+            narrowPage.image.recycle(); narrowSplit.image.recycle();
             PageLayout.Settings trimmed = new PageLayout.Settings(2, 0, .1f, 0, .1f, 0);
             PdfSession.RenderedPage trimmedPage = session.renderPage(0, 10, 20, trimmed, normal, PdfImageFilter.defaults(), () -> true);
             yes(Math.abs(trimmedPage.contentRatio - .8f) < .001f); trimmedPage.image.recycle();
+            PageLayout.Settings correctedCrop = trimmed.withScanWidth(1.5f);
+            PdfSession.RenderedPage correctedFiltered = session.renderPage(0, 24, 20, correctedCrop, normal, enhanced, () -> true);
+            yes(Math.abs(correctedFiltered.contentRatio - 1.2f) < .001f);
+            yes(correctedFiltered.image.getPixel(12, 10) != correctedFiltered.image.getPixel(0, 0));
+            correctedFiltered.image.recycle();
             yes(original.getPixel(0, 0) == 0xffffffff && original.getPixel(0, 5) == rawPaper);
             Bitmap filtered = session.render(0, 10, 20, full, normal, enhanced, () -> true);
             int paper = filtered.getPixel(0, 5);

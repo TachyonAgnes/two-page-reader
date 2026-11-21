@@ -49,6 +49,12 @@ public final class PdfSectionPainterTests {
         sample.setPixel(0, 0, 0xff000000); sample.setPixel(19, 19, 0xffffffff);
         equal(paper, PdfSectionPainter.sampleBackground(sample, new Rect(0, 0, 20, 20)), "robust page color");
         equal(paper, PdfSectionPainter.sampleBackground(sample, new Rect(4, 4, 16, 16)), "sample within crop");
+        Bitmap proportion = new Bitmap(20, 10);
+        PdfPageSections.Plan narrow = PdfSectionPainter.draw(new Canvas(proportion), source, new Rect(0, 0, 10, 10),
+                new Rect(0, 0, 20, 10), PdfPageSections.defaults(), paper, .5f);
+        equal(5, narrow.width, "corrected section preview width");
+        equal(paper, proportion.getPixel(0, 5), "corrected preview margin");
+        equal(body, proportion.getPixel(narrow.left + 2, 5), "corrected preview body");
         Bitmap padded = new Bitmap(10, 20); padded.eraseColor(paper);
         for (int y = 5; y < 15; y++) for (int x = 0; x < 10; x++) padded.setPixel(x, y, body);
         padded.setPixel(2, 2, header); padded.setPixel(7, 17, footer);
