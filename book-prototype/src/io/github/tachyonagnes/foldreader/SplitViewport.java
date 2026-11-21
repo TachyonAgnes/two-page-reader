@@ -17,6 +17,10 @@ final class SplitViewport {
     /** The default top/bottom display samples half the reader width at 2×. */
     static float sourceWidth(float screenWidth) { return Math.max(1, screenWidth) / 2f; }
     static float fixedZoom() { return 2f; }
+    /** Show exactly half the real single page across the complete fixed display. */
+    static float singlePageZoom(float displayWidth, float pageWidth) {
+        return Math.max(1, displayWidth / Math.max(.001f, pageWidth / 2f));
+    }
     /** Header/footer separation temporarily uses the actual retained content ratio. */
     static float pageRatio(float requested, boolean sectionsEnabled, float content) {
         return !sectionsEnabled && requested > 0 ? requested : content;

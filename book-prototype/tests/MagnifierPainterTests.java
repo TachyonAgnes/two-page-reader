@@ -36,6 +36,20 @@ public final class MagnifierPainterTests {
                 verify(display.getPixel(x, y) == pixel(page, sampleX % 100, sampleY));
             }
         }
+        // A single-page raster contains 50 pixels of artificial padding on each side.
+        Bitmap single = new Bitmap(200, 140); single.eraseColor(0xffffffff);
+        for (int y = 0; y < 140; y++) for (int x = 50; x < 150; x++) single.setPixel(x, y, pixel(3, x, y));
+        PageBody content = new PageBody(0, 1, .25f, .75f, 0, 1);
+        float[] bounds = MagnifierTarget.singleContentBounds(0, 0, 200, 140, 200, 140, content);
+        float singleZoom = SplitViewport.singlePageZoom(200, bounds[2] - bounds[0]);
+        for (boolean rightHalf : new boolean[] {false, true}) {
+            MagnifierTarget target = MagnifierTarget.singleSide(bounds, rightHalf, true, 200 / singleZoom, 10, 0, 140);
+            Bitmap display = new Bitmap(200, 40);
+            MagnifierPainter.draw(new Canvas(display), new Paint(), 0xfffefefe, singleZoom, target.left, target.top,
+                    200, 140, true, 0, 3, -1, page -> page == 3 ? single : null);
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 200; x++)
+                verify(display.getPixel(x, y) == pixel(3, (rightHalf ? 100 : 50) + x / 4, y / 4));
+        }
         System.out.println("PASS " + checks + " magnifier-painter pixels across 1x, 2x and 4x");
     }
 }

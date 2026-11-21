@@ -95,6 +95,11 @@ public final class PdfSession implements Closeable {
             int cropW = Math.max(1, Math.round(sourceWidth * scaleX));
             int cropH = Math.max(1, Math.round(sourceHeight * scale));
             if (!sections.enabled) { cropW = Math.min(width, cropW); cropH = Math.min(height, cropH); }
+            if (!sections.enabled) {
+                int left = (width - cropW) / 2, top = (height - cropH) / 2;
+                body = new PageBody(0, 1, left / (float)width, (left + cropW) / (float)width,
+                        top / (float)height, (top + cropH) / (float)height);
+            }
             Matrix transform = new Matrix(); transform.setScale(scaleX, scale);
             if (!sections.enabled && !filter.enabled()) {
                 transform.postTranslate(fit[2], fit[3]);
@@ -114,7 +119,8 @@ public final class PdfSession implements Closeable {
                     int color = PdfSectionPainter.sampleBackground(content, source);
                     if (sections.enabled) {
                         PdfPageSections.Plan plan = PdfSectionPainter.draw(new Canvas(image), content, source, new Rect(0, 0, width, height), sections, color);
-                        body = new PageBody(plan.bodyTop / (float)height, (plan.bodyTop + plan.bodyHeight) / (float)height);
+                        float bodyTop = plan.bodyTop / (float)height, bodyBottom = (plan.bodyTop + plan.bodyHeight) / (float)height;
+                        body = new PageBody(bodyTop, bodyBottom, plan.left / (float)width, (plan.left + plan.width) / (float)width, bodyTop, bodyBottom);
                     } else {
                         image.eraseColor(color);
                         Rect destination = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);

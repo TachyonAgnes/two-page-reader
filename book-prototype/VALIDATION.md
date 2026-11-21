@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.56 single-page spread magnifier (2026-11-22)
+
+Host tests cover the actual PDF raster content bounds with crop, scan-width correction and split header/footer geometry, both half-page positions, forward/back reading anchors, outward turn sides, and pixel-level magnifier rendering without simulated side padding. Existing dual-page geometry and gesture tests passed. No Android device or emulator was connected; real PDF appearance, grip interactions, resize/rotation transitions and touch routing still require device verification.
+
 ## v0.1.55 settings controls (2026-11-22)
 
 Host preference tests cover the four profiles, legacy inherited modes and restoring manual trackball mode after switching to automatic. Page-state and Markdown host tests and APK compilation passed. No Android device or emulator was connected; actual button widths, settings separation, back/close behavior, switch interaction and accessibility need device verification.

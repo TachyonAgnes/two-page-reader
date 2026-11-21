@@ -131,7 +131,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     void selectSourceSide(boolean right) {
         if (source == null || closed) return;
         if (!snapshot.single && (snapshot.left < 0 || snapshot.right < 0)) right = snapshot.right >= 0;
-        if (source.atSide(right, bookLeft, bookWidth)) return;
+        float[] content = singleSpreadContent();
+        float sideLeft = content == null ? bookLeft : content[0], sideWidth = content == null ? bookWidth : content[2] - content[0];
+        if (source.atSide(right, sideLeft, sideWidth)) return;
         MagnifierTarget previous = source;
         turnDirection = 0; selectedSide = right ? 1 : -1; atReadingEdge = true;
         layoutLens();
@@ -151,7 +153,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     float trackballDeadZone() { return 2f + LensSizePreferences.trackballDeadZone(preferences) / 10f; }
     boolean canTurnFromSide(int direction) {
         if (closed || source == null || !book.canTurn(direction)) return false;
-        return source.atTurnSide(direction, snapshot.single, snapshot.left, snapshot.right, bookLeft, bookWidth);
+        float[] content = singleSpreadContent();
+        return source.atTurnSide(direction, snapshot.single, snapshot.left, snapshot.right,
+                content == null ? bookLeft : content[0], content == null ? bookWidth : content[2] - content[0]);
     }
     void turnFromTrackball(int direction) { if (!closed) book.turn(direction); }
     void trackballModeChanged() {
@@ -195,8 +199,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float top = displayDistance > 0 ? Math.max(source.top, Math.min(wanted, Math.max(readingStart, readingEnd)))
                 : Math.min(source.top, Math.max(wanted, Math.min(readingStart, readingEnd)));
         if (top == source.top) return false;
-        if (source.left == bookLeft) selectedSide = -1;
-        else if (source.right() == bookLeft + bookWidth) selectedSide = 1;
+        float[] content = singleSpreadContent();
+        float sideLeft = content == null ? bookLeft : content[0], sideWidth = content == null ? bookWidth : content[2] - content[0];
+        if (source.atSide(false, sideLeft, sideWidth)) selectedSide = -1;
+        else if (source.atSide(true, sideLeft, sideWidth)) selectedSide = 1;
         turnDirection = 0; atReadingEdge = false;
         float distance = Math.abs(top - source.top) * activeZoom;
         source = new MagnifierTarget(source.left, top, source.width, source.height);
@@ -365,6 +371,11 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private void invalidateImage() {
         if (positionMode == LensGeometry.FLOATING) lens.invalidate(); else display.invalidate();
     }
+    private float[] singleSpreadContent() {
+        if (positionMode == LensGeometry.FLOATING || !snapshot.single || freeTrackball()) return null;
+        float[] leaf = PageLayout.leaf(bookWidth, bookHeight, true, snapshot.ratio);
+        return MagnifierTarget.singleContentBounds(bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], snapshot.leftBody);
+    }
     private static boolean sizeChild(View child, int width, int height) {
         LayoutParams params = (LayoutParams)child.getLayoutParams();
         if (params.width == width && params.height == height) return false;
@@ -378,24 +389,34 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         int width = Math.max(1, Math.round(area[2])), height = Math.max(1, Math.round(area[3]));
         boolean fixed = positionMode != LensGeometry.FLOATING;
         boolean side = sideLayout(rootWidth, rootHeight);
+        float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
+        float[] singleContent = fixed && snapshot.single && !freeTrackball() ?
+                MagnifierTarget.singleContentBounds(bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], snapshot.leftBody) : null;
         if (side && !previousSideLayout && !freeTrackball()) {
             turnLeft = snapshot.left; turnRight = snapshot.right; turnDirection = 1;
             selectedSide = 0; atReadingEdge = false;
         }
         previousSideLayout = side;
-        activeZoom = side ? Math.max(freeTrackball() ? freeZoom : ZOOM,
+        activeZoom = singleContent != null ? SplitViewport.singlePageZoom(width, singleContent[2] - singleContent[0]) :
+                side ? Math.max(freeTrackball() ? freeZoom : ZOOM,
                 Math.max(width / Math.max(1f, bookWidth / 2f), height / (float)Math.max(1, bookHeight))) :
                 fixed && freeTrackball() ? SplitViewport.freeZoom(freeZoom, width, height, bookWidth, bookHeight) :
                 fixed ? SplitViewport.minimumZoom(height, bookHeight, ZOOM) : ZOOM;
         float sourceWidth = width / activeZoom, sourceHeight = height / activeZoom;
         boolean anchored = !freeTrackball() && turnDirection != 0 && (turnLeft >= 0 || turnRight >= 0) && snapshot.left == turnLeft && snapshot.right == turnRight;
-        float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
-        if (anchored) {
+        if (anchored && singleContent != null) {
+            source = MagnifierTarget.singleSide(singleContent, turnDirection < 0, turnDirection > 0,
+                    sourceWidth, sourceHeight, bookTop, bookHeight);
+        } else if (anchored) {
             float anchorWidth = fixed ? SplitViewport.pageWidth(bookWidth, snapshot.single) : leaf[0];
             boolean left = MagnifierTarget.usesLeft(turnDirection, snapshot.single, turnLeft, turnRight);
             source = MagnifierTarget.afterTurn(turnDirection, snapshot.single, turnLeft, turnRight,
                     bookLeft, bookTop, bookWidth, bookHeight, anchorWidth, leaf[1], sourceWidth, sourceHeight,
                     left ? snapshot.leftBody : snapshot.rightBody);
+        } else if (singleContent != null) {
+            boolean right = selectedSide != 0 ? selectedSide > 0 : geometry.targetX() > (singleContent[0] + singleContent[2]) / 2f;
+            float x = right ? singleContent[2] - sourceWidth / 2f : singleContent[0] + sourceWidth / 2f;
+            source = MagnifierTarget.atCenter(x, geometry.targetY(), sourceWidth, sourceHeight).inside(bookLeft, bookTop, bookWidth, bookHeight);
         } else {
             float x = geometry.targetX();
             if (fixed && selectedSide != 0) {
@@ -409,8 +430,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         if (fixed) {
             boolean right = !snapshot.single && snapshot.right >= 0 && (snapshot.left < 0 || source.centerX() >= bookLeft + bookWidth / 2f);
             PageBody body = right ? snapshot.rightBody : snapshot.leftBody;
-            readingStart = MagnifierTarget.bodyEdge(true, bookTop, bookHeight, leaf[1], sourceHeight, body);
-            readingEnd = MagnifierTarget.bodyEdge(false, bookTop, bookHeight, leaf[1], sourceHeight, body);
+            readingStart = singleContent != null ? MagnifierTarget.singleSide(singleContent, false, true, sourceWidth, sourceHeight, bookTop, bookHeight).top :
+                    MagnifierTarget.bodyEdge(true, bookTop, bookHeight, leaf[1], sourceHeight, body);
+            readingEnd = singleContent != null ? MagnifierTarget.singleSide(singleContent, true, false, sourceWidth, sourceHeight, bookTop, bookHeight).top :
+                    MagnifierTarget.bodyEdge(false, bookTop, bookHeight, leaf[1], sourceHeight, body);
             if (atReadingEdge) source = new MagnifierTarget(source.left, selectedSide > 0 ? readingStart : readingEnd, sourceWidth, sourceHeight);
         }
         geometry.aim(source.centerX(), source.centerY());

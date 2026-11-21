@@ -21,10 +21,12 @@ public final class PdfSessionFilterTests {
             PdfPageSections.Settings normal = PdfPageSections.defaults();
             PdfSession.RenderedPage originalPage = session.renderPage(0, 10, 20, full, normal, PdfImageFilter.defaults(), () -> true);
             Bitmap original = originalPage.image; yes(originalPage.body.top == 0 && originalPage.body.bottom == 1);
+            yes(originalPage.body.contentLeft == 0 && originalPage.body.contentRight == 1 && originalPage.body.readingTop == .25f && originalPage.body.readingBottom == .75f);
             yes(Math.abs(originalPage.contentRatio - 1f) < .001f);
             PageLayout.Settings narrowed = full.withScanWidth(.8f);
             PdfSession.RenderedPage narrowPage = session.renderPage(0, 20, 10, narrowed, normal, PdfImageFilter.defaults(), () -> true);
             yes(Math.abs(narrowPage.contentRatio - .8f) < .001f);
+            yes(narrowPage.body.contentLeft == .3f && narrowPage.body.contentRight == .7f && narrowPage.body.readingTop == 0 && narrowPage.body.readingBottom == 1);
             yes(narrowPage.image.getPixel(5, 1) == 0xffffffff && narrowPage.image.getPixel(6, 1) == rawPaper);
             yes(narrowPage.image.getPixel(10, 5) == ink);
             PdfSession.RenderedPage narrowSplit = session.renderPage(0, 10, 20, narrowed,
@@ -33,6 +35,8 @@ public final class PdfSessionFilterTests {
             yes(narrowSplit.body.top > 0 && narrowSplit.body.bottom < 1);
             PdfSession.RenderedPage halfSplit = session.renderPage(0, 20, 20, full.withScanWidth(.5f),
                     new PdfPageSections.Settings(true, .2f, .2f), PdfImageFilter.defaults(), () -> true);
+            yes(halfSplit.body.contentLeft == .25f && halfSplit.body.contentRight == .75f);
+            yes(halfSplit.body.readingTop == halfSplit.body.top && halfSplit.body.readingBottom == halfSplit.body.bottom);
             yes(halfSplit.image.getPixel(0, 10) == rawPaper && halfSplit.image.getPixel(10, 10) == ink);
             halfSplit.image.recycle();
             narrowPage.image.recycle(); narrowSplit.image.recycle();

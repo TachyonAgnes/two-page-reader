@@ -28,6 +28,23 @@ final class MagnifierTarget {
         }
         return inside(x, y, w, h);
     }
+    /** Actual retained PDF page, excluding the generated padding around its raster. */
+    static float[] singleContentBounds(float left, float top, float width, float height,
+                                       float leafWidth, float leafHeight, PageBody body) {
+        PageBody content = body == null ? PageBody.FULL : body;
+        float pageWidth = Math.min(width, Math.max(1, leafWidth)), pageHeight = Math.min(height, Math.max(1, leafHeight));
+        float pageLeft = left + (width - pageWidth) / 2f, pageTop = top + (height - pageHeight) / 2f;
+        return new float[] {pageLeft + pageWidth * content.contentLeft, pageTop + pageHeight * content.readingTop,
+                pageLeft + pageWidth * content.contentRight, pageTop + pageHeight * content.readingBottom};
+    }
+    /** Left/top when advancing; right/bottom when returning. */
+    static MagnifierTarget singleSide(float[] content, boolean right, boolean start, float sampleWidth, float sampleHeight,
+                                      float bookTop, float bookHeight) {
+        float x = right ? content[2] - sampleWidth : content[0];
+        float y = start ? content[1] : content[3] - sampleHeight;
+        y = Math.max(bookTop, Math.min(y, bookTop + bookHeight - sampleHeight));
+        return new MagnifierTarget(x, y, sampleWidth, sampleHeight);
+    }
     static boolean usesLeft(int direction, boolean single, int leftPage, int rightPage) {
         return single || (direction > 0 ? leftPage >= 0 : rightPage < 0);
     }
