@@ -4,15 +4,15 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载 [v0.1.51 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.51-prototype/fold-reader-v0.1.51-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.51-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
+下载 [v0.1.52 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.52-prototype/fold-reader-v0.1.52-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.52-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
 
-v0.1.51 将 PDF 扫描滤镜的最大调整范围扩大到前版三倍，保留已有设置效果。v0.1.50 将手柄左右切换改为根据方向和死区判断。
+v0.1.52 将首页位置和本书 PDF 设置移到阅读工具，精简模式切换，扫描比例预览始终显示在上方。v0.1.51 将 PDF 扫描滤镜的最大调整范围扩大到前版三倍。
 
 “全局 → 阅读 → 声音与触感”可以分别开启翻页音效和放大镜移动震动，两个开关默认关闭。
 
 普通长条屏或手机外屏横屏、使用双页和固定放大区时，放大区自动移到左侧，书页在右侧贴边排列。页面尺寸参考当前 PDF 的裁边后比例，取景框位于实际书页中。
 
-阅读设置分为“全局设置”和“本书设置”。全局设置按阅读、控制手柄、PDF 文档和文字文档分类。裁边、页面比例和页眉页脚按书设置，扫描滤镜可设置全局默认值。
+阅读工具直接提供本书首页位置和 PDF 设置；详细设置均为全局设置，按阅读、控制手柄、PDF 文档和文字文档分类。裁边、页面比例和页眉页脚按书设置，扫描滤镜可设置全局默认值。
 
 长按右上角放大镜可选择顶部或底部固定，分区通常以 2 倍显示书页内容；用户可以继续拖大放大区。双击阅读手柄，再把它拖到拇指顺手的位置。操控模式、手柄位置及手动设定的放大区高度按单屏／展开屏和横屏／竖屏分成四套；目前通过窗口形状估计屏幕状态，并非读取折叠传感器。
 
