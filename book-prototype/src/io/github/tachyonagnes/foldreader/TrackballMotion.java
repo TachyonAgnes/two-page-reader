@@ -14,8 +14,8 @@ final class TrackballMotion {
     static int flick(float dx, float dy, float vx, float vy, int sensitivity, float deadZone) {
         float threshold = threshold(sensitivity);
         // Even at high sensitivity a tap or incidental finger movement is not a flick.
-        if (Math.abs(dx) <= Math.max(3, deadZone) || Math.abs(dx) < 24 * threshold || Math.abs(dx) < Math.abs(dy) * 2 ||
-                Math.abs(vx) < 175 * threshold || Math.abs(vx) < Math.abs(vy) * 2 ||
+        if (Math.abs(dx) <= Math.max(3, deadZone) || Math.abs(dx) < 24 * threshold || Math.abs(dx) < Math.abs(dy) * 1.25f ||
+                Math.abs(vx) < 175 * threshold || Math.abs(vx) < Math.abs(vy) ||
                 Math.signum(vx) != Math.signum(dx)) return 0;
         return dx > 0 ? 1 : -1;
     }

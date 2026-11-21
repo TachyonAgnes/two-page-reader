@@ -143,6 +143,19 @@ public final class ReaderUi {
         }
         return group;
     }
+    /** Compact labeled icons for mutually exclusive, immediately available reader modes. */
+    public Choices iconChoices(String[] labels, String[] symbols, int selected) {
+        Choices group = choices(labels, selected);
+        for (int i = 0; i < labels.length; i++) {
+            RadioButton option = (RadioButton) group.getChildAt(i);
+            Drawable icon = new LineIcon(symbols[i], primary);
+            icon.setBounds(0, 0, dp(17), dp(17));
+            SpannableString text = new SpannableString("\ufffc\u2002" + labels[i]);
+            text.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            option.setText(text);
+        }
+        return group;
+    }
     public void styleDialog(AlertDialog dialog, int maxWidthDp) {
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(shape(surface, 20));
@@ -175,6 +188,19 @@ public final class ReaderUi {
                 paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 5, 1.4f, paint); canvas.drawCircle(12, 12, 1.4f, paint); canvas.drawCircle(12, 19, 1.4f, paint); paint.setStyle(Paint.Style.STROKE);
             } else if (symbol.equals("magnify")) {
                 canvas.drawCircle(10.5f, 10.5f, 6.5f, paint); path.moveTo(15.5f, 15.5f); path.lineTo(21, 21);
+            } else if (symbol.equals("singlePage")) {
+                canvas.drawRoundRect(6, 3.5f, 18, 20.5f, 1.5f, 1.5f, paint);
+                path.moveTo(9, 8); path.lineTo(15, 8); path.moveTo(9, 12); path.lineTo(15, 12);
+            } else if (symbol.equals("spreadPages")) {
+                canvas.drawRoundRect(2.5f, 4, 21.5f, 20, 1.5f, 1.5f, paint);
+                path.moveTo(12, 4); path.lineTo(12, 20); path.moveTo(5, 9); path.lineTo(9.5f, 9); path.moveTo(14.5f, 9); path.lineTo(19, 9);
+            } else if (symbol.equals("freeAim")) {
+                canvas.drawCircle(12, 12, 3, paint);
+                path.moveTo(12, 2); path.lineTo(12, 6); path.moveTo(12, 18); path.lineTo(12, 22);
+                path.moveTo(2, 12); path.lineTo(6, 12); path.moveTo(18, 12); path.lineTo(22, 12);
+            } else if (symbol.equals("spreadAim")) {
+                canvas.drawRoundRect(3, 5, 21, 19, 1.5f, 1.5f, paint);
+                path.moveTo(12, 5); path.lineTo(12, 19); path.moveTo(5.5f, 12); path.lineTo(9.5f, 12); path.moveTo(14.5f, 12); path.lineTo(18.5f, 12);
             } else if (symbol.equals("global")) {
                 canvas.drawCircle(12, 12, 8.5f, paint);
                 canvas.drawOval(8, 3.5f, 16, 20.5f, paint);

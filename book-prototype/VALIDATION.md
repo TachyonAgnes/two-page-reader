@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.48 trackball direction and quick modes (2026-11-21)
+
+Host gesture tests exercise left and right diagonal flicks, angular boundaries, the recent-motion fallback, predominantly vertical movement, taps and reversed motion. The quick menu selects the existing layout and per-screen controller preferences; Android compilation checks the integration. No Android device or emulator was connected, so the quick menu layout, setting synchronization, real touch feel and Android velocity sampling still require device verification.
+
 ## v0.1.47 scan proportion editor (2026-11-21)
 
 The PDF scan correction has a separate editor with one adjusted-page preview. It reuses the active crop, filter and section settings, and saves only the book's scan width. Host tests cover scan-width persistence when crop settings are saved or reset, corrected PDF raster composition and section painting. The APK build passed. No Android device or emulator was connected, so the editor's visual layout, preview, touch interaction and behavior with real PDF pages still need device verification.

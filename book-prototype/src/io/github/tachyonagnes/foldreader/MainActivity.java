@@ -83,6 +83,10 @@ public final class MainActivity extends Activity {
     private LinearLayout settingsPanel;
     private LinearLayout bookSettings, globalSettings, bookPairing, globalReading, globalText, globalGrip, globalPdf;
     private ReaderUi.Choices settingsScope, bookCategory, globalCategory, globalPairing;
+    private ReaderUi.Choices layoutChoices, quickLayout, quickGrip;
+    private final ReaderUi.Choices[] gripModes = new ReaderUi.Choices[4];
+    private LinearLayout quickModes;
+    private boolean updatingQuickModes;
     private TextView gripProfileStatus;
     private static final String[] GRIP_PROFILES = {"单屏 · 竖屏", "单屏 · 横屏", "展开双屏 · 竖屏", "展开双屏 · 横屏"};
     private Button useGlobalPairing, globalFilter;
@@ -249,6 +253,28 @@ public final class MainActivity extends Activity {
             menu.show();
         }); addIcon(navigation, rotate, true);
         settingsToggle.setOnClickListener(view -> setSettingsExpanded(true)); addIcon(navigation, settingsToggle, true); panel.addView(navigation);
+        quickModes = row(); quickModes.setGravity(Gravity.TOP);
+        LinearLayout quickPageColumn = new LinearLayout(this); quickPageColumn.setOrientation(LinearLayout.VERTICAL);
+        TextView pageLabel = settingsUi.text("页面布局", 13, true); pageLabel.setPadding(0, dp(6), 0, dp(4)); quickPageColumn.addView(pageLabel);
+        quickLayout = settingsUi.iconChoices(new String[] {"单页", "双页"}, new String[] {"singlePage", "spreadPages"}, 0);
+        quickLayout.getChildAt(0).setContentDescription("页面布局：单页"); quickLayout.getChildAt(1).setContentDescription("页面布局：双页");
+        quickPageColumn.addView(quickLayout); quickModes.addView(quickPageColumn, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout quickGripColumn = new LinearLayout(this); quickGripColumn.setOrientation(LinearLayout.VERTICAL);
+        TextView gripLabel = settingsUi.text("放大操控", 13, true); gripLabel.setPadding(0, dp(6), 0, dp(4)); quickGripColumn.addView(gripLabel);
+        quickGrip = settingsUi.iconChoices(new String[] {"自由", "双页"}, new String[] {"freeAim", "spreadAim"}, 0);
+        quickGrip.getChildAt(0).setContentDescription("放大操控：自由模式"); quickGrip.getChildAt(1).setContentDescription("放大操控：双页模式");
+        quickGripColumn.addView(quickGrip);
+        LinearLayout.LayoutParams gripColumnParams = new LinearLayout.LayoutParams(0, -2, 1); gripColumnParams.leftMargin = dp(8);
+        quickModes.addView(quickGripColumn, gripColumnParams); panel.addView(quickModes);
+        quickLayout.setOnCheckedChangeListener((group, id) -> {
+            if (!updatingQuickModes && id != -1 && layoutChoices != null) layoutChoices.select(quickLayout.selected() + 1);
+        });
+        quickGrip.setOnCheckedChangeListener((group, id) -> {
+            if (!updatingQuickModes && id != -1 && readerRoot.getWidth() > 0 && readerRoot.getHeight() > 0) {
+                int profile = SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight());
+                if (gripModes[profile] != null) gripModes[profile].select(quickGrip.selected() == 0 ? LensSizePreferences.TRACKBALL_FREE : LensSizePreferences.TRACKBALL_SPREAD);
+            }
+        });
         status = ui.text("", 13, false); status.setTextColor(ui.ink); status.setGravity(Gravity.CENTER);
         status.setPadding(dp(16), dp(10), dp(16), dp(10)); status.setBackground(ui.shape(ui.surface, 12));
         status.setElevation(dp(12)); status.setVisibility(View.GONE); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -332,10 +358,12 @@ public final class MainActivity extends Activity {
         bookCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
         globalCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
         settingsUi.section(globalReading, "页面布局");
-        ReaderUi.Choices layout = settingsUi.choices(new String[] {"自动", "单页", "双页"}, mode); globalReading.addView(layout);
-        layout.setOnCheckedChangeListener((group, id) -> {
-            int value = layout.selected();
+        layoutChoices = settingsUi.choices(new String[] {"自动", "单页", "双页"}, mode); globalReading.addView(layoutChoices);
+        layoutChoices.setOnCheckedChangeListener((group, id) -> {
+            if (id == -1) return;
+            int value = layoutChoices.selected();
             if (mode != value) { cancelPageScrub(); mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
+            updateQuickModes();
         });
         settingsUi.section(bookPairing, "首页位置");
         bookPairing.addView(settingsUi.text("首页在右时单独显示；首页在左时与第二页并排。", 13, false));
@@ -425,11 +453,13 @@ public final class MainActivity extends Activity {
             final int profile = i;
             TextView name = settingsUi.text(GRIP_PROFILES[i], 13, true); name.setPadding(0, dp(12), 0, dp(4)); globalGrip.addView(name);
             ReaderUi.Choices trackballMode = settingsUi.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences, profile));
+            gripModes[profile] = trackballMode;
             globalGrip.addView(trackballMode);
             trackballMode.setOnCheckedChangeListener((group, id) -> {
                 if (id == -1) return;
                 LensSizePreferences.saveTrackballMode(preferences, profile, trackballMode.selected());
                 if (magnifier != null && magnifier.currentScreenProfile() == profile) magnifier.trackballModeChanged();
+                updateQuickModes();
             });
         }
         addTrackballSlider(globalGrip, "手柄中心死区", "越大越能过滤手指抖动，但需要推得更远；默认 10",
@@ -536,6 +566,7 @@ public final class MainActivity extends Activity {
         controls.animate().cancel(); controls.setAlpha(1); controls.setTranslationY(0);
         controls.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
+            updateQuickModes();
             positionGripButton.setEnabled(magnifier != null && magnifier.usesScreenWidth());
             if (!pageScrub.active()) seekTouching = false;
             controlsScroll.smoothScrollTo(0, 0);
@@ -553,6 +584,7 @@ public final class MainActivity extends Activity {
         settingsHeader.setVisibility(expanded ? View.VISIBLE : View.GONE);
         readingProgress.setVisibility(expanded ? View.GONE : View.VISIBLE);
         navigation.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        quickModes.setVisibility(expanded ? View.GONE : View.VISIBLE);
         controlsScroll.smoothScrollTo(0, 0);
         settingsToggle.setBackground(ui.toggleBackground(expanded));
         settingsToggle.setContentDescription(expanded ? "收起阅读设置" : "展开阅读设置");
@@ -597,8 +629,19 @@ public final class MainActivity extends Activity {
         }
     }
     private void updateGripProfileStatus() {
-        if (gripProfileStatus == null || readerRoot == null || readerRoot.getWidth() < 1 || readerRoot.getHeight() < 1) return;
-        gripProfileStatus.setText("当前窗口：" + GRIP_PROFILES[SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight())]);
+        if (readerRoot == null || readerRoot.getWidth() < 1 || readerRoot.getHeight() < 1) return;
+        if (gripProfileStatus != null) gripProfileStatus.setText("当前窗口：" + GRIP_PROFILES[SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight())]);
+        updateQuickModes();
+    }
+    private void updateQuickModes() {
+        if (quickLayout == null || quickGrip == null || readerRoot == null || readerRoot.getWidth() < 1 || readerRoot.getHeight() < 1) return;
+        boolean single = mode == 1 || mode == 0 && readerRoot.getWidth() / getResources().getDisplayMetrics().density < 600;
+        int profile = SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight());
+        int grip = LensSizePreferences.trackballMode(preferences, profile);
+        boolean free = grip == LensSizePreferences.TRACKBALL_FREE || grip == LensSizePreferences.TRACKBALL_AUTO && single;
+        updatingQuickModes = true;
+        try { quickLayout.select(single ? 0 : 1); quickGrip.select(free ? 0 : 1); }
+        finally { updatingQuickModes = false; }
     }
     private void magnifierSplitChanged() {
         updateBookBounds(); updateChromeBounds();

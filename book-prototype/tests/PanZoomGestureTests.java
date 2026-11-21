@@ -40,7 +40,16 @@ public final class PanZoomGestureTests {
         yes(routes.toString().equals("b0b2b2b1"));
         yes(TrackballMotion.flick(40, 4, 500, 20, 50) == 1);
         yes(TrackballMotion.flick(-40, 4, -500, 20, 50) == -1);
-        yes(TrackballMotion.flick(40, 25, 500, 20, 50) == 0);
+        // Natural diagonal flicks should work in either direction, including release fallback.
+        yes(TrackballMotion.flick(40, 25, 500, 300, 50) == 1);
+        yes(TrackballMotion.flick(-40, 25, -500, 300, 50) == -1);
+        yes(TrackballMotion.flick(40, -25, 500, -300, 50) == 1);
+        yes(TrackballMotion.flick(20, 16, 500, 500, 50) == 1);
+        yes(TrackballMotion.flick(20, 17, 500, 300, 50) == 0);
+        yes(TrackballMotion.flick(20, 10, 499, 500, 50) == 0);
+        yes(TrackballMotion.flickAfterRelease(40, 25, 0, 0, 50, 500, 300, 60) == 1);
+        yes(TrackballMotion.flick(40, 35, 500, 300, 50) == 0);
+        yes(TrackballMotion.flick(40, 10, 300, 350, 50) == 0);
         yes(TrackballMotion.flick(40, 4, 80, 20, 50) == 1);
         yes(TrackballMotion.flick(5, 1, 700, 20, 50) == 1);
         yes(TrackballMotion.flick(6, 1, 88, 10, 50) == 1);
@@ -50,16 +59,16 @@ public final class PanZoomGestureTests {
         yes(TrackballMotion.flick(4, 1, 13.2f, 1, 50) == 1);
         yes(TrackballMotion.flick(4, 1, 13f, 1, 50) == 0);
         yes(TrackballMotion.flick(-4, 1, -27, 10, 50) == -1);
-        yes(TrackballMotion.flick(4, 3, 700, 10, 100) == 0);
-        yes(TrackballMotion.flick(4, 1, 700, 400, 100) == 0);
+        yes(TrackballMotion.flick(4, 3, 700, 10, 100) == 1);
+        yes(TrackballMotion.flick(4, 1, 700, 400, 100) == 1);
         yes(TrackballMotion.flick(40, 3, -500, 10, 50) == 0);
         yes(TrackballMotion.flickAfterRelease(8, 1, 0, 0, 50, 50, 2, 60) == 1);
         yes(TrackballMotion.flickAfterRelease(-8, 1, 0, 0, 50, -50, 2, 80) == -1);
         yes(TrackballMotion.flickAfterRelease(8, 1, 0, 0, 50, 50, 2, 81) == 0);
         yes(TrackballMotion.flickAfterRelease(8, 1, 0, 0, 50, 50, 2, -1) == 0);
         yes(TrackballMotion.flickAfterRelease(3, 1, 0, 0, 50, 50, 2, 20) == 0);
-        yes(TrackballMotion.flickAfterRelease(8, 6, 0, 0, 50, 50, 2, 20) == 0);
-        yes(TrackballMotion.flickAfterRelease(8, 1, 0, 0, 50, 50, 40, 20) == 0);
+        yes(TrackballMotion.flickAfterRelease(8, 7, 0, 0, 50, 50, 2, 20) == 0);
+        yes(TrackballMotion.flickAfterRelease(8, 1, 0, 0, 50, 50, 40, 20) == 1);
         yes(TrackballMotion.flickAfterRelease(8, 1, -50, 0, 50, 50, 0, 20) == 0);
         yes(TrackballMotion.flickAfterRelease(8, 1, 0, 20, 50, 50, 0, 20) == 0);
         yes(TrackballMotion.smoothSpeed(8, 50) > 0 && TrackballMotion.smoothSpeed(-8, 50) < 0);
