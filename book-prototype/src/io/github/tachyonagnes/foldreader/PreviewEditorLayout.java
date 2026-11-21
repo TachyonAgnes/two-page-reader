@@ -15,12 +15,18 @@ final class PreviewEditorLayout extends LinearLayout {
     private final int preferredHeight, narrowPreviewHeight, narrowHeightFraction;
     private final Consumer<Boolean> modeChanged;
     private final float density, fontScale;
+    private final boolean allowSide;
     private Boolean side;
     private int lastPanelWidth = -1, lastPreviewHeight = -1;
 
     PreviewEditorLayout(Context context, LinearLayout previewPanel, View preview, ScrollView controls,
                         int preferredHeight, int narrowPreviewHeight, int narrowHeightFraction, Consumer<Boolean> modeChanged) {
+        this(context, previewPanel, preview, controls, preferredHeight, narrowPreviewHeight, narrowHeightFraction, true, modeChanged);
+    }
+    PreviewEditorLayout(Context context, LinearLayout previewPanel, View preview, ScrollView controls,
+                        int preferredHeight, int narrowPreviewHeight, int narrowHeightFraction, boolean allowSide, Consumer<Boolean> modeChanged) {
         super(context); this.previewPanel = previewPanel; this.preview = preview; this.controls = controls;
+        this.allowSide = allowSide;
         this.preferredHeight = preferredHeight; this.narrowPreviewHeight = narrowPreviewHeight;
         this.narrowHeightFraction = narrowHeightFraction; this.modeChanged = modeChanged;
         density = getResources().getDisplayMetrics().density; fontScale = getResources().getConfiguration().fontScale;
@@ -31,7 +37,7 @@ final class PreviewEditorLayout extends LinearLayout {
         int availableHeight = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED ? preferredHeight :
                 Math.min(preferredHeight, MeasureSpec.getSize(heightSpec));
         int availableWidth = MeasureSpec.getSize(widthSpec);
-        boolean wide = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && PreviewLayout.sideBySide(availableWidth, density, fontScale);
+        boolean wide = allowSide && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && PreviewLayout.sideBySide(availableWidth, density, fontScale);
         int panelWidth = wide ? PreviewLayout.sideWidth(availableWidth, density) : LayoutParams.MATCH_PARENT;
         int previewHeight = wide ? 0 : Math.min(narrowPreviewHeight, Math.max(1, availableHeight / narrowHeightFraction));
         if (side == null || side != wide || panelWidth != lastPanelWidth || previewHeight != lastPreviewHeight) {

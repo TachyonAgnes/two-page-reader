@@ -91,6 +91,11 @@ public final class ReaderUi {
         view.setSelectAllOnFocus(true);
     }
     public Drawable toggleBackground(boolean selected) { return interactive(selected ? tonal : Color.TRANSPARENT, 12); }
+    public void setButtonIcon(Button button, String symbol) {
+        Drawable icon = new LineIcon(symbol, primary); icon.setBounds(0, 0, dp(17), dp(17));
+        button.setCompoundDrawablesRelative(icon, null, null, null); button.setCompoundDrawablePadding(dp(6));
+        button.setCompoundDrawableTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
+    }
     public void section(LinearLayout parent, String label) {
         TextView title = text(label, 14, true); title.setPadding(0, dp(compact ? 16 : 20), 0, dp(compact ? 6 : 8)); parent.addView(title);
     }
@@ -194,6 +199,15 @@ public final class ReaderUi {
             } else if (symbol.equals("spreadPages")) {
                 canvas.drawRoundRect(2.5f, 4, 21.5f, 20, 1.5f, 1.5f, paint);
                 path.moveTo(12, 4); path.lineTo(12, 20); path.moveTo(5, 9); path.lineTo(9.5f, 9); path.moveTo(14.5f, 9); path.lineTo(19, 9);
+            } else if (symbol.equals("coverLeft") || symbol.equals("coverRight")) {
+                canvas.drawRoundRect(2.5f, 4, 21.5f, 20, 1.5f, 1.5f, paint);
+                path.moveTo(12, 4); path.lineTo(12, 20);
+                float start = symbol.equals("coverLeft") ? 5 : 14.5f;
+                path.moveTo(start, 9); path.lineTo(start + 4.5f, 9); path.moveTo(start, 13); path.lineTo(start + 4.5f, 13);
+            } else if (symbol.equals("pdf")) {
+                path.moveTo(5, 3); path.lineTo(15, 3); path.lineTo(20, 8); path.lineTo(20, 21); path.lineTo(5, 21); path.close();
+                path.moveTo(15, 3); path.lineTo(15, 8); path.lineTo(20, 8);
+                path.moveTo(8, 12); path.lineTo(17, 12); path.moveTo(8, 16); path.lineTo(17, 16);
             } else if (symbol.equals("freeAim")) {
                 canvas.drawCircle(12, 12, 3, paint);
                 path.moveTo(12, 2); path.lineTo(12, 6); path.moveTo(12, 18); path.lineTo(12, 22);

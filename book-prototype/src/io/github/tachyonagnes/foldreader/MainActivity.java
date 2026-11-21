@@ -76,22 +76,19 @@ public final class MainActivity extends Activity {
     private View previous, next;
     private Button position;
     private ReaderUi ui, settingsUi;
-    private ReaderUi.Choices pairing;
-    private boolean updatingPairing;
     private FrameLayout readerRoot;
     private final int[] readerLocation = new int[2];
     private LinearLayout settingsPanel;
-    private LinearLayout bookSettings, globalSettings, bookPairing, globalReading, globalText, globalGrip, globalPdf;
-    private ReaderUi.Choices settingsScope, bookCategory, globalCategory, globalPairing;
-    private ReaderUi.Choices layoutChoices, quickLayout, quickGrip;
+    private LinearLayout globalSettings, globalReading, globalText, globalGrip, globalPdf;
+    private ReaderUi.Choices globalCategory, globalPairing, layoutChoices;
+    private Button quickLayout, quickGrip, quickPairing, quickPdf;
     private final ReaderUi.Choices[] gripModes = new ReaderUi.Choices[4];
     private LinearLayout quickModes;
-    private boolean updatingQuickModes;
     private TextView gripProfileStatus;
     private static final String[] GRIP_PROFILES = {"单屏 · 竖屏", "单屏 · 横屏", "展开双屏 · 竖屏", "展开双屏 · 横屏"};
-    private Button useGlobalPairing, globalFilter;
+    private Button globalFilter;
     private LinearLayout navigation, settingsHeader;
-    private TextView bookPdfUnavailable;
+    private TextView settingsHeaderTitle;
     private LinearLayout pdfOptions;
     private TextSettingsView textOptions;
     private ImageButton settingsToggle;
@@ -253,28 +250,37 @@ public final class MainActivity extends Activity {
             menu.show();
         }); addIcon(navigation, rotate, true);
         settingsToggle.setOnClickListener(view -> setSettingsExpanded(true)); addIcon(navigation, settingsToggle, true); panel.addView(navigation);
-        quickModes = row(); quickModes.setGravity(Gravity.TOP);
-        LinearLayout quickPageColumn = new LinearLayout(this); quickPageColumn.setOrientation(LinearLayout.VERTICAL);
-        TextView pageLabel = settingsUi.text("页面布局", 13, true); pageLabel.setPadding(0, dp(6), 0, dp(4)); quickPageColumn.addView(pageLabel);
-        quickLayout = settingsUi.iconChoices(new String[] {"单页", "双页"}, new String[] {"singlePage", "spreadPages"}, 0);
-        quickLayout.getChildAt(0).setContentDescription("页面布局：单页"); quickLayout.getChildAt(1).setContentDescription("页面布局：双页");
-        quickPageColumn.addView(quickLayout); quickModes.addView(quickPageColumn, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout quickGripColumn = new LinearLayout(this); quickGripColumn.setOrientation(LinearLayout.VERTICAL);
-        TextView gripLabel = settingsUi.text("放大操控", 13, true); gripLabel.setPadding(0, dp(6), 0, dp(4)); quickGripColumn.addView(gripLabel);
-        quickGrip = settingsUi.iconChoices(new String[] {"自由", "双页"}, new String[] {"freeAim", "spreadAim"}, 0);
-        quickGrip.getChildAt(0).setContentDescription("放大操控：自由模式"); quickGrip.getChildAt(1).setContentDescription("放大操控：双页模式");
-        quickGripColumn.addView(quickGrip);
-        LinearLayout.LayoutParams gripColumnParams = new LinearLayout.LayoutParams(0, -2, 1); gripColumnParams.leftMargin = dp(8);
-        quickModes.addView(quickGripColumn, gripColumnParams); panel.addView(quickModes);
-        quickLayout.setOnCheckedChangeListener((group, id) -> {
-            if (!updatingQuickModes && id != -1 && layoutChoices != null) layoutChoices.select(quickLayout.selected() + 1);
+        quickModes = new LinearLayout(this); quickModes.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout quickFirst = row(), quickSecond = row();
+        quickLayout = settingsUi.button("", false); quickGrip = settingsUi.button("", false);
+        quickPairing = settingsUi.button("", false); quickPdf = settingsUi.button("本书 PDF", false);
+        settingsUi.setButtonIcon(quickPdf, "pdf");
+        for (Button option : new Button[] {quickLayout, quickGrip, quickPairing, quickPdf}) {
+            option.setPadding(dp(8), dp(8), dp(8), dp(8)); option.setSingleLine(true); option.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        addQuickButton(quickFirst, quickLayout, false); addQuickButton(quickFirst, quickGrip, true);
+        addQuickButton(quickSecond, quickPairing, false); addQuickButton(quickSecond, quickPdf, true);
+        quickModes.addView(quickFirst); LinearLayout.LayoutParams secondRow = new LinearLayout.LayoutParams(-1, -2); secondRow.topMargin = dp(6);
+        quickModes.addView(quickSecond, secondRow); panel.addView(quickModes);
+        TextView quickHint = settingsUi.text("首页按书保存 · 长按首页按钮跟随全局默认", 12, false);
+        quickHint.setPadding(dp(2), dp(5), 0, 0); quickModes.addView(quickHint);
+        quickLayout.setOnClickListener(view -> {
+            if (layoutChoices != null) layoutChoices.select(effectiveSingle() ? 2 : 1);
         });
-        quickGrip.setOnCheckedChangeListener((group, id) -> {
-            if (!updatingQuickModes && id != -1 && readerRoot.getWidth() > 0 && readerRoot.getHeight() > 0) {
-                int profile = SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight());
-                if (gripModes[profile] != null) gripModes[profile].select(quickGrip.selected() == 0 ? LensSizePreferences.TRACKBALL_FREE : LensSizePreferences.TRACKBALL_SPREAD);
-            }
+        quickGrip.setOnClickListener(view -> {
+            if (readerRoot.getWidth() <= 0 || readerRoot.getHeight() <= 0) return;
+            int profile = SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight());
+            int grip = LensSizePreferences.trackballMode(preferences, profile);
+            boolean free = grip == LensSizePreferences.TRACKBALL_FREE || grip == LensSizePreferences.TRACKBALL_AUTO && effectiveSingle();
+            if (gripModes[profile] != null) gripModes[profile].select(free ? LensSizePreferences.TRACKBALL_SPREAD : LensSizePreferences.TRACKBALL_FREE);
         });
+        quickPairing.setOnClickListener(view -> setBookPairing(!coverAlone));
+        quickPairing.setOnLongClickListener(view -> {
+            if (state == null) return false;
+            PagePairingPreferences.clear(preferences, sourceKey); applyGlobalPairing();
+            Toast.makeText(this, "本书首页位置已跟随全局默认", Toast.LENGTH_SHORT).show(); return true;
+        });
+        quickPdf.setOnClickListener(view -> setControlsPage(2));
         status = ui.text("", 13, false); status.setTextColor(ui.ink); status.setGravity(Gravity.CENTER);
         status.setPadding(dp(16), dp(10), dp(16), dp(10)); status.setBackground(ui.shape(ui.surface, 12));
         status.setElevation(dp(12)); status.setVisibility(View.GONE); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -336,26 +342,19 @@ public final class MainActivity extends Activity {
         root.addView(pagePreview, new FrameLayout.LayoutParams(dp(124), dp(174), Gravity.TOP | Gravity.LEFT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
         settingsHeader = row(); settingsHeader.setPadding(dp(20), 0, dp(20), 0); settingsHeader.setVisibility(View.GONE);
-        settingsScope = settingsUi.scopeChoices(0);
-        settingsHeader.addView(settingsScope, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton closeSettings = settingsUi.icon("settings", "返回阅读工具");
+        settingsHeaderTitle = settingsUi.text("全局设置", 16, true);
+        settingsHeader.addView(settingsHeaderTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageButton closeSettings = settingsUi.icon("close", "返回阅读工具");
         closeSettings.setOnClickListener(view -> setSettingsExpanded(false)); addIcon(settingsHeader, closeSettings, true);
         controls.addView(settingsHeader, 1);
-        bookSettings = new LinearLayout(this); bookSettings.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(bookSettings);
-        TextView bookScopeHint = settingsUi.text("只影响当前书籍，可单独调整首页位置和 PDF 页面。", 13, false);
-        bookScopeHint.setPadding(0, dp(8), 0, dp(8)); bookSettings.addView(bookScopeHint);
-        bookCategory = settingsUi.choices(new String[] {"首页位置", "本书 PDF"}, 0); bookSettings.addView(bookCategory);
-        bookPairing = new LinearLayout(this); bookPairing.setOrientation(LinearLayout.VERTICAL); bookSettings.addView(bookPairing);
         globalSettings = new LinearLayout(this); globalSettings.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(globalSettings);
-        TextView globalScopeHint = settingsUi.text("应用于所有书籍；首页位置和 PDF 滤镜可为单本书单独设置。", 13, false);
+        TextView globalScopeHint = settingsUi.text("这里的设置适用于所有书籍。本书的首页位置和 PDF 设置在阅读工具中调整。", 13, false);
         globalScopeHint.setPadding(0, dp(8), 0, dp(8)); globalSettings.addView(globalScopeHint);
         globalCategory = settingsUi.choices(new String[] {"阅读", "控制手柄", "PDF 文档", "文字文档"}, 0); globalSettings.addView(globalCategory);
         globalReading = new LinearLayout(this); globalReading.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalReading);
         globalText = new LinearLayout(this); globalText.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalText);
         globalGrip = new LinearLayout(this); globalGrip.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalGrip);
         globalPdf = new LinearLayout(this); globalPdf.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalPdf);
-        settingsScope.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
-        bookCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
         globalCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
         settingsUi.section(globalReading, "页面布局");
         layoutChoices = settingsUi.choices(new String[] {"自动", "单页", "双页"}, mode); globalReading.addView(layoutChoices);
@@ -365,24 +364,6 @@ public final class MainActivity extends Activity {
             if (mode != value) { cancelPageScrub(); mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
             updateQuickModes();
         });
-        settingsUi.section(bookPairing, "首页位置");
-        bookPairing.addView(settingsUi.text("首页在右时单独显示；首页在左时与第二页并排。", 13, false));
-        pairing = settingsUi.choices(new String[] {"首页在右", "首页在左"}, coverAlone ? 0 : 1); bookPairing.addView(pairing);
-        pairing.getChildAt(0).setContentDescription("首页在右，第一页单独显示，之后第二页与第三页配对");
-        pairing.getChildAt(1).setContentDescription("首页在左，第一页与第二页配对，之后第三页与第四页配对");
-        pairing.setOnCheckedChangeListener((group, id) -> {
-            if (updatingPairing || state == null) return;
-            boolean firstPageRight = pairing.selected() == 0;
-            if (coverAlone == firstPageRight) return;
-            cancelPageScrub(); coverAlone = firstPageRight; PagePairingPreferences.save(preferences, sourceKey, coverAlone);
-            book.interrupt(); state.setCoverAlone(coverAlone); renderCurrent();
-        });
-        useGlobalPairing = settingsUi.button("本书跟随全局默认", false);
-        useGlobalPairing.setOnClickListener(view -> {
-            PagePairingPreferences.clear(preferences, sourceKey);
-            applyGlobalPairing();
-        });
-        LinearLayout.LayoutParams pairingReset = new LinearLayout.LayoutParams(-1, -2); pairingReset.topMargin = dp(8); bookPairing.addView(useGlobalPairing, pairingReset);
         settingsUi.section(globalReading, "默认首页位置");
         globalReading.addView(settingsUi.text("用于未单独设置的书籍。首页在右时单独显示，首页在左时与第二页并排。", 13, false));
         globalPairing = settingsUi.choices(new String[] {"首页在右", "首页在左"}, preferences.getBoolean("cover", true) ? 0 : 1);
@@ -418,8 +399,8 @@ public final class MainActivity extends Activity {
             @Override public void onStopTrackingTouch(SeekBar bar) { }
         });
         updateSensitivity.run();
-        pdfOptions = new LinearLayout(this); pdfOptions.setOrientation(LinearLayout.VERTICAL); bookSettings.addView(pdfOptions);
-        settingsUi.section(pdfOptions, "本书 PDF 设置");
+        pdfOptions = new LinearLayout(this); pdfOptions.setOrientation(LinearLayout.VERTICAL); pdfOptions.setVisibility(View.GONE); panel.addView(pdfOptions);
+        TextView pdfScopeHint = settingsUi.text("以下设置只作用于当前 PDF。", 13, false); pdfScopeHint.setPadding(0, dp(8), 0, dp(8)); pdfOptions.addView(pdfScopeHint);
         cropSettings = settingsUi.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); pdfOptions.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
         Button scanAspectSettings = settingsUi.button("扫描内容比例修正", false); scanAspectSettings.setOnClickListener(view -> showScanAspect());
         LinearLayout.LayoutParams scanAspectButton = new LinearLayout.LayoutParams(-1, -2); scanAspectButton.topMargin = dp(8); pdfOptions.addView(scanAspectSettings, scanAspectButton);
@@ -439,7 +420,6 @@ public final class MainActivity extends Activity {
                     PdfFilterPreferences.clear(edit, sourceKey); edit.apply(); renderCurrent();
                 }).show());
         pdfOptions.addView(resetPdf, new LinearLayout.LayoutParams(-1, -2));
-        bookPdfUnavailable = settingsUi.text("当前书籍不需要 PDF 页面设置。", 14, false); bookSettings.addView(bookPdfUnavailable);
         textOptions = new TextSettingsView(this, settingsUi, textStyle, value -> {
             textStyle = value; TextStylePreferences.save(preferences, value);
             if (documentFormat.reflowable() && state != null) renderCurrent();
@@ -577,37 +557,42 @@ public final class MainActivity extends Activity {
         applyImmersiveMode();
     }
     private void setSettingsExpanded(boolean expanded) {
-        if (settingsPanel == null) return;
-        settingsPanel.setVisibility(expanded ? View.VISIBLE : View.GONE); settingsToggle.setSelected(expanded);
-        settingsHeader.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        readingProgress.setVisibility(expanded ? View.GONE : View.VISIBLE);
-        navigation.setVisibility(expanded ? View.GONE : View.VISIBLE);
-        quickModes.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        setControlsPage(expanded ? 1 : 0);
+    }
+    /** 0 is quick controls, 1 global settings, 2 settings for the current PDF. */
+    private void setControlsPage(int page) {
+        if (settingsPanel == null || pdfOptions == null) return;
+        boolean quick = page == 0;
+        settingsPanel.setVisibility(page == 1 ? View.VISIBLE : View.GONE); settingsToggle.setSelected(page == 1);
+        pdfOptions.setVisibility(page == 2 ? View.VISIBLE : View.GONE);
+        settingsHeader.setVisibility(quick ? View.GONE : View.VISIBLE);
+        settingsHeaderTitle.setText(page == 2 ? "本书 PDF 设置" : "全局设置");
+        readingProgress.setVisibility(quick ? View.VISIBLE : View.GONE);
+        navigation.setVisibility(quick ? View.VISIBLE : View.GONE);
+        quickModes.setVisibility(quick ? View.VISIBLE : View.GONE);
         controlsScroll.smoothScrollTo(0, 0);
-        settingsToggle.setBackground(ui.toggleBackground(expanded));
-        settingsToggle.setContentDescription(expanded ? "收起阅读设置" : "展开阅读设置");
+        settingsToggle.setBackground(ui.toggleBackground(page == 1));
+        settingsToggle.setContentDescription(page == 1 ? "返回阅读工具" : "打开全局设置");
         settingsToggle.setTooltipText(settingsToggle.getContentDescription());
     }
     private void updateSettingsCategories() {
-        if (settingsScope == null || pdfOptions == null || globalPdf == null) return;
-        boolean global = settingsScope.selected() == 0;
-        boolean pdf = documentFormat == DocumentFormat.PDF && state != null;
-        bookSettings.setVisibility(global ? View.GONE : View.VISIBLE);
-        globalSettings.setVisibility(global ? View.VISIBLE : View.GONE);
-        bookPairing.setVisibility(bookCategory.selected() == 0 ? View.VISIBLE : View.GONE);
-        pdfOptions.setVisibility(bookCategory.selected() == 1 && pdf ? View.VISIBLE : View.GONE);
-        bookPdfUnavailable.setVisibility(bookCategory.selected() == 1 && !pdf ? View.VISIBLE : View.GONE);
+        if (globalCategory == null || globalPdf == null || globalFilter == null) return;
         globalReading.setVisibility(globalCategory.selected() == 0 ? View.VISIBLE : View.GONE);
         globalGrip.setVisibility(globalCategory.selected() == 1 ? View.VISIBLE : View.GONE);
         globalPdf.setVisibility(globalCategory.selected() == 2 ? View.VISIBLE : View.GONE);
         globalText.setVisibility(globalCategory.selected() == 3 ? View.VISIBLE : View.GONE);
         globalFilter.setEnabled(state != null);
+        if (quickPdf != null) quickPdf.setEnabled(state != null && documentFormat == DocumentFormat.PDF);
+    }
+    private void setBookPairing(boolean firstPageRight) {
+        if (state == null || coverAlone == firstPageRight) return;
+        cancelPageScrub(); coverAlone = firstPageRight; PagePairingPreferences.save(preferences, sourceKey, coverAlone);
+        book.interrupt(); state.setCoverAlone(coverAlone); updateQuickModes(); renderCurrent();
     }
     private void applyGlobalPairing() {
         if (state == null) return;
         coverAlone = PagePairingPreferences.load(preferences, sourceKey);
-        updatingPairing = true;
-        try { pairing.select(coverAlone ? 0 : 1); } finally { updatingPairing = false; }
+        updateQuickModes();
         book.interrupt(); state.setCoverAlone(coverAlone); renderCurrent();
     }
     private void updateBookBounds() {
@@ -631,15 +616,24 @@ public final class MainActivity extends Activity {
         if (gripProfileStatus != null) gripProfileStatus.setText("当前窗口：" + GRIP_PROFILES[SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight())]);
         updateQuickModes();
     }
+    private boolean effectiveSingle() {
+        return mode == 1 || mode == 0 && readerRoot.getWidth() / getResources().getDisplayMetrics().density < 600;
+    }
     private void updateQuickModes() {
         if (quickLayout == null || quickGrip == null || readerRoot == null || readerRoot.getWidth() < 1 || readerRoot.getHeight() < 1) return;
-        boolean single = mode == 1 || mode == 0 && readerRoot.getWidth() / getResources().getDisplayMetrics().density < 600;
+        boolean single = effectiveSingle();
         int profile = SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight());
         int grip = LensSizePreferences.trackballMode(preferences, profile);
         boolean free = grip == LensSizePreferences.TRACKBALL_FREE || grip == LensSizePreferences.TRACKBALL_AUTO && single;
-        updatingQuickModes = true;
-        try { quickLayout.select(single ? 0 : 1); quickGrip.select(free ? 0 : 1); }
-        finally { updatingQuickModes = false; }
+        quickLayout.setText(single ? "页面：单页" : "页面：双页"); settingsUi.setButtonIcon(quickLayout, single ? "singlePage" : "spreadPages");
+        quickLayout.setContentDescription(single ? "当前单页布局，点击切换为双页，全局生效" : "当前双页布局，点击切换为单页，全局生效");
+        quickGrip.setText(free ? "放大：自由" : "放大：双页"); settingsUi.setButtonIcon(quickGrip, free ? "freeAim" : "spreadAim");
+        quickGrip.setContentDescription(free ? "当前自由操控，点击切换为双页操控，应用于当前屏幕状态" : "当前双页操控，点击切换为自由操控，应用于当前屏幕状态");
+        quickPairing.setText(coverAlone ? "首页在右" : "首页在左"); settingsUi.setButtonIcon(quickPairing, coverAlone ? "coverRight" : "coverLeft");
+        quickPairing.setContentDescription((coverAlone ? "本书首页在右，点击切换到左页" : "本书首页在左，点击切换到右页") + "；长按跟随全局默认");
+        quickPairing.setTooltipText("点击切换本书首页位置，长按跟随全局默认");
+        quickPairing.setEnabled(state != null);
+        quickPdf.setEnabled(state != null && documentFormat == DocumentFormat.PDF);
     }
     private void magnifierSplitChanged() {
         updateBookBounds(); updateChromeBounds();
@@ -835,6 +829,10 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
         if (gap) params.leftMargin = dp(8); row.addView(icon, params);
     }
+    private void addQuickButton(LinearLayout row, Button button, boolean gap) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        if (gap) params.leftMargin = dp(6); row.addView(button, params);
+    }
     private Button button(String text) {
         return ui.button(text, false);
     }
@@ -888,9 +886,8 @@ public final class MainActivity extends Activity {
                     documentFormat = format;
                     reflowOffsets = null; reflowLastFocus = -1; reflowOpened = false;
                     reflowAnchor = restore ? preferences.getInt(reflowKey(key), 0) : 0;
-                    updatingPairing = true;
-                    try { pairing.select(coverAlone ? 0 : 1); } finally { updatingPairing = false; }
                     state = new SpreadState(count, coverAlone); updateSettingsCategories();
+                    updateQuickModes();
                     int initial = key.equals("demo") && count > 2 ? 1 : 0;
                     if (format.reflowable()) initial = 0;
                     else if (restore && savedBook != null) initial = savedBook.page;
@@ -1181,7 +1178,7 @@ public final class MainActivity extends Activity {
         if (previous == null) return;
         boolean ready = state != null && !book.isBusy() && !pageScrub.active();
         updateMagnifierButton();
-        if (pairing != null) for (int i = 0; i < pairing.getChildCount(); i++) pairing.getChildAt(i).setEnabled(state != null);
+        updateQuickModes();
         cropSettings.setEnabled(state != null); pdfSectionsSettings.setEnabled(state != null); pdfFilterSettings.setEnabled(state != null);
         previous.setEnabled(ready && state.canTurn(-1)); next.setEnabled(ready && state.canTurn(1)); position.setEnabled(ready);
         readingProgress.setEnabled(state != null && state.pageCount > 1);

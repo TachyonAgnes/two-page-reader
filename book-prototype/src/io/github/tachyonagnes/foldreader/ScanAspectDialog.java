@@ -61,7 +61,7 @@ final class ScanAspectDialog {
         help.setPadding(0, ui.dp(8), 0, ui.dp(8)); body.addView(help);
         int preferredHeight = Math.min(ui.dp(680), Math.round(windowHeight * .82f));
         PreviewEditorLayout editor = new PreviewEditorLayout(activity, panel, preview, scroll,
-                preferredHeight, ui.dp(320), 2, ignored -> preview.invalidate());
+                preferredHeight, ui.dp(320), 2, false, ignored -> preview.invalidate());
         dialog = new AlertDialog.Builder(activity).setTitle("扫描内容比例修正").setView(editor)
                 .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
         dialog.setOnDismissListener(ignored -> { closed = true; preview.release(); });

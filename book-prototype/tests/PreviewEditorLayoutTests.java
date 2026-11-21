@@ -37,6 +37,11 @@ public final class PreviewEditorLayoutTests {
         PreviewEditorLayout largeLayout = new PreviewEditorLayout(large, new LinearLayout(large), new View(large), new ScrollView(large), 480, 220, 3, ignored -> { });
         largeLayout.measure(exact(560), exact(480)); yes(largeLayout.orientation == LinearLayout.VERTICAL);
         largeLayout.measure(exact(600), exact(480)); yes(largeLayout.orientation == LinearLayout.HORIZONTAL);
+        LinearLayout topPanel = new LinearLayout(context); View topPreview = new View(context); ScrollView topControls = new ScrollView(context);
+        PreviewEditorLayout stacked = new PreviewEditorLayout(context, topPanel, topPreview, topControls, 480, 320, 2, false, ignored -> { });
+        stacked.measure(exact(800), exact(480));
+        yes(stacked.orientation == LinearLayout.VERTICAL && params(topPanel).width == -1);
+        yes(params(topPreview).height == 240 && params(topControls).width == -1 && params(topControls).weight == 1);
         System.out.println("PASS " + checks + " responsive editor measurement and layout checks");
     }
 }

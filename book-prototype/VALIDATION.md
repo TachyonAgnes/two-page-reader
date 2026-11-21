@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.52 quick controls and stacked scan preview (2026-11-21)
+
+Host layout tests cover a single preview remaining above its controls even at wide widths, while other preview editors retain their adaptive layout. Preference tests cover per-book pairing, global defaults and PDF settings. APK compilation passed. No Android device or emulator was connected; quick-menu button layout, touch handling, settings navigation and the scan editor's appearance still need device verification.
+
 ## v0.1.51 extended PDF filter range (2026-11-21)
 
 Host pixel tests cover the extended contrast, brightness, neutralization and sharpening limits, legacy settings, per-book and global persistence, filtered paper-colored gaps and PDF render order. Sharpening at 0–100 retains the earlier cap. No Android device or emulator was connected; actual scanned-page appearance, preview interaction and high-strength performance remain to be verified on a device.
