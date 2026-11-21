@@ -184,9 +184,16 @@ public final class LibraryTests {
         PdfFilterPreferences.save(filters, "content://a", new PdfImageFilter.Settings(1, 65, -10, 70, 45));
         PdfImageFilter.Settings savedFilter = PdfFilterPreferences.load(filters, "content://a");
         yes(savedFilter.mode == 1 && savedFilter.contrast == 65 && savedFilter.brightness == -10 && savedFilter.neutralize == 70 && savedFilter.sharpness == 45);
+        PdfFilterPreferences.save(filters, "content://extended", new PdfImageFilter.Settings(1, 300, -120, 300, 300));
+        PdfImageFilter.Settings extended = PdfFilterPreferences.load(filters, "content://extended");
+        yes(extended.contrast == 300 && extended.brightness == -120 && extended.neutralize == 300 && extended.sharpness == 300);
         yes(!PdfFilterPreferences.load(filters, "content://b").enabled());
         PdfFilterPreferences.saveGlobal(filters, new PdfImageFilter.Settings(2, 20, 5, 50, 15));
         yes(PdfFilterPreferences.load(filters, "content://b").mode == 2);
+        PdfFilterPreferences.saveGlobal(filters, new PdfImageFilter.Settings(2, 300, 120, 300, 300));
+        PdfImageFilter.Settings extendedGlobal = PdfFilterPreferences.load(filters, "content://b");
+        yes(extendedGlobal.contrast == 300 && extendedGlobal.brightness == 120 && extendedGlobal.sharpness == 300);
+        PdfFilterPreferences.saveGlobal(filters, new PdfImageFilter.Settings(2, 20, 5, 50, 15));
         filters.edit().putInt("book.11:content://c.pdf.filter.contrast", 45).apply();
         yes(PdfFilterPreferences.load(filters, "content://c").mode == 0);
         yes(PdfFilterPreferences.load(filters, "content://a").mode == 1);

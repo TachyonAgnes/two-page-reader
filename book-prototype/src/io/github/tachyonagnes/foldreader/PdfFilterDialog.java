@@ -82,11 +82,11 @@ public final class PdfFilterDialog {
         ui.section(body, "滤镜");
         mode = ui.choices(new String[] {"原图", "彩色增强", "灰度增强"}, initial.mode); body.addView(mode);
         fields = new LinearLayout(activity); fields.setOrientation(LinearLayout.VERTICAL); body.addView(fields);
-        contrast = new FilterSlider(activity, "对比度", 0, 100, initial.contrast); fields.addView(contrast);
-        brightness = new FilterSlider(activity, "亮度", -40, 40, initial.brightness); fields.addView(brightness);
-        neutralize = new FilterSlider(activity, "去偏色", 0, 100, initial.neutralize); fields.addView(neutralize);
-        sharpness = new FilterSlider(activity, "清晰度", 0, 100, initial.sharpness); fields.addView(sharpness);
-        text(fields, "彩色模式按本页浅色区域估计纸色；清晰度使用轻度锐化，过高可能放大噪点。", 13);
+        contrast = new FilterSlider(activity, "对比度", 0, PdfImageFilter.MAX_ADJUSTMENT, initial.contrast); fields.addView(contrast);
+        brightness = new FilterSlider(activity, "亮度", -PdfImageFilter.MAX_BRIGHTNESS, PdfImageFilter.MAX_BRIGHTNESS, initial.brightness); fields.addView(brightness);
+        neutralize = new FilterSlider(activity, "去偏色", 0, PdfImageFilter.MAX_ADJUSTMENT, initial.neutralize); fields.addView(neutralize);
+        sharpness = new FilterSlider(activity, "清晰度", 0, PdfImageFilter.MAX_ADJUSTMENT, initial.sharpness); fields.addView(sharpness);
+        text(fields, "彩色模式按浅色区域估计纸色，去偏色超过 100 可能产生反向色偏；较高清晰度可能放大噪点。", 13);
         text(body, "左右对照页面中心；双指缩放或用按钮放大，拖动可查看其他位置。", 13);
         dialog = new AlertDialog.Builder(activity).setTitle("PDF 扫描滤镜").setView(editor)
                 .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();

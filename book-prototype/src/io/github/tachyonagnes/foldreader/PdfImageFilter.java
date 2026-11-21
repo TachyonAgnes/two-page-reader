@@ -8,12 +8,13 @@ import java.util.function.BooleanSupplier;
 public final class PdfImageFilter {
     private PdfImageFilter() { }
     private static final BooleanSupplier ALWAYS = () -> true;
+    public static final int MAX_ADJUSTMENT = 300, MAX_BRIGHTNESS = 120;
     public static final class Settings {
         public final int mode, contrast, brightness, neutralize, sharpness;
         /** Mode: 0 original, 1 enhanced color, 2 enhanced grayscale. */
         public Settings(int mode, int contrast, int brightness, int neutralize, int sharpness) {
-            if (mode < 0 || mode > 2 || contrast < 0 || contrast > 100 || brightness < -40 || brightness > 40 ||
-                    neutralize < 0 || neutralize > 100 || sharpness < 0 || sharpness > 100)
+            if (mode < 0 || mode > 2 || contrast < 0 || contrast > MAX_ADJUSTMENT || brightness < -MAX_BRIGHTNESS || brightness > MAX_BRIGHTNESS ||
+                    neutralize < 0 || neutralize > MAX_ADJUSTMENT || sharpness < 0 || sharpness > MAX_ADJUSTMENT)
                 throw new IllegalArgumentException("Invalid PDF filter settings");
             this.mode = mode; this.contrast = contrast; this.brightness = brightness;
             this.neutralize = neutralize; this.sharpness = sharpness;
@@ -81,6 +82,8 @@ public final class PdfImageFilter {
     }
     private static void sharpen(int[] pixels, int width, int height, int amount, BooleanSupplier active) {
         int[] previous = new int[width], current = new int[width], next = new int[width];
+        // Keep the old limit at 0–100, then grow it with the extended slider range.
+        int limit = Math.round(35 * Math.max(100, amount) / 100f);
         System.arraycopy(pixels, 0, previous, 0, width); System.arraycopy(pixels, 0, current, 0, width);
         System.arraycopy(pixels, Math.min(1, height - 1) * width, next, 0, width);
         for (int y = 0; y < height; y++) {
@@ -89,7 +92,7 @@ public final class PdfImageFilter {
                 int color = current[x], center = luminance(color);
                 int edge = 4 * center - luminance(previous[x]) - luminance(next[x]) -
                         luminance(current[Math.max(0, x - 1)]) - luminance(current[Math.min(width - 1, x + 1)]);
-                int delta = Math.abs(edge) < 12 ? 0 : Math.max(-35, Math.min(35, Math.round(edge * amount / 400f)));
+                int delta = Math.abs(edge) < 12 ? 0 : Math.max(-limit, Math.min(limit, Math.round(edge * amount / 400f)));
                 int r = clamp(((color >>> 16) & 255) + delta), g = clamp(((color >>> 8) & 255) + delta), b = clamp((color & 255) + delta);
                 pixels[y * width + x] = (color & 0xff000000) | (r << 16) | (g << 8) | b;
             }

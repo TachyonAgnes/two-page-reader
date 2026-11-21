@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.51 extended PDF filter range (2026-11-21)
+
+Host pixel tests cover the extended contrast, brightness, neutralization and sharpening limits, legacy settings, per-book and global persistence, filtered paper-colored gaps and PDF render order. Sharpening at 0–100 retains the earlier cap. No Android device or emulator was connected; actual scanned-page appearance, preview interaction and high-strength performance remain to be verified on a device.
+
 ## v0.1.50 direction-only trackball (2026-11-21)
 
 Host tests cover radial dead-zone and angular boundaries, both horizontal directions, vertical movement and taps. The direction calculation accepts no time or velocity input; actual Android touch dispatch, behavior while moving in free mode and the subjective feel have not been verified on a device or emulator.
