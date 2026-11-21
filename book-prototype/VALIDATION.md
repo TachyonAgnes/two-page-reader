@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.47 scan proportion editor (2026-11-21)
+
+The PDF scan correction has a separate editor with one adjusted-page preview. It reuses the active crop, filter and section settings, and saves only the book's scan width. Host tests cover scan-width persistence when crop settings are saved or reset, corrected PDF raster composition and section painting. The APK build passed. No Android device or emulator was connected, so the editor's visual layout, preview, touch interaction and behavior with real PDF pages still need device verification.
+
 ## v0.1.46 PDF scan aspect correction (2026-11-21)
 
 Host tests cover unmodified settings at 100%, corrected page geometry at 50–150%, cropped and filtered rendering, section splitting, the section preview painter, and per-book preference isolation. The renderer tests use synthetic raster fixtures and do not simulate Android's PDF decoder or GPU filtering. No Android device or emulator was available; the interactive dialog, real scanned PDFs, Find N5 rendering and magnifier behavior still need device validation.

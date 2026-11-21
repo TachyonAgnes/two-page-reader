@@ -108,6 +108,7 @@ public final class MainActivity extends Activity {
     private int bookCutoutLeft, bookCutoutTop, bookCutoutRight, bookCutoutBottom;
     private Button cropSettings, pdfSectionsSettings, pdfFilterSettings;
     private CropDialog cropDialog;
+    private ScanAspectDialog scanAspectDialog;
     private PdfSectionsDialog sectionsDialog;
     private PdfFilterDialog filterDialog;
     private AlertDialog pageDialog;
@@ -163,6 +164,7 @@ public final class MainActivity extends Activity {
                 splitRenderPending = false;
                 cancelPageScrub();
                 if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
+                if (scanAspectDialog != null && scanAspectDialog.isOpen()) scanAspectDialog.dismiss();
                 if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
                 if (filterDialog != null && filterDialog.isOpen()) filterDialog.dismiss();
                 if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();
@@ -391,6 +393,8 @@ public final class MainActivity extends Activity {
         pdfOptions = new LinearLayout(this); pdfOptions.setOrientation(LinearLayout.VERTICAL); bookSettings.addView(pdfOptions);
         settingsUi.section(pdfOptions, "本书 PDF 设置");
         cropSettings = settingsUi.button("裁边与页面比例", true); cropSettings.setOnClickListener(view -> showCropSettings()); pdfOptions.addView(cropSettings, new LinearLayout.LayoutParams(-1, -2));
+        Button scanAspectSettings = settingsUi.button("扫描内容比例修正", false); scanAspectSettings.setOnClickListener(view -> showScanAspect());
+        LinearLayout.LayoutParams scanAspectButton = new LinearLayout.LayoutParams(-1, -2); scanAspectButton.topMargin = dp(8); pdfOptions.addView(scanAspectSettings, scanAspectButton);
         pdfFilterSettings = settingsUi.button("扫描滤镜", false); pdfFilterSettings.setOnClickListener(view -> showPdfFilter());
         LinearLayout.LayoutParams filterButton = new LinearLayout.LayoutParams(-1, -2); filterButton.topMargin = dp(8); pdfOptions.addView(pdfFilterSettings, filterButton);
         pdfSectionsSettings = settingsUi.button("页眉与页脚", false); pdfSectionsSettings.setOnClickListener(view -> showPdfSections());
@@ -1036,7 +1040,6 @@ public final class MainActivity extends Activity {
                 (global ? PdfFilterPreferences.loadGlobal(preferences) : PdfFilterPreferences.load(preferences, sourceKey)).enabled(),
                 "landscape".equals(screenOrientation()) ? "横屏" : "竖屏", page + 1, value -> {
                     PageSettingsPreferences.save(preferences, profile, value);
-                    if (!global) PageSettingsPreferences.saveScanWidth(preferences, sourceKey, value.scanWidth);
                     setControlsVisible(false); renderCurrent();
                 });
         cropDialog = editor;
@@ -1048,6 +1051,34 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) { preview.image.recycle(); editor.previewFailed(); }
                     else editor.setPreview(preview);
+                });
+            } catch (Exception | OutOfMemoryError error) { runOnUiThread(editor::previewFailed); }
+        });
+    }
+    private void showScanAspect() {
+        if (state == null || documentFormat != DocumentFormat.PDF || book.getWidth() <= 0 || book.getHeight() <= 0) return;
+        book.interrupt();
+        final String key = sourceKey, profile = pageProfile();
+        final int token = generation.get(), page = state.focusedPage();
+        final PageLayout.Settings settings = loadPageSettings(profile);
+        final PdfPageSections.Settings sections = loadPdfSections(profile);
+        final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, key);
+        final ScanAspectDialog editor = new ScanAspectDialog(this, settings, sections, book.getWidth(), book.getHeight(),
+                readerRoot.getHeight(), state.isSinglePage(), page + 1, value -> {
+                    PageSettingsPreferences.saveScanWidth(preferences, key, value);
+                    setControlsVisible(false); renderCurrent();
+                });
+        scanAspectDialog = editor;
+        worker.execute(() -> {
+            if (!editor.isOpen() || generation.get() != token || session == null) return;
+            try {
+                PdfSession.Preview value = session.preview(page);
+                PdfSectionsDialog.PreparedPreview prepared;
+                try { prepared = PdfSectionsDialog.preparePreview(value, settings, page, filter); }
+                catch (RuntimeException | OutOfMemoryError error) { value.image.recycle(); throw error; }
+                runOnUiThread(() -> {
+                    if (generation.get() != token || isDestroyed()) { prepared.image.recycle(); editor.previewFailed(); }
+                    else editor.setPreview(prepared);
                 });
             } catch (Exception | OutOfMemoryError error) { runOnUiThread(editor::previewFailed); }
         });
@@ -1348,6 +1379,7 @@ public final class MainActivity extends Activity {
         clearJumpHistory(); hidePagePreview();
         closeMagnifier();
         if (cropDialog != null && cropDialog.isOpen()) cropDialog.dismiss();
+        if (scanAspectDialog != null && scanAspectDialog.isOpen()) scanAspectDialog.dismiss();
         if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
         if (filterDialog != null && filterDialog.isOpen()) filterDialog.dismiss();
         if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();

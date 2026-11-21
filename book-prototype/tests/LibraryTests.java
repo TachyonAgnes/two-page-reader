@@ -158,6 +158,11 @@ public final class LibraryTests {
         yes(PageSettingsPreferences.load(pagePrefs, bookPage, PageSettingsPreferences.globalProfile("landscape")).cropMode == 0);
         PageSettingsPreferences.clear(pagePrefs, bookPage);
         yes(PageSettingsPreferences.load(pagePrefs, bookPage, globalPage).cropMode == 2);
+        // Editing or resetting crop settings must never erase the separate scan adjustment.
+        PageSettingsPreferences.saveScanWidth(pagePrefs, "book-a", .8f);
+        PageSettingsPreferences.save(pagePrefs, bookPage, bookLayout);
+        PageSettingsPreferences.clear(pagePrefs, bookPage);
+        yes(PageSettingsPreferences.scanWidth(pagePrefs, "book-a") == .8f);
         PdfPageSections.Settings globalSections = new PdfPageSections.Settings(true, .2f, .1f, .3f, .4f);
         PdfSectionsPreferences.save(pagePrefs, globalPage, globalSections);
         yes(!PdfSectionsPreferences.load(pagePrefs, bookPage).enabled);
