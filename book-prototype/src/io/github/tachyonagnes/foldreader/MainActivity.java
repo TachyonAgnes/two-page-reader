@@ -49,12 +49,14 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final ExecutorService previewWorker = Executors.newSingleThreadExecutor();
     private final AtomicInteger generation = new AtomicInteger();
-    private final AtomicInteger magnifierGeneration = new AtomicInteger();
+    private MagnifierTiles.Loader<Bitmap> displayedDetailLoader;
     private final ReadyGate readyGate = new ReadyGate();
     private final PageScrub pageScrub = new PageScrub();
     private final JumpHistory jumpHistory = new JumpHistory();
@@ -161,8 +163,7 @@ public final class MainActivity extends Activity {
                     magnifier.pageTurned(direction, state.leftPage(), state.rightPage());
                     PageSnapshot<Map<Integer, Bitmap>> settled = book.snapshot();
                     if (settled != null) {
-                        magnifierGeneration.incrementAndGet();
-                        magnifier.replaceSnapshot(settled);
+                        magnifier.replaceSnapshot(settled, displayedDetailLoader);
                     }
                 }
                 savePosition(); renderCurrent();
@@ -776,7 +777,7 @@ public final class MainActivity extends Activity {
         try {
             created = new ReaderMagnifier(this, preferences, snapshot, book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(),
                     safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged, feedback, book,
-                    () -> documentFormat == DocumentFormat.PDF ? sidePageRatio : 0, readerRoot.getWidth(), readerRoot.getHeight());
+                    () -> documentFormat == DocumentFormat.PDF ? sidePageRatio : 0, readerRoot.getWidth(), readerRoot.getHeight(), displayedDetailLoader);
             if (!created.currentFixedFits(readerRoot.getWidth(), readerRoot.getHeight())) {
                 created.close();
                 Toast.makeText(this, "空间不足以保持书页宽度，请先裁边或选择悬浮放大镜", Toast.LENGTH_LONG).show();
@@ -786,7 +787,6 @@ public final class MainActivity extends Activity {
             created.setElevation(dp(7)); readerRoot.addView(created, new FrameLayout.LayoutParams(-1, -1)); magnifier = created;
             if (created.usesScreenWidth()) magnifierSplitChanged();
             updateMagnifierButton();
-            prepareMagnifier(created, snapshot);
             return true;
         } catch (RuntimeException | OutOfMemoryError error) {
             magnifier = null;
@@ -805,10 +805,10 @@ public final class MainActivity extends Activity {
     private void closeMagnifier() {
         if (magnifier == null) return;
         splitRenderPending = false;
-        magnifierGeneration.incrementAndGet();
         ReaderMagnifier previous = magnifier; magnifier = null;
         if (readerRoot != null) { readerRoot.removeView(previous); readerRoot.setMotionEventSplittingEnabled(true); }
         previous.close();
+        worker.execute(() -> { if (session != null) session.releaseDetailPage(); });
         updateBookBounds(); updateChromeBounds();
         pullingMagnifier = false; updateMagnifierButton();
     }
@@ -816,44 +816,30 @@ public final class MainActivity extends Activity {
         if (magnifier == null || book == null) return;
         PageSnapshot<Map<Integer, Bitmap>> snapshot = book.snapshot();
         if (snapshot == null) return;
-        magnifierGeneration.incrementAndGet();
         ReaderMagnifier target = magnifier;
-        if (target.replaceSnapshot(snapshot)) {
+        if (target.replaceSnapshot(snapshot, displayedDetailLoader)) {
             // A crop can change the page geometry without changing split orientation.
             // Reconcile the book frame and magnifier against the newly presented snapshot.
             updateBookBounds(); updateChromeBounds();
-            try { prepareMagnifier(target, snapshot); } catch (RuntimeException | OutOfMemoryError ignored) { }
         }
     }
-    private void prepareMagnifier(ReaderMagnifier target, PageSnapshot<Map<Integer, Bitmap>> snapshot) {
-        int count = (snapshot.left >= 0 ? 1 : 0) + (snapshot.right >= 0 ? 1 : 0);
-        if (count == 0) return;
-        int[] size = MagnifierResolution.choose(book.rasterWidth(), book.rasterHeight(), count);
-        if (size == null) return;
-        final int token = generation.get(), ticket = magnifierGeneration.incrementAndGet();
-        final String profile = pageProfile();
-        final PageLayout.Settings pageSettings = loadPageSettings(profile);
-        final PdfPageSections.Settings sections = loadPdfSections(profile);
-        final PdfImageFilter.Settings filter = PdfFilterPreferences.load(preferences, sourceKey);
-        final int[] indexes = {snapshot.left, snapshot.right};
-        final boolean text = documentFormat.reflowable();
-        final java.util.function.BooleanSupplier active = () -> generation.get() == token && magnifierGeneration.get() == ticket;
+    private void loadMagnifierTile(int token, Map<Integer, PdfDetail> pdfPages, MagnifierTile tile, BooleanSupplier wanted, Consumer<Bitmap> completion) {
+        final BooleanSupplier active = () -> wanted.getAsBoolean() && generation.get() == token;
         worker.execute(() -> {
-            if (!active.getAsBoolean() || (text ? reflowSession == null : session == null)) return;
-            Map<Integer, Bitmap> result = new HashMap<>();
+            Bitmap result = null;
             try {
-                for (int index : indexes) {
-                    if (index < 0) continue;
-                    if (!active.getAsBoolean()) { recycle(result); return; }
-                    result.put(index, text ? reflowSession.render(index, size[0], size[1], active) :
-                            session.render(index, size[0], size[1], pageSettings, sections, filter, active));
+                if (active.getAsBoolean()) {
+                    if (pdfPages == null) result = reflowSession.renderTile(tile, active);
+                    else result = session.renderTile(tile, pdfPages.get(tile.page), active);
                 }
-                if (!active.getAsBoolean()) { recycle(result); return; }
-                runOnUiThread(() -> {
-                    if (!active.getAsBoolean() || magnifier != target || isDestroyed()) recycle(result);
-                    else target.setEnhancedPages(result);
-                });
-            } catch (Exception | OutOfMemoryError error) { recycle(result); }
+            } catch (Exception | OutOfMemoryError error) {
+                if (active.getAsBoolean()) android.util.Log.w("FoldReader", "Could not render document detail", error);
+            }
+            Bitmap image = result;
+            runOnUiThread(() -> {
+                if (active.getAsBoolean()) completion.accept(image);
+                else { if (image != null) image.recycle(); completion.accept(null); }
+            });
         });
     }
     private void addTrackballSlider(LinearLayout parent, String label, String hint, int initial, java.util.function.IntConsumer save) {
@@ -1035,13 +1021,14 @@ public final class MainActivity extends Activity {
             if (generation.get() != token || session == null) return;
             Map<Integer, Bitmap> result = new HashMap<>();
             Map<Integer, PageBody> bodies = new HashMap<>();
+            Map<Integer, PdfDetail> details = new HashMap<>();
             try {
                 float measuredAspect = 0;
                 for (int page = first; page <= last; page++) {
                     if (generation.get() != token) { recycle(result); return; }
                     PdfSession.RenderedPage rendered = session.renderPage(page, width, height, pageSettings, sections, filter, () -> generation.get() == token);
                     if (page == aspectPage) measuredAspect = SplitViewport.pageRatio(pageSettings.ratio, sections.enabled, rendered.contentRatio);
-                    result.put(page, rendered.image); bodies.put(page, rendered.body);
+                    result.put(page, rendered.image); bodies.put(page, rendered.body); details.put(page, rendered.detail);
                 }
                 final float resultAspect = measuredAspect;
                 runOnUiThread(() -> {
@@ -1068,6 +1055,7 @@ public final class MainActivity extends Activity {
                             return;
                         }
                     }
+                    displayedDetailLoader = (tile, wanted, done) -> loadMagnifierTile(token, details, tile, wanted, done);
                     readyGate.await(token); book.setPages(result, bodies); finishReadyFrame();
                 });
             } catch (Exception | OutOfMemoryError error) {
@@ -1123,6 +1111,7 @@ public final class MainActivity extends Activity {
                             blankPaper.eraseColor(paper); result.put(-1, blankPaper);
                             runOnUiThread(() -> {
                                 if (generation.get() != token || isDestroyed()) { recycle(result); return; }
+                                displayedDetailLoader = (tile, wanted, done) -> loadMagnifierTile(token, null, tile, wanted, done);
                                 readyGate.await(token); book.setPages(result); finishReadyFrame();
                             });
                         } catch (Exception | OutOfMemoryError error) { recycle(result); reflowError(token); }

@@ -31,6 +31,11 @@ public final class ReflowSessionTests {
             Bitmap last = session.render(2, 200, 80, () -> true);
             yes(Canvas.last.scaleX == 2 && Canvas.last.scaleY == 2 && Canvas.last.bottom == 15 && Canvas.last.translateY == -55);
             last.recycle();
+            MagnifierTile region = new MagnifierTile(2, 1200, 480, 384, 384);
+            Bitmap detail = session.renderTile(region, () -> true);
+            yes(detail.width == 384 && detail.height == 96 && detail.color == 0xfff5ebd6);
+            yes(Canvas.last.scaleX == 12 && Canvas.last.scaleY == 12 && Canvas.last.tileX == -384 && Canvas.last.tileY == -384);
+            yes(Canvas.last.bottom == 15 && Canvas.last.translateY == -55); detail.recycle();
             int[] smaller = session.configure(100, 30, 12, 5, 0xffeeeeee, 0xff222222, "sans-serif", 1.65f, () -> true);
             yes(Arrays.equals(smaller, new int[] {0,4,8,12}) && ReflowPages.pageForOffset(smaller, 6) == 1);
             yes(TextPaint.last.typeface.family.equals("sans-serif") && StaticLayout.Builder.spacing == 1.65f);

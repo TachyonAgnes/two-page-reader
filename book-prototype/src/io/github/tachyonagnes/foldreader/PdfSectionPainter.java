@@ -31,18 +31,19 @@ final class PdfSectionPainter {
         PdfPageSections.Plan plan = PdfPageSections.plan(correctedWidth, source.height(), destination.width(), destination.height(), settings);
         Paint fill = new Paint(); fill.setColor(background); canvas.drawRect(destination, fill);
         Paint filtered = new Paint(Paint.FILTER_BITMAP_FLAG);
-        int x = destination.left + plan.left;
-        copy(canvas, bitmap, source.left, source.top + plan.sourceHeaderStart, source.right, source.top + plan.sourceHeaderEnd,
-                x, destination.top, plan.width, plan.headerHeight, filtered);
-        copy(canvas, bitmap, source.left, source.top + plan.sourceBodyStart, source.right, source.top + plan.sourceBodyEnd,
-                x, destination.top + plan.bodyTop, plan.width, plan.bodyHeight, filtered);
-        copy(canvas, bitmap, source.left, source.top + plan.sourceFooterStart, source.right, source.top + plan.sourceFooterEnd,
-                x, destination.top + plan.footerTop, plan.width, plan.footerHeight, filtered);
+        slices(source, destination, plan, (src, dst) -> canvas.drawBitmap(bitmap, src, dst, filtered));
         return plan;
     }
-    private static void copy(Canvas canvas, Bitmap image, int l, int t, int r, int b, int x, int y, int width, int height, Paint paint) {
-        if (b <= t || height <= 0) return;
-        canvas.drawBitmap(image, new Rect(l, t, r, b), new Rect(x, y, x + width, y + height), paint);
+    interface SliceConsumer { void accept(Rect source, Rect destination); }
+    static void slices(Rect source, Rect destination, PdfPageSections.Plan plan, SliceConsumer consumer) {
+        int x = destination.left + plan.left;
+        slice(source, plan.sourceHeaderStart, plan.sourceHeaderEnd, x, destination.top, plan.width, plan.headerHeight, consumer);
+        slice(source, plan.sourceBodyStart, plan.sourceBodyEnd, x, destination.top + plan.bodyTop, plan.width, plan.bodyHeight, consumer);
+        slice(source, plan.sourceFooterStart, plan.sourceFooterEnd, x, destination.top + plan.footerTop, plan.width, plan.footerHeight, consumer);
+    }
+    private static void slice(Rect source, int start, int end, int x, int y, int width, int height, SliceConsumer consumer) {
+        if (end > start && height > 0) consumer.accept(new Rect(source.left, source.top + start, source.right, source.top + end),
+                new Rect(x, y, x + width, y + height));
     }
     private static void checkSource(Bitmap image, Rect rect) {
         if (image == null || rect == null || rect.left < 0 || rect.top < 0 || rect.right > image.getWidth() || rect.bottom > image.getHeight() || rect.width() < 1 || rect.height() < 1)

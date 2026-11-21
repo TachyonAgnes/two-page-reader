@@ -6,12 +6,18 @@ import android.os.ParcelFileDescriptor;
 import java.io.IOException;
 /** Synthetic raster fixture; no real PDF decoder or Android graphics behavior is simulated. */
 public class PdfRenderer implements java.io.Closeable {
-    public static Bitmap fixture;
+    public static Bitmap fixture, secondFixture;
+    public int open;
+    public static int opened;
     public PdfRenderer(ParcelFileDescriptor descriptor) throws IOException { }
-    public int getPageCount() { return 1; }
-    public Page openPage(int index) { if (index != 0) throw new IllegalArgumentException(); return new Page(fixture); }
-    public void close() { }
-    public static class Page implements java.io.Closeable {
+    public int getPageCount() { return secondFixture == null ? 1 : 2; }
+    public Page openPage(int index) {
+        if (open != 0 || index < 0 || index >= getPageCount()) throw new IllegalArgumentException();
+        open++; opened++;
+        return new Page(index == 0 ? fixture : secondFixture);
+    }
+    public void close() { if (open != 0) throw new IllegalStateException("A page is still open"); }
+    public class Page implements java.io.Closeable {
         public static final int RENDER_MODE_FOR_DISPLAY = 1;
         private final Bitmap image;
         Page(Bitmap image) { this.image = image; }
@@ -26,6 +32,6 @@ public class PdfRenderer implements java.io.Closeable {
                     target.setPixel(x, y, image.getPixel(sourceX, sourceY));
             }
         }
-        public void close() { }
+        public void close() { open--; }
     }
 }

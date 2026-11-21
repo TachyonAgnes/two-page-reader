@@ -7,7 +7,7 @@ $platformJar = Join-Path $SdkRoot 'platforms/android-35/android.jar'
 $stubBuild = Join-Path $testBuild 'platform'
 $classBuild = Join-Path $testBuild 'classes'
 New-Item -ItemType Directory -Force -Path $stubBuild,$classBuild | Out-Null
-$appSources = @('PdfImageFilter.java','PdfFilterPainter.java','PdfPageSections.java','PdfSectionPainter.java','PageLayout.java','PageBody.java','MagnifierTarget.java','PdfSession.java','PdfThumbnailSession.java') | ForEach-Object { Join-Path $PSScriptRoot ('src/io/github/tachyonagnes/foldreader/' + $_) }
+$appSources = @('PdfImageFilter.java','PdfFilterPainter.java','PdfPageSections.java','PdfSectionPainter.java','PageLayout.java','PageBody.java','MagnifierTarget.java','PdfSession.java','MagnifierTile.java','PdfDetail.java','PdfThumbnailSession.java') | ForEach-Object { Join-Path $PSScriptRoot ('src/io/github/tachyonagnes/foldreader/' + $_) }
 & (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -cp $platformJar -d $classBuild @appSources
 if ($LASTEXITCODE -ne 0) { throw 'PDF filter compilation failed' }
 $stubSources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tests/sections-platform'),(Join-Path $PSScriptRoot 'tests/pdfsession-platform') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)

@@ -49,7 +49,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private boolean atReadingEdge;
     private boolean previousSideLayout;
     private float readingStart, readingEnd;
-    private MagnifierPages<Bitmap> pages;
+    private final MagnifierTiles<Bitmap> tiles;
+    private int leftPaper, rightPaper;
     private int bookLeft, bookTop, bookWidth, bookHeight, safeLeft, safeTop, safeRight, safeBottom;
     private int bookCutoutTop, bookCutoutBottom;
     private boolean closed;
@@ -69,7 +70,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                     int bookLeft, int bookTop, int bookWidth, int bookHeight,
                     int safeLeft, int safeTop, int safeRight, int safeBottom, int bookCutoutTop, int bookCutoutBottom,
                     float targetX, float targetY, Runnable onClose, Runnable onSplitChanged, ReaderFeedback feedback, BookView book,
-                    java.util.function.DoubleSupplier contentRatio, int rootWidth, int rootHeight) {
+                    java.util.function.DoubleSupplier contentRatio, int rootWidth, int rootHeight, MagnifierTiles.Loader<Bitmap> loader) {
         super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot; this.onSplitChanged = onSplitChanged;
         this.feedback = feedback;
         this.book = book; this.contentRatio = contentRatio;
@@ -78,7 +79,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         heightProfile = SplitViewport.screenProfile(rootWidth, rootHeight);
         if (positionMode != LensGeometry.FLOATING) preferredHeight = heightForProfile(heightProfile, rootWidth, rootHeight, bookCutoutTop, bookCutoutBottom);
         committedMode = positionMode; committedHeight = preferredHeight;
-        pages = new MagnifierPages<>(snapshot, Bitmap::recycle);
+        tiles = new MagnifierTiles<>(loader, Bitmap::recycle, this::invalidateImage);
         this.bookLeft = bookLeft; this.bookTop = bookTop; this.bookWidth = bookWidth; this.bookHeight = bookHeight;
         this.safeLeft = safeLeft; this.safeTop = safeTop; this.safeRight = safeRight; this.safeBottom = safeBottom;
         this.bookCutoutTop = bookCutoutTop; this.bookCutoutBottom = bookCutoutBottom;
@@ -250,14 +251,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         layoutLens();
     }
     /** Takes ownership of the replacement snapshot. */
-    boolean replaceSnapshot(PageSnapshot<Map<Integer, Bitmap>> value) {
+    boolean replaceSnapshot(PageSnapshot<Map<Integer, Bitmap>> value, MagnifierTiles.Loader<Bitmap> loader) {
         if (closed) { value.close(); return false; }
-        MagnifierPages<Bitmap> replacement;
-        try { replacement = new MagnifierPages<>(value, Bitmap::recycle); }
-        catch (RuntimeException | OutOfMemoryError error) { value.close(); return false; }
         if (value.left != turnLeft || value.right != turnRight) turnDirection = 0;
         if (value.left != snapshot.left || value.right != snapshot.right) splitControls.stopReading();
-        MagnifierPages<Bitmap> old = pages; pages = replacement; snapshot = value; updatePaper(); layoutLens(); old.close(); return true;
+        PageSnapshot<Map<Integer, Bitmap>> old = snapshot;
+        tiles.use(loader);
+        snapshot = value; updatePaper(); layoutLens(); old.close(); return true;
     }
     private void updatePaper() {
         // Sample the book's displayed bitmaps after filtering, once per snapshot, outside the scrolling loop.
@@ -265,13 +265,16 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         if (left == null) left = right;
         if (right == null) right = left;
         int leftColor = paperColor(left);
-        splitControls.setPaper(leftColor, right == left ? leftColor : paperColor(right));
+        int rightColor = right == left ? leftColor : paperColor(right);
+        splitControls.setPaper(leftColor, rightColor);
+        int blank = snapshot.pages().containsKey(-1) ? snapshot.pages().get(-1).getPixel(0, 0) : 0x55ffffff;
+        leftPaper = snapshot.left < 0 ? blank : leftColor;
+        rightPaper = snapshot.right < 0 ? blank : rightColor;
     }
     private int paperColor(Bitmap bitmap) {
         return bitmap == null ? ui.surface : PdfSectionPainter.sampleBackground(bitmap, new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight()));
     }
-    void setEnhancedPages(Map<Integer, Bitmap> value) { pages.replace(value); if (!closed) invalidateImage(); }
-    @Override public void close() { if (!closed) { closed = true; splitControls.stopReading(); if (sizeDialog != null) sizeDialog.dismiss(); pages.close(); } }
+    @Override public void close() { if (!closed) { closed = true; splitControls.stopReading(); if (sizeDialog != null) sizeDialog.dismiss(); tiles.close(); snapshot.close(); } }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         // A view restored directly into fixed mode must measure its display and marker on the first pass.
         if (!closed) configureChildren(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
@@ -649,9 +652,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             @Override public void click() { handle.performClick(); }
         });
     }
-    private void drawSource(Canvas canvas, Paint paint) {
-        MagnifierPainter.draw(canvas, paint, ui.ground, activeZoom, source.left - bookLeft, source.top - bookTop,
-                bookWidth, bookHeight, snapshot.single, snapshot.ratio, snapshot.left, snapshot.right, pages::page);
+    private void drawSource(Canvas canvas, Paint paint, int width, int height) {
+        MagnifierPainter.draw(canvas, paint, ui.ground, width, height, activeZoom, source.left - bookLeft, source.top - bookTop,
+                bookWidth, bookHeight, snapshot.single, snapshot.ratio, snapshot.left, snapshot.right, leftPaper, rightPaper, tiles);
     }
     /** The entire fixed band is the output surface. Its origin maps to the marked rectangle's top-left. */
     private final class FixedDisplay extends View {
@@ -674,7 +677,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             if (closed || source == null) return;
             canvas.save();
             canvas.clipRect(0, 0, getWidth(), getHeight());
-            drawSource(canvas, paint);
+            drawSource(canvas, paint, getWidth(), getHeight());
             canvas.restore();
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
@@ -716,7 +719,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             float radius = Math.min(ui.dp(14), Math.min(outline.width(), outline.height()) / 2f);
             canvas.save();
             clip.reset(); clip.addRoundRect(outline, radius, radius, Path.Direction.CW); canvas.clipPath(clip);
-            drawSource(canvas, paint);
+            drawSource(canvas, paint, getWidth(), getHeight());
             canvas.restore();
             paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(ui.dp(2)); paint.setColor(ui.primary); canvas.drawRoundRect(outline, radius, radius, paint);
             paint.setAlpha(150); float shortGap = ui.dp(5), arm = ui.dp(10);

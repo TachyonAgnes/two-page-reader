@@ -92,9 +92,53 @@ public final class PdfSessionFilterTests {
                 try { thumbnail.render(0, 10, 20, () -> checks[0]++ == 0); } catch (CancellationException expected) { previewCancelled = true; }
                 yes(previewCancelled && Bitmap.lastCreated.recycled);
             }
+            documentTiles(session, full, normal);
             yes(cache.exists()); // The preview never owns or deletes the active document.
         }
         yes(!cache.exists());
-        System.out.println("PASS " + checks + " PdfSession render-order, unchanged original and filtered gap/letterbox checks");
+        System.out.println("PASS " + checks + " PDF page, document-detail, filter and section checks");
+    }
+    private static void documentTiles(PdfSession session, PageLayout.Settings full, PdfPageSections.Settings normal) {
+        // A 4:1 reduction samples only dark stripes. The white ones must survive in the lens.
+        Bitmap original = new Bitmap(832, 144);
+        for (int y = 0; y < 144; y++) for (int x = 0; x < 832; x++)
+            original.setPixel(x, y, (x & 1) == 0 ? 0xff223344 : 0xffffffff);
+        PdfRenderer.fixture = original;
+        PdfSession.RenderedPage base = session.renderPage(0, 208, 36, full, normal, PdfImageFilter.defaults(), () -> true);
+        MagnifierTile middle = new MagnifierTile(0, 832, 144, 384, 0);
+        Bitmap detail = session.renderTile(middle, base.detail, () -> true);
+        yes(base.image.getPixel(96, 4) == base.image.getPixel(97, 4));
+        yes(detail.getPixel(0, 16) == 0xff223344 && detail.getPixel(1, 16) == 0xffffffff);
+        base.image.recycle(); detail.recycle();
+
+        // Different local paper tones and a high-frequency edge at the boundary of two tiles.
+        for (int y = 0; y < 144; y++) for (int x = 0; x < 832; x++)
+            original.setPixel(x, y, x > 600 ? 0xffdbceb5 : (x + y) % 13 == 0 ? 0xff342b2a : 0xff8e7982);
+        PdfImageFilter.Settings color = new PdfImageFilter.Settings(1, 23, 6, 110, 140);
+        base = session.renderPage(0, 208, 36, full, normal, color, () -> true);
+        Bitmap reference = session.render(0, 832, 144, full, normal, color, () -> true);
+        int opens = PdfRenderer.opened;
+        for (int left = 0; left < 832; left += MagnifierTile.EDGE) {
+            detail = session.renderTile(new MagnifierTile(0, 832, 144, left, 0), base.detail, () -> true);
+            for (int y = 0; y < detail.getHeight(); y++) for (int x = 0; x < detail.getWidth(); x++)
+                yes(detail.getPixel(x, y) == reference.getPixel(left + x, y));
+            detail.recycle();
+        }
+        yes(PdfRenderer.opened == opens + 1);
+        base.image.recycle(); reference.recycle();
+
+        // Compare every placed slice and the untouched paper gaps after asymmetric mirrored crop.
+        PdfRenderer.secondFixture = original;
+        PageLayout.Settings crop = new PageLayout.Settings(2, 0, .125f, 0, .25f, 0, true).withScanWidth(.5f);
+        PdfPageSections.Settings sections = new PdfPageSections.Settings(true, .25f, .25f, .5f, .5f);
+        PdfImageFilter.Settings gray = new PdfImageFilter.Settings(2, 0, 4, 40, 0);
+        for (int index = 0; index < 2; index++) {
+            base = session.renderPage(index, 260, 240, crop, sections, gray, () -> true);
+            detail = session.renderTile(new MagnifierTile(index, 260, 240, 0, 0), base.detail, () -> true);
+            for (int y = 0; y < 240; y++) for (int x = 0; x < 260; x++)
+                yes(detail.getPixel(x, y) == base.image.getPixel(x, y));
+            base.image.recycle(); detail.recycle();
+        }
+        PdfRenderer.secondFixture = null;
     }
 }

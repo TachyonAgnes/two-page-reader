@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.57 document-rendered magnifier (2026-11-22)
+
+Installed both v0.1.56 and v0.1.57 on the same Android 15 emulator at 1240 × 1124. A two-page PDF contained vector microprint on the first page and an embedded 1200 × 2400 scan on the second. With single-page reading and a bottom magnifier, the same half-page target filled a 1240 px output at about 6.7×. In the scanned line pattern, with the same grayscale filter and reading position, the fifth and ninety-fifth percentile luminance levels measured 144 and 234 in the previous APK and 25 and 247 in this APK. The neighboring text also showed separated letter strokes. This comparison measures this fixture at this setting.
+
+Changing the book filter while the magnifier was open changed its scanned paper from RGB (235,217,189) to (247,247,247). On the two-page spread a floating lens centered on the spine drew both document pages. An imported Markdown file showed matching lines with different weights and italics in the floating lens, including after a turn. The PDF tile tests compare original-source detail, sharpening across tile boundaries, page-level filter calibration, mirrored crops, corrected scan width and the three section placements. Text tests cover clipped glyph-layout transforms. Cache tests exercise cancellation, replacement sources, retries and closing during a render. Physical Find N5 performance remains unmeasured.
+
 ## v0.1.56 single-page spread magnifier (2026-11-22)
 
 Host tests cover the actual PDF raster content bounds with crop, scan-width correction and split header/footer geometry, both half-page positions, forward/back reading anchors, outward turn sides, and pixel-level magnifier rendering without simulated side padding. Existing dual-page geometry and gesture tests passed. No Android device or emulator was connected; real PDF appearance, grip interactions, resize/rotation transitions and touch routing still require device verification.

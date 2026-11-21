@@ -33,7 +33,13 @@ public final class PdfImageFilter {
             throw new IllegalArgumentException("Invalid filter image");
         if (!settings.enabled()) return;
         if (active == null || !active.getAsBoolean()) throw new CancellationException("PDF filter cancelled");
-        int paper = settings.neutralize == 0 ? 0xffffffff : paperColor(pixels, width, height);
+        applyWithPaper(pixels, width, height, settings, referencePaper(pixels, width, height, settings), active);
+    }
+    static int referencePaper(int[] pixels, int width, int height, Settings settings) {
+        return settings.neutralize == 0 ? 0xffffffff : paperColor(pixels, width, height);
+    }
+    /** Regional renders use the same unfiltered white point as the complete cropped page. */
+    static void applyWithPaper(int[] pixels, int width, int height, Settings settings, int paper, BooleanSupplier active) {
         int paperLight = luminance(paper), strength = settings.neutralize;
         int[] red = new int[256], green = new int[256], blue = new int[256];
         float factor = 1f + settings.contrast / 100f;

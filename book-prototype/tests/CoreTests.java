@@ -232,19 +232,39 @@ public final class CoreTests {
         yes(snapshot.leftBody == body && snapshot.rightBody == PageBody.FULL);
         pages.close(); eq(0, retired.get()); yes("spread".equals(snapshot.pages())); eq(1, snapshot.left); eq(2, snapshot.right);
         snapshot.close(); snapshot.close(); eq(1, retired.get());
-        java.util.Map<Integer, String> baseMap = new java.util.HashMap<>(); baseMap.put(1, "base"); baseMap.put(-1, "themed blank");
-        SharedResource<java.util.Map<Integer, String>> base = new SharedResource<>(baseMap, ignored -> retired.incrementAndGet());
-        PageSnapshot<java.util.Map<Integer, String>> baseSnapshot = new PageSnapshot<>(base, 1, -1, false, 0, PageBody.FULL, PageBody.FULL); base.close();
-        MagnifierPages<String> cache = new MagnifierPages<>(baseSnapshot, ignored -> retired.incrementAndGet());
-        yes("base".equals(cache.page(1)) && "themed blank".equals(cache.page(-1))); java.util.Map<Integer, String> hi = new java.util.HashMap<>(); hi.put(1, "detail"); cache.replace(hi);
-        yes("detail".equals(cache.page(1))); cache.close(); cache.close(); eq(3, retired.get());
-        java.util.Map<Integer, String> late = new java.util.HashMap<>(); late.put(1, "late"); cache.replace(late); eq(4, retired.get());
-        for (int pagesCount : new int[] {1, 2}) for (int[] size : new int[][] {{1200, 1800}, {600, 1000}, {1200, 800}}) {
-            int[] detailSize = MagnifierResolution.choose(size[0], size[1], pagesCount); yes(detailSize != null);
-            yes(detailSize[0] > size[0] && detailSize[1] > size[1]);
-            yes(detailSize[0] <= 1800 && detailSize[1] <= 2700 && (long)detailSize[0] * detailSize[1] * pagesCount <= 8_000_000L);
+        tileRequests();
+    }
+    private static void tileRequests() {
+        class Loader implements MagnifierTiles.Loader<String> {
+            MagnifierTile requested;
+            java.util.function.BooleanSupplier active;
+            java.util.function.Consumer<String> finish;
+            public void load(MagnifierTile tile, java.util.function.BooleanSupplier valid, java.util.function.Consumer<String> done) {
+                requested = tile; active = valid; finish = done;
+            }
         }
-        yes(MagnifierResolution.choose(1800, 2700, 2) == null);
+        Loader loader = new Loader(), newBook = new Loader();
+        java.util.List<String> retired = new java.util.ArrayList<>();
+        MagnifierTiles<String> cache = new MagnifierTiles<>(loader, retired::add, () -> {});
+        MagnifierTile left = new MagnifierTile(3, 9600, 12000, 0, 0), right = new MagnifierTile(3, 9600, 12000, 384, 0);
+        java.util.Set<MagnifierTile> none = java.util.Collections.emptySet();
+        cache.request(new java.util.LinkedHashSet<>(java.util.Collections.singleton(left)), java.util.Collections.singleton(right));
+        yes(loader.requested.equals(left)); eq(384, left.width); eq(384, left.height);
+        cache.request(new java.util.LinkedHashSet<>(java.util.Collections.singleton(right)), none);
+        yes(!loader.active.getAsBoolean()); loader.finish.accept("old position");
+        yes(retired.contains("old position") && loader.requested.equals(right));
+        loader.finish.accept("sharp"); yes("sharp".equals(cache.image(right)) && cache.image(left) == null);
+        cache.request(new java.util.LinkedHashSet<>(java.util.Arrays.asList(right, left)), none);
+        cache.use(newBook); yes(!loader.active.getAsBoolean() && retired.contains("sharp"));
+        cache.request(new java.util.LinkedHashSet<>(java.util.Collections.singleton(left)), none);
+        loader.finish.accept("old settings"); yes(retired.contains("old settings") && newBook.requested.equals(left));
+        java.util.function.Consumer<String> firstTry = newBook.finish; firstTry.accept(null);
+        yes(newBook.finish != firstTry); newBook.finish.accept("recovered");
+        cache.resolution(14400, 18000);
+        yes(cache.previousLevel().iterator().next().getValue().equals("recovered"));
+        MagnifierTile zoomed = new MagnifierTile(3, 14400, 18000, 0, 0);
+        cache.request(java.util.Collections.singleton(zoomed), none);
+        cache.close(); newBook.finish.accept("after close"); cache.close(); eq(5, retired.size());
     }
     private static void pairingTests() {
         for (int count = 1; count <= 12; count++) for (boolean firstPageRight : new boolean[] {true, false}) {

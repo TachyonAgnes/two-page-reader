@@ -20,6 +20,8 @@ import java.util.function.BooleanSupplier;
 public final class PdfSession implements Closeable {
     private final PdfRenderer renderer;
     private final File cachedFile;
+    private PdfRenderer.Page detailPage;
+    private int detailIndex = -1;
     private final Map<Integer, PageLayout.Bounds> crops = new LinkedHashMap<Integer, PageLayout.Bounds>(32, .75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Integer, PageLayout.Bounds> entry) { return size() > 128; }
     };
@@ -39,9 +41,22 @@ public final class PdfSession implements Closeable {
         final Bitmap image;
         final PageBody body;
         final float contentRatio;
-        RenderedPage(Bitmap image, PageBody body, float contentRatio) {
-            this.image = image; this.body = body; this.contentRatio = contentRatio;
+        final PdfDetail detail;
+        RenderedPage(Bitmap image, PageBody body, float contentRatio, PdfDetail detail) {
+            this.image = image; this.body = body; this.contentRatio = contentRatio; this.detail = detail;
         }
+    }
+    Bitmap renderTile(MagnifierTile tile, PdfDetail detail, BooleanSupplier active) {
+        if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
+        if (detailIndex != tile.page) {
+            releaseDetailPage();
+            detailPage = renderer.openPage(tile.page); detailIndex = tile.page;
+        }
+        // Adjacent tiles of a scan reuse PDFium's open page and decoded resources.
+        return detail.render(detailPage, tile, active);
+    }
+    void releaseDetailPage() {
+        if (detailPage != null) { detailPage.close(); detailPage = null; detailIndex = -1; }
     }
     private Bitmap probe(PdfRenderer.Page page) {
         float scale = 1600f / Math.max(page.getWidth(), page.getHeight());
@@ -58,6 +73,7 @@ public final class PdfSession implements Closeable {
         return PageLayout.detect(pixels, bitmap.getWidth(), bitmap.getHeight());
     }
     public Preview preview(int index) {
+        releaseDetailPage();
         try (PdfRenderer.Page page = renderer.openPage(index)) {
             Bitmap bitmap = probe(page);
             try {
@@ -72,9 +88,11 @@ public final class PdfSession implements Closeable {
     }
     /** The body coordinates describe this exact raster, including crop, trim and section gaps. */
     RenderedPage renderPage(int index, int width, int height, PageLayout.Settings settings, PdfPageSections.Settings sections, PdfImageFilter.Settings filter, BooleanSupplier active) {
+        releaseDetailPage();
         Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         image.eraseColor(Color.WHITE);
         PageBody body = PageBody.FULL;
+        PdfDetail detail;
         float contentRatio;
         try (PdfRenderer.Page page = renderer.openPage(index)) {
             PageLayout.Bounds detected = PageLayout.FULL;
@@ -106,32 +124,41 @@ public final class PdfSession implements Closeable {
                 // Clip to the selected region so manually excluded content cannot bleed into letterboxing.
                 Rect clip = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
                 page.render(image, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                detail = new PdfDetail(width, height, Color.WHITE, filter, Color.WHITE);
+                detail.addPage(clip, scaleX, scale, fit[2], fit[3]);
             } else {
                 // One PDF render, then reposition its three raster slices without rerendering during a turn.
                 Bitmap content = Bitmap.createBitmap(cropW, cropH, Bitmap.Config.ARGB_8888);
                 try {
                     content.eraseColor(Color.WHITE);
-                    transform.postTranslate(-crop.left * page.getWidth() * scaleX, -crop.top * page.getHeight() * scale);
+                    float dx = -crop.left * page.getWidth() * scaleX, dy = -crop.top * page.getHeight() * scale;
+                    transform.postTranslate(dx, dy);
                     page.render(content, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
                     Rect source = new Rect(0, 0, cropW, cropH);
                     // Filter the page first, then sample its resulting paper color for any added area.
-                    PdfFilterPainter.apply(content, source, filter, active);
+                    int referencePaper = PdfFilterPainter.apply(content, source, filter, active);
                     int color = PdfSectionPainter.sampleBackground(content, source);
+                    detail = new PdfDetail(width, height, color, filter, referencePaper);
                     if (sections.enabled) {
-                        PdfPageSections.Plan plan = PdfSectionPainter.draw(new Canvas(image), content, source, new Rect(0, 0, width, height), sections, color);
+                        Rect destination = new Rect(0, 0, width, height);
+                        PdfPageSections.Plan plan = PdfSectionPainter.draw(new Canvas(image), content, source, destination, sections, color);
+                        final float sx = scaleX, sy = scale;
+                        PdfSectionPainter.slices(source, destination, plan,
+                                (src, dst) -> detail.addSlice(src, dst, sx, sy, dx, dy, source.height()));
                         float bodyTop = plan.bodyTop / (float)height, bodyBottom = (plan.bodyTop + plan.bodyHeight) / (float)height;
                         body = new PageBody(bodyTop, bodyBottom, plan.left / (float)width, (plan.left + plan.width) / (float)width, bodyTop, bodyBottom);
                     } else {
                         image.eraseColor(color);
                         Rect destination = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
                         new Canvas(image).drawBitmap(content, source, destination, new Paint(Paint.FILTER_BITMAP_FLAG));
+                        detail.addSlice(source, destination, scaleX, scale, dx, dy, source.height());
                     }
                 } finally { content.recycle(); }
             }
         } catch (RuntimeException | OutOfMemoryError error) { image.recycle(); throw error; }
-        return new RenderedPage(image, body, contentRatio);
+        return new RenderedPage(image, body, contentRatio, detail);
     }
     @Override public void close() {
-        try { renderer.close(); } finally { cachedFile.delete(); }
+        try { releaseDetailPage(); renderer.close(); } finally { cachedFile.delete(); }
     }
 }

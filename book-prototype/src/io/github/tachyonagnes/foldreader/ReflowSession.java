@@ -72,12 +72,20 @@ final class ReflowSession implements Closeable {
         this.paper = paper; this.ink = ink; startLines = lines; offsets = nextOffsets; return offsets;
     }
     Bitmap render(int page, int targetWidth, int targetHeight, BooleanSupplier active) throws IOException {
+        return renderRegion(page, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, active);
+    }
+    Bitmap renderTile(MagnifierTile tile, BooleanSupplier active) throws IOException {
+        return renderRegion(tile.page, tile.pageWidth, tile.pageHeight, tile.left, tile.top, tile.width, tile.height, active);
+    }
+    private Bitmap renderRegion(int page, int pageWidth, int pageHeight, int left, int top,
+                                int targetWidth, int targetHeight, BooleanSupplier active) throws IOException {
         if (layout == null || page < 0 || page >= startLines.length) throw new IOException("文字书页尚未准备完成");
         if (!active.getAsBoolean()) throw new InterruptedIOException("阅读内容已更换");
         Bitmap image = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888);
         try {
             image.eraseColor(paper); Canvas canvas = new Canvas(image);
-            canvas.scale(targetWidth / (float)width, targetHeight / (float)height);
+            canvas.translate(-left, -top);
+            canvas.scale(pageWidth / (float)width, pageHeight / (float)height);
             int endLine = page + 1 < startLines.length ? startLines[page + 1] : layout.getLineCount();
             int pageBottom = inset + layout.getLineTop(endLine) - layout.getLineTop(startLines[page]);
             canvas.clipRect(inset, inset, width - inset, Math.min(height - inset, pageBottom));
