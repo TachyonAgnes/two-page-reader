@@ -1,107 +1,104 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.tachyonagnes.foldreader;
 
-/** Converts a conservative Markdown subset to the tags Android's Html reader understands. */
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import org.commonmark.Extension;
+import org.commonmark.ext.gfm.strikethrough.Strikethrough;
+import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
+import org.commonmark.ext.gfm.tables.TableCell;
+import org.commonmark.ext.gfm.tables.TableRow;
+import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.ext.task.list.items.TaskListItemMarker;
+import org.commonmark.ext.task.list.items.TaskListItemsExtension;
+import org.commonmark.node.*;
+import org.commonmark.parser.Parser;
+
+/** CommonMark rendered with the subset of HTML that Android's text renderer understands. */
 final class MarkdownHtml {
+    private static final java.util.List<Extension> EXTENSIONS = Arrays.asList(
+            TablesExtension.create(), StrikethroughExtension.create(), TaskListItemsExtension.create());
+    private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
     private MarkdownHtml() { }
 
     static String convert(String source) {
-        StringBuilder html = new StringBuilder(), paragraph = new StringBuilder();
-        String[] lines = source.split("\n", -1);
-        boolean code = false; char fence = 0; int fenceLength = 0;
-        for (String line : lines) {
-            String trimmed = line.trim();
-            int run = fenceRun(trimmed);
-            if (code) {
-                if (run >= fenceLength && trimmed.charAt(0) == fence && trimmed.substring(run).trim().isEmpty()) {
-                    html.append("</pre>"); code = false;
-                } else html.append(escape(line)).append('\n');
-                continue;
-            }
-            if (run >= 3) {
-                flush(html, paragraph); code = true; fence = trimmed.charAt(0); fenceLength = run;
-                html.append("<pre>"); continue;
-            }
-            if (trimmed.isEmpty()) { flush(html, paragraph); continue; }
-            int heading = headingLength(line);
-            if (heading > 0) {
-                flush(html, paragraph);
-                html.append("<h").append(heading).append('>').append(inline(line.substring(heading).trim()))
-                        .append("</h").append(heading).append('>');
-                continue;
-            }
-            if (trimmed.startsWith(">") && (trimmed.length() == 1 || Character.isWhitespace(trimmed.charAt(1)))) {
-                flush(html, paragraph);
-                html.append("<blockquote>").append(inline(trimmed.substring(1).trim())).append("</blockquote>");
-                continue;
-            }
-            int item = listPrefix(trimmed);
-            if (item > 0) {
-                flush(html, paragraph);
-                String marker = Character.isDigit(trimmed.charAt(0)) ? escape(trimmed.substring(0, item).trim()) : "•";
-                html.append("<p>").append(marker).append(' ').append(inline(trimmed.substring(item).trim())).append("</p>");
-                continue;
-            }
-            if (paragraph.length() > 0) paragraph.append(' ');
-            paragraph.append(trimmed);
-        }
-        flush(html, paragraph);
-        if (code) html.append("</pre>");
-        return html.toString();
+        Render render = new Render(); PARSER.parse(source).accept(render); return render.html.toString();
     }
 
-    private static void flush(StringBuilder html, StringBuilder paragraph) {
-        if (paragraph.length() == 0) return;
-        html.append("<p>").append(inline(paragraph.toString())).append("</p>");
-        paragraph.setLength(0);
-    }
-    private static int fenceRun(String text) {
-        if (text.isEmpty() || (text.charAt(0) != '`' && text.charAt(0) != '~')) return 0;
-        int count = 1; while (count < text.length() && text.charAt(count) == text.charAt(0)) count++;
-        return count;
-    }
-    private static int headingLength(String line) {
-        int n = 0; while (n < line.length() && line.charAt(n) == '#') n++;
-        return n > 0 && n <= 6 && n < line.length() && Character.isWhitespace(line.charAt(n)) ? n : 0;
-    }
-    private static int listPrefix(String s) {
-        if (s.length() >= 2 && (s.charAt(0) == '-' || s.charAt(0) == '*' || s.charAt(0) == '+') && Character.isWhitespace(s.charAt(1))) return 2;
-        int i = 0; while (i < s.length() && i < 9 && Character.isDigit(s.charAt(i))) i++;
-        return i > 0 && i + 1 < s.length() && (s.charAt(i) == '.' || s.charAt(i) == ')') && Character.isWhitespace(s.charAt(i + 1)) ? i + 2 : 0;
-    }
-    private static String inline(String text) {
-        StringBuilder out = new StringBuilder(); int i = 0;
-        while (i < text.length()) {
-            char c = text.charAt(i);
-            if (c == '\\' && i + 1 < text.length() && "\\`*_{}[]()#+-.!>".indexOf(text.charAt(i + 1)) >= 0) {
-                out.append(escape(text.substring(i + 1, i + 2))); i += 2; continue;
-            }
-            if (c == '`') {
-                int end = text.indexOf('`', i + 1);
-                if (end > i + 1) { out.append("<tt>").append(escape(text.substring(i + 1, end))).append("</tt>"); i = end + 1; continue; }
-            }
-            if (c == '*' || c == '_') {
-                int count = i + 1 < text.length() && text.charAt(i + 1) == c ? 2 : 1;
-                String mark = count == 2 ? "" + c + c : "" + c;
-                int end = text.indexOf(mark, i + count);
-                // Underscores inside identifiers are literal, and unmatched markers stay visible.
-                boolean identifier = c == '_' && i > 0 && Character.isLetterOrDigit(text.charAt(i - 1));
-                if (!identifier && end > i + count && !Character.isWhitespace(text.charAt(i + count)) && !Character.isWhitespace(text.charAt(end - 1))) {
-                    String tag = count == 2 ? "b" : "i";
-                    out.append('<').append(tag).append('>').append(escape(text.substring(i + count, end))).append("</").append(tag).append('>');
-                    i = end + count; continue;
-                }
-            }
-            switch (c) {
-                case '&': out.append("&amp;"); break;
-                case '<': out.append("&lt;"); break;
-                case '>': out.append("&gt;"); break;
-                case '"': out.append("&quot;"); break;
-                default: out.append(c);
-            }
-            i++;
+    private static final class Render extends AbstractVisitor {
+        final StringBuilder html = new StringBuilder();
+        final Deque<Integer> ordered = new ArrayDeque<>();
+        int depth;
+        private void wrap(String tag, Node node) { html.append('<').append(tag).append('>'); visitChildren(node); html.append("</").append(tag).append('>'); }
+        @Override public void visit(Paragraph node) { wrap("p", node); }
+        @Override public void visit(Heading node) { wrap("h" + node.getLevel(), node); }
+        @Override public void visit(StrongEmphasis node) { wrap("b", node); }
+        @Override public void visit(Emphasis node) { wrap("i", node); }
+        @Override public void visit(BlockQuote node) { wrap("blockquote", node); }
+        @Override public void visit(Text node) { html.append(escape(node.getLiteral())); }
+        @Override public void visit(SoftLineBreak node) { html.append(' '); }
+        @Override public void visit(HardLineBreak node) { html.append("<br>"); }
+        @Override public void visit(Code node) { html.append("<tt>").append(escape(node.getLiteral())).append("</tt>"); }
+        @Override public void visit(FencedCodeBlock node) { codeBlock(node.getLiteral()); }
+        @Override public void visit(IndentedCodeBlock node) { codeBlock(node.getLiteral()); }
+        private void codeBlock(String value) {
+            // Html.fromHtml does not preserve <pre> whitespace or line breaks.
+            html.append("<p><tt>");
+            String text = value.endsWith("\n") ? value.substring(0, value.length() - 1) : value;
+            html.append(escape(text).replace("\t", "&#160;&#160;&#160;&#160;").replace(" ", "&#160;").replace("\n", "<br>"));
+            html.append("</tt></p>");
         }
-        return out.toString();
+        @Override public void visit(Link node) { wrap("u", node); }
+        @Override public void visit(Image node) {
+            html.append("[图片"); if (node.getFirstChild() != null) { html.append("："); visitChildren(node); } html.append(']');
+        }
+        @Override public void visit(ThematicBreak node) { html.append("<p>────────</p>"); }
+        @Override public void visit(HtmlInline node) {
+            String raw = node.getLiteral(), tag = raw.trim().toLowerCase(java.util.Locale.ROOT);
+            // Only forward simple presentational tags; never pass through attributes or active markup.
+            if (tag.equals("<br>") || tag.equals("<br/>") || tag.equals("<br />")) html.append("<br>");
+            else if (tag.matches("</?(b|strong|i|em|u|s|strike|sub|sup|tt)>")) html.append(tag);
+            else if (tag.equals("<del>") || tag.equals("</del>")) html.append(tag.charAt(1) == '/' ? "</strike>" : "<strike>");
+            else if (tag.equals("<code>") || tag.equals("</code>")) html.append(tag.charAt(1) == '/' ? "</tt>" : "<tt>");
+            else html.append(escape(raw));
+        }
+        @Override public void visit(HtmlBlock node) { html.append("<p>").append(escape(node.getLiteral()).replace("\n", "<br>")).append("</p>"); }
+        @Override public void visit(BulletList node) { depth++; visitChildren(node); depth--; }
+        @Override public void visit(OrderedList node) {
+            depth++; ordered.push(node.getMarkerStartNumber() == null ? 1 : node.getMarkerStartNumber());
+            visitChildren(node); ordered.pop(); depth--;
+        }
+        @Override public void visit(ListItem node) {
+            boolean first = true;
+            TaskListItemMarker task = null;
+            for (Node child = node.getFirstChild(); child != null; child = child.getNext()) {
+                if (child instanceof TaskListItemMarker) { task = (TaskListItemMarker)child; }
+                else if (child instanceof Paragraph) {
+                    html.append("<p>");
+                    for (int i = 1; i < Math.min(depth, 8); i++) html.append("&#160;&#160;");
+                    if (first) {
+                        int number = 0;
+                        if (node.getParent() instanceof OrderedList) { number = ordered.pop(); ordered.push(number + 1); }
+                        if (task != null) html.append(task.isChecked() ? '☑' : '☐');
+                        else if (node.getParent() instanceof OrderedList) html.append(number).append('.');
+                        else html.append('•');
+                        html.append(' '); first = false;
+                    }
+                    visitChildren(child); html.append("</p>");
+                } else child.accept(this);
+            }
+        }
+        @Override public void visit(CustomBlock node) { visitChildren(node); }
+        @Override public void visit(CustomNode node) {
+            if (node instanceof Strikethrough) wrap("strike", node);
+            else if (node instanceof TaskListItemMarker) html.append(((TaskListItemMarker)node).isChecked() ? "☑ " : "☐ ");
+            else if (node instanceof TableRow) wrap("p", node);
+            else if (node instanceof TableCell) {
+                if (node.getPrevious() != null) html.append("&#160; · &#160;");
+                if (((TableCell)node).isHeader()) wrap("b", node); else visitChildren(node);
+            } else visitChildren(node);
+        }
     }
     private static String escape(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");

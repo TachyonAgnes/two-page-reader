@@ -23,12 +23,14 @@ Check-Tool 'Resource compilation'
 & (Join-Path $toolDir 'aapt2.exe') link -o (Join-Path $buildDir 'unsigned.apk') --manifest (Join-Path $PSScriptRoot 'AndroidManifest.xml') -I $platformJar --java (Join-Path $buildDir 'generated') --extra-packages com.eschao.android.widget.pageflip -A (Join-Path $PSScriptRoot 'assets') --min-sdk-version 26 --target-sdk-version 35 (Join-Path $buildDir 'resources.zip')
 Check-Tool 'Resource linking'
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src'),(Join-Path $PSScriptRoot 'third-party/pageflip/src'),(Join-Path $buildDir 'generated') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)
+$markdownJars = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'third-party/commonmark/lib') -Filter '*.jar' | Select-Object -ExpandProperty FullName)
+if ($markdownJars.Count -ne 4) { throw 'Missing CommonMark dependencies' }
 $bootClassPath = $platformJar + ';' + (Join-Path $toolDir 'core-lambda-stubs.jar')
-& (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -source 8 -target 8 -bootclasspath $bootClassPath -d (Join-Path $buildDir 'classes') @sources
+& (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -source 8 -target 8 -bootclasspath $bootClassPath -classpath ($markdownJars -join ';') -d (Join-Path $buildDir 'classes') @sources
 Check-Tool 'Java compilation'
 & (Join-Path $JavaHome 'bin/jar.exe') cf (Join-Path $buildDir 'classes.jar') -C (Join-Path $buildDir 'classes') .
 Check-Tool 'Class archive'
-& (Join-Path $JavaHome 'bin/java.exe') -cp (Join-Path $toolDir 'lib/d8.jar') com.android.tools.r8.D8 --lib $platformJar --min-api 26 --output (Join-Path $buildDir 'dex') (Join-Path $buildDir 'classes.jar')
+& (Join-Path $JavaHome 'bin/java.exe') -cp (Join-Path $toolDir 'lib/d8.jar') com.android.tools.r8.D8 --lib $platformJar --min-api 26 --output (Join-Path $buildDir 'dex') (Join-Path $buildDir 'classes.jar') @markdownJars
 Check-Tool 'Dex compilation'
 & (Join-Path $JavaHome 'bin/jar.exe') uf (Join-Path $buildDir 'unsigned.apk') -C (Join-Path $buildDir 'dex') classes.dex
 Check-Tool 'Dex packaging'

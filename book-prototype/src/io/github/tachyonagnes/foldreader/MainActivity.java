@@ -84,6 +84,8 @@ public final class MainActivity extends Activity {
     private Switch quickLayout, quickGrip, quickPairing;
     private Button quickPdf;
     private LinearLayout quickPdfColumn;
+    private LinearLayout quickFirst, quickSecond;
+    private Boolean quickStacked;
     private boolean syncingQuickModes;
     private final ReaderUi.Choices[] gripModes = new ReaderUi.Choices[4];
     private LinearLayout quickModes;
@@ -254,20 +256,18 @@ public final class MainActivity extends Activity {
         }); addIcon(navigation, rotate, true);
         settingsToggle.setOnClickListener(view -> setSettingsExpanded(true)); addIcon(navigation, settingsToggle, true); panel.addView(navigation);
         quickModes = new LinearLayout(this); quickModes.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout quickFirst = row(), quickSecond = row(); quickFirst.setGravity(Gravity.TOP); quickSecond.setGravity(Gravity.TOP);
-        if (getResources().getConfiguration().fontScale >= 1.3f) {
-            quickFirst.setOrientation(LinearLayout.VERTICAL); quickSecond.setOrientation(LinearLayout.VERTICAL);
-        }
+        quickFirst = row(); quickSecond = row(); quickFirst.setGravity(Gravity.TOP); quickSecond.setGravity(Gravity.TOP);
         quickLayout = quickSwitch(); quickGrip = quickSwitch(); quickPairing = quickSwitch();
         quickPdf = settingsUi.button("PDF 设置", false); quickPdf.setPadding(dp(8), dp(6), dp(8), dp(6));
         quickPdf.setContentDescription("打开本书 PDF 页面设置"); settingsUi.setButtonIcon(quickPdf, "pdf");
-        addQuickButton(quickFirst, quickColumn("阅读布局", quickLayout), false);
-        addQuickButton(quickFirst, quickColumn("放大镜操控", quickGrip), true);
-        addQuickButton(quickSecond, quickColumn("本书首页", quickPairing), false);
-        quickPdfColumn = quickColumn("本书设置", quickPdf); addQuickButton(quickSecond, quickPdfColumn, true);
+        addQuickButton(quickFirst, quickColumn(quickLayout), false);
+        addQuickButton(quickFirst, quickColumn(quickGrip), true);
+        addQuickButton(quickSecond, quickColumn(quickPairing), false);
+        quickPdfColumn = quickColumn(quickPdf); addQuickButton(quickSecond, quickPdfColumn, true);
         quickModes.addView(quickFirst); LinearLayout.LayoutParams secondRow = new LinearLayout.LayoutParams(-1, -2); secondRow.topMargin = dp(6);
         quickModes.addView(quickSecond, secondRow);
         LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(-1, -2); quickParams.topMargin = dp(12); panel.addView(quickModes, quickParams);
+        quickModes.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> updateQuickGrid(r - l));
         TextView quickHint = settingsUi.text("首页按书保存 · 长按首页按钮跟随全局默认", 12, false);
         quickHint.setPadding(dp(2), dp(5), 0, 0); quickModes.addView(quickHint);
         quickLayout.setOnCheckedChangeListener((view, checked) -> {
@@ -636,11 +636,11 @@ public final class MainActivity extends Activity {
         syncingQuickModes = true;
         try { quickLayout.setChecked(!single); quickGrip.setChecked(!free); quickPairing.setChecked(coverAlone); }
         finally { syncingQuickModes = false; }
-        quickLayout.setText(single ? "单页阅读" : "双页阅读"); settingsUi.setButtonIcon(quickLayout, single ? "singlePage" : "spreadPages");
+        quickLayout.setText("双页阅读布局"); settingsUi.setButtonIcon(quickLayout, "spreadPages");
         quickLayout.setContentDescription(single ? "阅读布局，当前单页，切换为双页，全局生效" : "阅读布局，当前双页，切换为单页，全局生效");
-        quickGrip.setText(free ? "自由移动" : "双页操控"); settingsUi.setButtonIcon(quickGrip, free ? "freeAim" : "spreadAim");
+        quickGrip.setText("双页放大操控"); settingsUi.setButtonIcon(quickGrip, "spreadAim");
         quickGrip.setContentDescription(free ? "放大镜操控，当前自由移动，切换为双页操控，应用于当前屏幕状态" : "放大镜操控，当前双页操控，切换为自由移动，应用于当前屏幕状态");
-        quickPairing.setText(coverAlone ? "首页在右" : "首页在左"); settingsUi.setButtonIcon(quickPairing, coverAlone ? "coverRight" : "coverLeft");
+        quickPairing.setText("首页放在右侧"); settingsUi.setButtonIcon(quickPairing, "coverRight");
         quickPairing.setContentDescription((coverAlone ? "本书首页在右，点击切换到左页" : "本书首页在左，点击切换到右页") + "；长按跟随全局默认");
         quickPairing.setTooltipText("点击切换本书首页位置，长按跟随全局默认");
         quickPairing.setEnabled(state != null);
@@ -848,10 +848,23 @@ public final class MainActivity extends Activity {
         if (gap) { if (vertical) params.topMargin = dp(8); else params.leftMargin = dp(8); }
         row.addView(button, params);
     }
-    private LinearLayout quickColumn(String label, View control) {
+    private LinearLayout quickColumn(View control) {
         LinearLayout column = new LinearLayout(this); column.setOrientation(LinearLayout.VERTICAL);
-        TextView title = settingsUi.text(label, 13, true); title.setPadding(dp(3), 0, 0, 0); column.addView(title);
-        column.addView(control, new LinearLayout.LayoutParams(-1, -2)); return column;
+        column.addView(control, new LinearLayout.LayoutParams(-2, -2)); return column;
+    }
+    private void updateQuickGrid(int width) {
+        if (width <= 0) return;
+        boolean stacked = width < dp(360 * Math.max(1f, getResources().getConfiguration().fontScale));
+        if (quickStacked != null && quickStacked == stacked) return;
+        quickStacked = stacked;
+        for (LinearLayout row : new LinearLayout[] {quickFirst, quickSecond}) {
+            row.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                LinearLayout.LayoutParams params = stacked ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1);
+                if (i > 0) { if (stacked) params.topMargin = dp(8); else params.leftMargin = dp(8); }
+                row.getChildAt(i).setLayoutParams(params);
+            }
+        }
     }
     private Switch quickSwitch() {
         Switch toggle = new Switch(this); toggle.setTextSize(12); toggle.setTextColor(settingsUi.ink);

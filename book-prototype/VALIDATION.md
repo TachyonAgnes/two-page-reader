@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.54 quick grid and Markdown parsing (2026-11-22)
+
+Host tests cover CommonMark headings, nested emphasis and lists, links, task lists, tables, fenced and indented code whitespace, HTML escaping, pagination, and existing text/EPUB behavior. The APK builds with the vendored CommonMark dependencies. No Android device or emulator was connected: Android's HTML-to-span rendering, actual Markdown book pagination, grid sizing and touch layout require device verification. Images are placeholders and links are not interactive.
+
 ## v0.1.53 quick control distinctions (2026-11-21)
 
 The quick menu uses Android switches for the three two-state choices and a separate PDF settings button, hidden for other document formats. It gives the progress bar extra separation and stacks quick controls for larger system text. Host preference tests and APK compilation passed. No Android device or emulator was connected; real screen layout, accessibility scaling, touch routing and visual separation remain to be verified on device.
