@@ -59,6 +59,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private int positionMode;
     private int committedMode;
     private float committedHeight;
+    private int heightProfile;
     private boolean followPageWidth, resizeFollowPageWidth;
     private boolean splitResizing;
     private float splitStartHeight, splitSavedHeight;
@@ -68,12 +69,14 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                     int bookLeft, int bookTop, int bookWidth, int bookHeight,
                     int safeLeft, int safeTop, int safeRight, int safeBottom, int bookCutoutTop, int bookCutoutBottom,
                     float targetX, float targetY, Runnable onClose, Runnable onSplitChanged, ReaderFeedback feedback, BookView book,
-                    java.util.function.DoubleSupplier contentRatio) {
+                    java.util.function.DoubleSupplier contentRatio, int rootWidth, int rootHeight) {
         super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot; this.onSplitChanged = onSplitChanged;
         this.feedback = feedback;
         this.book = book; this.contentRatio = contentRatio;
         preferredWidth = LensSizePreferences.width(preferences) * density(); preferredHeight = LensSizePreferences.height(preferences) * density();
         followPageWidth = LensSizePreferences.pageWidth(preferences); positionMode = LensSizePreferences.mode(preferences);
+        heightProfile = SplitViewport.screenProfile(rootWidth, rootHeight);
+        if (positionMode != LensGeometry.FLOATING) preferredHeight = heightForProfile(heightProfile, rootWidth, rootHeight, bookCutoutTop, bookCutoutBottom);
         committedMode = positionMode; committedHeight = preferredHeight;
         pages = new MagnifierPages<>(snapshot, Bitmap::recycle);
         this.bookLeft = bookLeft; this.bookTop = bookTop; this.bookWidth = bookWidth; this.bookHeight = bookHeight;
@@ -135,9 +138,14 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         feedback.magnifierMoved(this, (float)Math.hypot(source.left - previous.left, source.top - previous.top) * activeZoom);
     }
     boolean freeTrackball() {
-        int mode = LensSizePreferences.trackballMode(preferences);
+        int mode = LensSizePreferences.trackballMode(preferences, currentScreenProfile());
         return mode == LensSizePreferences.TRACKBALL_FREE ||
                 mode == LensSizePreferences.TRACKBALL_AUTO && snapshot.single;
+    }
+    int currentScreenProfile() {
+        View root = book.getParent() instanceof View ? (View)book.getParent() : null;
+        int w = root != null ? root.getWidth() : getWidth(), h = root != null ? root.getHeight() : getHeight();
+        return SplitViewport.screenProfile(w, h);
     }
     int trackballFlickSensitivity() { return LensSizePreferences.trackballFlick(preferences); }
     int trackballMoveSpeed() { return LensSizePreferences.trackballSpeed(preferences); }
@@ -209,7 +217,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     void endSplitResize(boolean apply) {
         if (closed || !splitResizing) return;
         splitResizing = false;
-        if (apply) saveSize(); else preferredHeight = splitSavedHeight;
+        if (apply) { LensSizePreferences.saveProfileHeight(preferences, heightProfile, preferredHeight / density()); saveSize(); } else preferredHeight = splitSavedHeight;
         layoutLens(); commitSplit();
     }
     void aim(float x, float y) {
@@ -266,6 +274,14 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (oldw > 0 && (w != oldw || h != oldh)) splitControls.stopReading();
+        int profile = SplitViewport.screenProfile(w, h);
+        if (oldw > 0 && profile != heightProfile) {
+            heightProfile = profile;
+            if (positionMode != LensGeometry.FLOATING) {
+                preferredHeight = heightForProfile(profile, w, h, bookCutoutTop, bookCutoutBottom);
+                committedHeight = preferredHeight;
+            }
+        }
         if ((w != oldw || h != oldh) && oldw > 0 && oldh > 0 && sizeDialog != null && sizeDialog.isShowing()) sizeDialog.dismiss();
         if (!closed && onSplitChanged != null) post(() -> { if (!closed) onSplitChanged.run(); });
     }
@@ -278,15 +294,20 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
 
     private float density() { return getResources().getDisplayMetrics().density; }
+    private float heightForProfile(int profile, int width, int height, int top, int bottom) {
+        if (LensSizePreferences.hasProfileHeight(preferences, profile)) return LensSizePreferences.profileHeight(preferences, profile) * density();
+        float fallback = LensSizePreferences.DEFAULT_HEIGHT_DP * density();
+        if (SplitViewport.sideBySide(width, height, snapshot.single, positionMode)) return fallback;
+        return SplitViewport.initialPanelHeight(width, height, top, bottom, ui.dp(FixedSplitControls.DIVIDER_DP),
+                snapshot.single, (float)contentRatio.getAsDouble(), ui.dp(160), fallback);
+    }
     private float[] available() { return LensGeometry.available(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, ui.dp(8)); }
     private float maxFixedHeight() {
         return maxFixedHeight(getWidth(), getHeight());
     }
     private float maxFixedHeight(int width, int height) {
         int divider = ui.dp(FixedSplitControls.DIVIDER_DP);
-        float geometric = SplitViewport.maxFilledPanelHeight(height, safeTop, safeBottom, divider, ui.dp(160), ZOOM);
-        float noSideGaps = SplitViewport.widthPreservingPanelLimit(width, height, bookCutoutTop, bookCutoutBottom, divider, snapshot.single, (float)contentRatio.getAsDouble());
-        return Math.max(0, Math.min(geometric, noSideGaps));
+        return SplitViewport.maxFilledPanelHeight(height, safeTop, safeBottom, divider, ui.dp(160), ZOOM);
     }
     boolean canShowFixed(int width, int height, int mode) {
         return mode == LensGeometry.FLOATING || SplitViewport.sideBySide(width, height, snapshot.single, mode) ||
@@ -364,7 +385,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         previousSideLayout = side;
         activeZoom = side ? Math.max(freeTrackball() ? freeZoom : ZOOM,
                 Math.max(width / Math.max(1f, bookWidth / 2f), height / (float)Math.max(1, bookHeight))) :
-                fixed && freeTrackball() ? SplitViewport.freeZoom(freeZoom, width, height, bookWidth, bookHeight) : ZOOM;
+                fixed && freeTrackball() ? SplitViewport.freeZoom(freeZoom, width, height, bookWidth, bookHeight) :
+                fixed ? SplitViewport.minimumZoom(height, bookHeight, ZOOM) : ZOOM;
         float sourceWidth = width / activeZoom, sourceHeight = height / activeZoom;
         boolean anchored = !freeTrackball() && turnDirection != 0 && (turnLeft >= 0 || turnRight >= 0) && snapshot.left == turnLeft && snapshot.right == turnRight;
         float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
@@ -467,9 +489,14 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 android.widget.Toast.makeText(getContext(), "空间不足以保持书页宽度，请先裁边或使用悬浮放大镜", android.widget.Toast.LENGTH_LONG).show();
                 return;
             }
+            boolean openingFixed = positionMode == LensGeometry.FLOATING && requested != LensGeometry.FLOATING;
             positionMode = requested;
             widthOptions.setVisibility(positionMode == LensGeometry.FLOATING ? VISIBLE : GONE);
             heightBar.setMax((positionMode == LensGeometry.FLOATING ? maxHeight : fixedMaxHeight) - minHeight);
+            if (openingFixed) {
+                preferredHeight = heightForProfile(heightProfile, getWidth(), getHeight(), bookCutoutTop, bookCutoutBottom);
+                heightBar.setProgress(Math.max(0, Math.min(heightBar.getMax(), Math.round(preferredHeight / density()) - minHeight)));
+            }
             layoutLens();
         });
         pageWidth.setOnCheckedChangeListener((button, checked) -> {
@@ -498,7 +525,12 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 preferredWidth = ui.dp(LensSizePreferences.DEFAULT_WIDTH_DP); preferredHeight = ui.dp(LensSizePreferences.DEFAULT_HEIGHT_DP);
                 layoutLens();
             });
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> { applied[0] = true; saveSize(); dialog.dismiss(); commitSplit(); });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                applied[0] = true;
+                if (positionMode != LensGeometry.FLOATING && preferredHeight != oldHeight)
+                    LensSizePreferences.saveProfileHeight(preferences, heightProfile, preferredHeight / density());
+                saveSize(); dialog.dismiss(); commitSplit();
+            });
         });
         dialog.show();
     }

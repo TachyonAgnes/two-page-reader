@@ -99,6 +99,14 @@ public final class PanZoomGestureTests {
         yes(LensGeometry.reserveTopSystemGesture(100, 5, 0, 0, 300, 1000, 36, 1.5f));
         yes(!LensGeometry.reserveTopSystemGesture(500, 5, 0, 0, 300, 1000, 36, 1.5f));
         yes(SplitViewport.sideBySide(2400, 1080, false, LensGeometry.TOP));
+        yes(SplitViewport.screenProfile(1080, 2400) == 0);
+        yes(SplitViewport.screenProfile(2400, 1080) == 1);
+        yes(SplitViewport.screenProfile(1800, 2000) == 2);
+        yes(SplitViewport.screenProfile(2000, 1800) == 3);
+        near(SplitViewport.maxFilledPanelHeight(1200, 0, 0, 4, 160, 2), 1036);
+        near(SplitViewport.initialPanelHeight(1200, 1200, 0, 0, 4, false, .75f, 160, 180), 396);
+        near(SplitViewport.initialPanelHeight(720, 900, 0, 0, 4, true, .75f, 160, 180), 180);
+        near(SplitViewport.minimumZoom(900, 400, 2), 2.25f);
         yes(SplitViewport.centerTap(1200, 2400));
         yes(!SplitViewport.centerTap(1800, 2400));
         yes(SplitViewport.centerTap(100 + 1100, 2400));

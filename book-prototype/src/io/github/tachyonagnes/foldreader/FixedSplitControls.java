@@ -28,7 +28,8 @@ final class FixedSplitControls extends FrameLayout {
     private int safeLeft, safeTop, safeRight, safeBottom;
     private float seamTop, gripX, gripY;
     private boolean sideDivider;
-    private boolean loadedGrip, wide;
+    private boolean loadedGrip;
+    private int screenProfile;
     private boolean atTop;
     private int leftPaper, rightPaper;
     private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -83,11 +84,11 @@ final class FixedSplitControls extends FrameLayout {
     }
     private void positionGrips() {
         if (getWidth() < 1 || navigator.getWidth() < 1) return;
-        boolean landscape = getWidth() >= getHeight();
-        if (!loadedGrip || landscape != wide) {
-            wide = landscape; loadedGrip = true;
-            gripX = LensSizePreferences.gripFraction(preferences, wide, true);
-            gripY = LensSizePreferences.gripFraction(preferences, wide, false);
+        int profile = SplitViewport.screenProfile(getWidth(), getHeight());
+        if (!loadedGrip || profile != screenProfile) {
+            screenProfile = profile; loadedGrip = true;
+            gripX = LensSizePreferences.profileGripFraction(preferences, profile, true);
+            gripY = LensSizePreferences.profileGripFraction(preferences, profile, false);
         }
         if (navigator.trackball.isPlacing()) positionDivider();
         else moveGrip(safeLeft + gripX * rangeX(), safeTop + gripY * rangeY());
@@ -128,7 +129,7 @@ final class FixedSplitControls extends FrameLayout {
     void saveGrip() {
         if (rangeX() > 0) gripX = (navigator.getTranslationX() - safeLeft) / rangeX();
         if (rangeY() > 0) gripY = (navigator.getTranslationY() - safeTop) / rangeY();
-        LensSizePreferences.saveGrip(preferences, wide, gripX, gripY);
+        LensSizePreferences.saveProfileGrip(preferences, screenProfile, gripX, gripY);
     }
     void restoreGrip() { positionGrips(); }
     @Override protected void onDraw(Canvas canvas) {

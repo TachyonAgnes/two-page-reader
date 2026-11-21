@@ -46,9 +46,35 @@ final class LensSizePreferences {
     static void saveTrackballMode(SharedPreferences prefs, int mode) {
         prefs.edit().putInt(TRACKBALL_MODE, mode).apply();
     }
+    static int trackballMode(SharedPreferences prefs, int profile) {
+        int value = prefs.getInt(TRACKBALL_MODE + ".profile." + Math.max(0, Math.min(3, profile)), trackballMode(prefs));
+        return value >= TRACKBALL_AUTO && value <= TRACKBALL_FREE ? value : TRACKBALL_AUTO;
+    }
+    static void saveTrackballMode(SharedPreferences prefs, int profile, int mode) {
+        int value = mode >= TRACKBALL_AUTO && mode <= TRACKBALL_FREE ? mode : TRACKBALL_AUTO;
+        prefs.edit().putInt(TRACKBALL_MODE + ".profile." + Math.max(0, Math.min(3, profile)), value).apply();
+    }
     static final float DEFAULT_WIDTH_DP = 280, DEFAULT_HEIGHT_DP = 180, MIN_DP = 96, MAX_DP = 1200, MAX_WIDTH_DP = 4096;
     private static final String WIDTH = "lens.width.dp", HEIGHT = "lens.height.dp", MODE = "lens.mode", PAGE_WIDTH = "lens.pageWidth", SCREEN_WIDTH_V2 = "lens.screenWidthV2";
     private LensSizePreferences() { }
+    private static final String FIXED_HEIGHT_MANUAL = "lens.fixed.height.manual";
+    static boolean hasSavedHeight(SharedPreferences prefs) { return prefs.getBoolean(FIXED_HEIGHT_MANUAL, prefs.contains(HEIGHT)); }
+    private static String profileHeightKey(int profile) { return "lens.fixed.height.profile." + Math.max(0, Math.min(3, profile)); }
+    static boolean hasProfileHeight(SharedPreferences prefs, int profile) { return prefs.contains(profileHeightKey(profile)) || hasSavedHeight(prefs); }
+    static float profileHeight(SharedPreferences prefs, int profile) { return valid(prefs.getFloat(profileHeightKey(profile), height(prefs)), DEFAULT_HEIGHT_DP); }
+    static void saveProfileHeight(SharedPreferences prefs, int profile, float height) {
+        prefs.edit().putFloat(profileHeightKey(profile), valid(height, DEFAULT_HEIGHT_DP)).apply();
+    }
+    private static String profileGripKey(int profile, boolean x) {
+        return "lens.grip.profile." + Math.max(0, Math.min(3, profile)) + (x ? ".x" : ".y");
+    }
+    static float profileGripFraction(SharedPreferences prefs, int profile, boolean x) {
+        float value = prefs.getFloat(profileGripKey(profile, x), gripFraction(prefs, (profile & 1) != 0, x));
+        return Float.isFinite(value) ? Math.max(0, Math.min(1, value)) : (x ? .86f : .90f);
+    }
+    static void saveProfileGrip(SharedPreferences prefs, int profile, float x, float y) {
+        prefs.edit().putFloat(profileGripKey(profile, true), x).putFloat(profileGripKey(profile, false), y).apply();
+    }
     private static String gripKey(boolean wide, boolean x) {
         return "lens.grip." + (wide ? "landscape." : "portrait.") + (x ? "x" : "y");
     }
@@ -74,7 +100,9 @@ final class LensSizePreferences {
     }
     static void save(SharedPreferences prefs, float width, float height, boolean pageWidth, int mode) {
         int position = mode >= LensGeometry.FLOATING && mode <= LensGeometry.BOTTOM ? mode : LensGeometry.FLOATING;
-        prefs.edit().putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP, MAX_WIDTH_DP)).putFloat(HEIGHT, valid(height, DEFAULT_HEIGHT_DP))
+        SharedPreferences.Editor edit = prefs.edit();
+        if (!prefs.contains(FIXED_HEIGHT_MANUAL) && !prefs.contains(HEIGHT)) edit.putBoolean(FIXED_HEIGHT_MANUAL, false);
+        edit.putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP, MAX_WIDTH_DP)).putFloat(HEIGHT, valid(height, DEFAULT_HEIGHT_DP))
                 .putBoolean(PAGE_WIDTH, pageWidth).putBoolean(SCREEN_WIDTH_V2, true).putInt(MODE, position).apply();
     }
     private static float valid(float value, float fallback) {

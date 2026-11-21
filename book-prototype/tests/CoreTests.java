@@ -149,14 +149,16 @@ public final class CoreTests {
                 float[] frame = SplitViewport.filledPanel(1000, rootH, safeT, safeB, desired, 1, 160, placement);
                 int[] vertical = SplitViewport.bookMargins(rootH, safeT, safeB, placement, frame[3], 1);
                 yes(rootH - vertical[0] - vertical[1] > 0);
-                yes(Math.round(frame[3]) / 2f <= rootH - vertical[0] - vertical[1]);
+                float bookH = rootH - vertical[0] - vertical[1];
+                yes(Math.round(frame[3]) / SplitViewport.minimumZoom(frame[3], bookH, 2) <= bookH + .001f);
                 if (placement == LensGeometry.TOP) yes(vertical[0] >= frame[1] + frame[3] + 1);
                 else yes(rootH - vertical[1] <= frame[1] - 1);
             }
         for (int rootH = 200; rootH < 800; rootH++) {
             float[] frame = SplitViewport.filledPanel(1000, rootH, 17, 23, 2000, 1, 160, LensGeometry.BOTTOM);
             int[] vertical = SplitViewport.bookMargins(rootH, 17, 23, LensGeometry.BOTTOM, frame[3], 1);
-            yes(Math.round(frame[3]) / 2f <= rootH - vertical[0] - vertical[1]);
+            float bookH = rootH - vertical[0] - vertical[1];
+            yes(Math.round(frame[3]) / SplitViewport.minimumZoom(frame[3], bookH, 2) <= bookH + .001f);
         }
         MagnifierTarget corner = MagnifierTarget.afterTurn(1, false, 1, 2, 20, 40, 960, 1000, 480, 800, 480, 100, PageBody.FULL);
         near(20, corner.left); near(140, corner.top);

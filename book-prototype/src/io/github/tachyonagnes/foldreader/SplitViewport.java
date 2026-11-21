@@ -4,6 +4,12 @@ package io.github.tachyonagnes.foldreader;
 /** Calculates fixed magnifier and book placement within the reader viewport. */
 final class SplitViewport {
     private SplitViewport() { }
+    /** 0/1: narrow portrait/landscape; 2/3: expanded portrait/landscape. */
+    static int screenProfile(int width, int height) {
+        if (width <= 0 || height <= 0) return 0;
+        boolean expanded = Math.max(width, height) < Math.min(width, height) * 1.6f;
+        return (expanded ? 2 : 0) + (width > height ? 1 : 0);
+    }
     /** The menu tap band is measured against the whole reader, not a split book view. */
     static boolean centerTap(float x, float width) {
         return width > 0 && x >= width * .35f && x <= width * .65f;
@@ -33,10 +39,16 @@ final class SplitViewport {
     static float maxFilledPanelHeight(float rootHeight, float safeTop, float safeBottom, float divider, float minimumBookHeight, float zoom) {
         float available = Math.max(1, rootHeight - safeTop - safeBottom - divider);
         float minBook = Math.min(Math.max(1, minimumBookHeight), Math.max(1, available / 2));
-        // The source rectangle must fit inside the remaining book area after the split.
-        // A whole-pixel limit prevents a rounded panel from sampling past the rounded book edge.
-        float sourceLimit = (float)Math.floor(available * zoom / (1 + zoom));
-        return Math.max(1, Math.min(available - minBook, sourceLimit));
+        return Math.max(1, (float)Math.floor(available - minBook));
+    }
+    static float minimumZoom(float panelHeight, float bookHeight, float desired) {
+        return Math.max(desired, panelHeight / Math.max(1, bookHeight));
+    }
+    static float initialPanelHeight(float width, float height, float top, float bottom, float divider,
+                                    boolean single, float ratio, float minimumBookHeight, float fallback) {
+        float max = maxFilledPanelHeight(height, top, bottom, divider, minimumBookHeight, fixedZoom());
+        float fit = widthPreservingPanelLimit(width, height, top, bottom, divider, single, ratio);
+        return Math.max(1, Math.min(max, Float.isFinite(fit) && fit >= 48 ? fit : fallback));
     }
     /** Largest vertical panel that retains the cropped PDF page's full slot width. */
     static float widthPreservingPanelLimit(float rootWidth, float rootHeight, float top, float bottom,

@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.44 screen profiles and fixed display resizing (2026-11-21)
+
+Host tests exercise all four width/height classifications, independently saved controller modes, grip positions and fixed display heights, migration from old shared preferences, the aspect-based initial height, and allowing a larger display while the sample remains within the book. No Android device or emulator was connected for this revision. The aspect-ratio classifier is a heuristic, not a fold sensor; actual Find N5 state transitions, screen orientation, aspect ratios, control layout, resize rendering and touch behavior require device verification.
+
 ## v0.1.43 trackball release velocity (2026-11-21)
 
 The horizontal flick velocity threshold is half of v0.1.42 at the same sensitivity. Host gesture tests cover both directions, the threshold, recent-motion fallback, stale samples, taps, diagonals and reversed motion; preference tests passed unchanged. The app has not been tested on a Find N5 or another Android device for this revision. The host tests do not validate Android VelocityTracker's measured values or real touch feel.

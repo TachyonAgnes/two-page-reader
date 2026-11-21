@@ -83,6 +83,8 @@ public final class MainActivity extends Activity {
     private LinearLayout settingsPanel;
     private LinearLayout bookSettings, globalSettings, bookPairing, globalReading, globalText, globalGrip, globalPdf;
     private ReaderUi.Choices settingsScope, bookCategory, globalCategory, globalPairing;
+    private TextView gripProfileStatus;
+    private static final String[] GRIP_PROFILES = {"单屏 · 竖屏", "单屏 · 横屏", "展开双屏 · 竖屏", "展开双屏 · 横屏"};
     private Button useGlobalPairing, globalFilter;
     private LinearLayout navigation, settingsHeader;
     private TextView bookPdfUnavailable;
@@ -181,7 +183,7 @@ public final class MainActivity extends Activity {
         controls.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> { positionJumpReturn(); positionPagePreview(); });
         root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         root.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol || b - t != ob - ot) { updateBookBounds(); updateChromeBounds(); }
+            if (r - l != or - ol || b - t != ob - ot) { updateBookBounds(); updateChromeBounds(); updateGripProfileStatus(); }
         });
         LinearLayout top = row();
         top.setPadding(dp(20), dp(12), dp(20), 0);
@@ -410,15 +412,21 @@ public final class MainActivity extends Activity {
             if (documentFormat.reflowable() && state != null) renderCurrent();
         });
         globalText.addView(textOptions);
-        settingsUi.section(globalGrip, "操控模式");
-        ReaderUi.Choices trackballMode = settingsUi.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences));
-        globalGrip.addView(trackballMode);
-        TextView trackballHelp = settingsUi.text("双页模式向内快拨切换书页；在左页向左或右页向右快拨可翻页。", 13, false);
+        settingsUi.section(globalGrip, "各屏幕的操控模式");
+        TextView trackballHelp = settingsUi.text("按窗口形状和方向自动选择；自动模式跟随单双页。双页模式可向内切换书页、向外翻页。", 13, false);
         trackballHelp.setPadding(0, dp(8), 0, 0); globalGrip.addView(trackballHelp);
-        trackballMode.setOnCheckedChangeListener((group, id) -> {
-            LensSizePreferences.saveTrackballMode(preferences, trackballMode.selected());
-            if (magnifier != null) magnifier.trackballModeChanged();
-        });
+        gripProfileStatus = settingsUi.text("", 13, true); gripProfileStatus.setPadding(0, dp(8), 0, 0); globalGrip.addView(gripProfileStatus);
+        for (int i = 0; i < GRIP_PROFILES.length; i++) {
+            final int profile = i;
+            TextView name = settingsUi.text(GRIP_PROFILES[i], 13, true); name.setPadding(0, dp(12), 0, dp(4)); globalGrip.addView(name);
+            ReaderUi.Choices trackballMode = settingsUi.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences, profile));
+            globalGrip.addView(trackballMode);
+            trackballMode.setOnCheckedChangeListener((group, id) -> {
+                if (id == -1) return;
+                LensSizePreferences.saveTrackballMode(preferences, profile, trackballMode.selected());
+                if (magnifier != null && magnifier.currentScreenProfile() == profile) magnifier.trackballModeChanged();
+            });
+        }
         addTrackballSlider(globalGrip, "左右切换灵敏度", "数值越高，轻拨越容易切换书页",
                 LensSizePreferences.trackballFlick(preferences), value -> LensSizePreferences.saveTrackballFlick(preferences, value));
         addTrackballSlider(globalGrip, "手柄移动速度", "数值越高，轻推时移动越快",
@@ -581,6 +589,10 @@ public final class MainActivity extends Activity {
             page.setMargins(left, vertical[0], right, vertical[1]); book.setLayoutParams(page);
         }
     }
+    private void updateGripProfileStatus() {
+        if (gripProfileStatus == null || readerRoot == null || readerRoot.getWidth() < 1 || readerRoot.getHeight() < 1) return;
+        gripProfileStatus.setText("当前窗口：" + GRIP_PROFILES[SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight())]);
+    }
     private void magnifierSplitChanged() {
         updateBookBounds(); updateChromeBounds();
         if (splitRenderPending && magnifier != null && !magnifier.resizingSplit()) {
@@ -660,7 +672,7 @@ public final class MainActivity extends Activity {
         try {
             created = new ReaderMagnifier(this, preferences, snapshot, book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(),
                     safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged, feedback, book,
-                    () -> documentFormat == DocumentFormat.PDF ? sidePageRatio : 0);
+                    () -> documentFormat == DocumentFormat.PDF ? sidePageRatio : 0, readerRoot.getWidth(), readerRoot.getHeight());
             if (!created.currentFixedFits(readerRoot.getWidth(), readerRoot.getHeight())) {
                 created.close();
                 Toast.makeText(this, "空间不足以保持书页宽度，请先裁边或选择悬浮放大镜", Toast.LENGTH_LONG).show();
