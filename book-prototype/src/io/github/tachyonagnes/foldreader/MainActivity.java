@@ -80,19 +80,21 @@ public final class MainActivity extends Activity {
     private final int[] readerLocation = new int[2];
     private LinearLayout settingsPanel;
     private LinearLayout globalSettings, globalReading, globalText, globalGrip, globalPdf;
-    private ReaderUi.Choices globalCategory, globalPairing, layoutChoices;
+    private ReaderUi.Choices globalCategory;
+    private Switch globalPairing, layoutAuto, layoutSpread;
     private Switch quickLayout, quickGrip, quickPairing;
     private Button quickPdf;
     private LinearLayout quickPdfColumn;
     private LinearLayout quickFirst, quickSecond;
     private Boolean quickStacked;
     private boolean syncingQuickModes;
-    private final ReaderUi.Choices[] gripModes = new ReaderUi.Choices[4];
+    private final Switch[] gripAuto = new Switch[4], gripSpread = new Switch[4];
+    private boolean syncingGlobalSettings;
     private LinearLayout quickModes;
     private TextView gripProfileStatus;
     private static final String[] GRIP_PROFILES = {"单屏 · 竖屏", "单屏 · 横屏", "展开双屏 · 竖屏", "展开双屏 · 横屏"};
     private Button globalFilter;
-    private LinearLayout navigation, settingsHeader;
+    private LinearLayout navigation, settingsHeader, controlsTop;
     private TextView settingsHeaderTitle;
     private LinearLayout pdfOptions;
     private TextSettingsView textOptions;
@@ -126,6 +128,7 @@ public final class MainActivity extends Activity {
     private int mode; // 0 auto, 1 single, 2 dual.
     private int orientationMode; // 0 system, 1 landscape, 2 portrait.
     private boolean controlsVisible, seekTouching, seekCancelled;
+    private int controlsPage;
     private boolean coverAlone;
     private String sourceKey = "demo";
     private String documentName = "原创示例";
@@ -193,7 +196,7 @@ public final class MainActivity extends Activity {
         root.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) { updateBookBounds(); updateChromeBounds(); updateGripProfileStatus(); }
         });
-        LinearLayout top = row();
+        LinearLayout top = row(); controlsTop = top;
         top.setPadding(dp(20), dp(12), dp(20), 0);
         title = settingsUi.text("折页", 17, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
@@ -264,6 +267,8 @@ public final class MainActivity extends Activity {
         addQuickButton(quickFirst, quickColumn(quickGrip), true);
         addQuickButton(quickSecond, quickColumn(quickPairing), false);
         quickPdfColumn = quickColumn(quickPdf); addQuickButton(quickSecond, quickPdfColumn, true);
+        quickPdfColumn.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> syncQuickPdfWidth());
+        quickPairing.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> syncQuickPdfWidth());
         quickModes.addView(quickFirst); LinearLayout.LayoutParams secondRow = new LinearLayout.LayoutParams(-1, -2); secondRow.topMargin = dp(6);
         quickModes.addView(quickSecond, secondRow);
         LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(-1, -2); quickParams.topMargin = dp(12); panel.addView(quickModes, quickParams);
@@ -271,12 +276,12 @@ public final class MainActivity extends Activity {
         TextView quickHint = settingsUi.text("首页按书保存 · 长按首页按钮跟随全局默认", 12, false);
         quickHint.setPadding(dp(2), dp(5), 0, 0); quickModes.addView(quickHint);
         quickLayout.setOnCheckedChangeListener((view, checked) -> {
-            if (!syncingQuickModes && layoutChoices != null) layoutChoices.select(checked ? 2 : 1);
+            if (!syncingQuickModes) setReadingMode(checked ? 2 : 1);
         });
         quickGrip.setOnCheckedChangeListener((view, checked) -> {
             if (syncingQuickModes || readerRoot.getWidth() <= 0 || readerRoot.getHeight() <= 0) return;
             int profile = SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight());
-            if (gripModes[profile] != null) gripModes[profile].select(checked ? LensSizePreferences.TRACKBALL_SPREAD : LensSizePreferences.TRACKBALL_FREE);
+            setGripMode(profile, checked ? LensSizePreferences.TRACKBALL_SPREAD : LensSizePreferences.TRACKBALL_FREE);
         });
         quickPairing.setOnCheckedChangeListener((view, checked) -> { if (!syncingQuickModes) setBookPairing(checked); });
         quickPairing.setOnLongClickListener(view -> {
@@ -345,35 +350,44 @@ public final class MainActivity extends Activity {
         pagePreviewLabel.setGravity(Gravity.CENTER); pagePreviewLabel.setPadding(0, dp(4), 0, 0); pagePreview.addView(pagePreviewLabel);
         root.addView(pagePreview, new FrameLayout.LayoutParams(dp(124), dp(174), Gravity.TOP | Gravity.LEFT));
         settingsPanel = new LinearLayout(this); settingsPanel.setOrientation(LinearLayout.VERTICAL); settingsPanel.setVisibility(View.GONE); panel.addView(settingsPanel);
-        settingsHeader = row(); settingsHeader.setPadding(dp(20), 0, dp(20), 0); settingsHeader.setVisibility(View.GONE);
+        settingsHeader = row(); settingsHeader.setPadding(dp(12), dp(8), dp(20), 0); settingsHeader.setVisibility(View.GONE);
+        ImageButton backSettings = settingsUi.icon("previous", "返回阅读工具");
+        backSettings.setOnClickListener(view -> setSettingsExpanded(false)); addIcon(settingsHeader, backSettings, false);
         settingsHeaderTitle = settingsUi.text("全局设置", 16, true);
         settingsHeader.addView(settingsHeaderTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton closeSettings = settingsUi.icon("close", "返回阅读工具");
-        closeSettings.setOnClickListener(view -> setSettingsExpanded(false)); addIcon(settingsHeader, closeSettings, true);
+        ImageButton closeSettings = settingsUi.icon("close", "收起阅读工具");
+        closeSettings.setOnClickListener(view -> setControlsVisible(false)); addIcon(settingsHeader, closeSettings, true);
         controls.addView(settingsHeader, 1);
         globalSettings = new LinearLayout(this); globalSettings.setOrientation(LinearLayout.VERTICAL); settingsPanel.addView(globalSettings);
         TextView globalScopeHint = settingsUi.text("这里的设置适用于所有书籍。本书的首页位置和 PDF 设置在阅读工具中调整。", 13, false);
         globalScopeHint.setPadding(0, dp(8), 0, dp(8)); globalSettings.addView(globalScopeHint);
-        globalCategory = settingsUi.choices(new String[] {"阅读", "控制手柄", "PDF 文档", "文字文档"}, 0); globalSettings.addView(globalCategory);
+        globalCategory = settingsUi.categoryChoices(new String[] {"阅读", "控制手柄", "PDF 文档", "文字文档"}, 0); globalSettings.addView(globalCategory);
+        View categoryDivider = new View(this); categoryDivider.setBackgroundColor(settingsUi.outline);
+        LinearLayout.LayoutParams categoryDividerParams = new LinearLayout.LayoutParams(-1, dp(1)); categoryDividerParams.setMargins(0, dp(14), 0, dp(4));
+        globalSettings.addView(categoryDivider, categoryDividerParams);
         globalReading = new LinearLayout(this); globalReading.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalReading);
         globalText = new LinearLayout(this); globalText.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalText);
         globalGrip = new LinearLayout(this); globalGrip.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalGrip);
         globalPdf = new LinearLayout(this); globalPdf.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalPdf);
         globalCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
         settingsUi.section(globalReading, "页面布局");
-        layoutChoices = settingsUi.choices(new String[] {"自动", "单页", "双页"}, mode); globalReading.addView(layoutChoices);
-        layoutChoices.setOnCheckedChangeListener((group, id) -> {
-            if (id == -1) return;
-            int value = layoutChoices.selected();
-            if (mode != value) { cancelPageScrub(); mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
-            updateQuickModes();
+        layoutAuto = settingsSwitch("根据窗口宽度自动选择单双页"); globalReading.addView(layoutAuto);
+        layoutSpread = settingsSwitch("使用双页阅读布局"); globalReading.addView(layoutSpread);
+        TextView layoutHint = settingsUi.text("关闭自动后可手动选择；双页开关关闭时使用单页。阅读工具中的开关也会改为手动。", 13, false);
+        layoutHint.setPadding(0, dp(4), 0, dp(4)); globalReading.addView(layoutHint);
+        layoutAuto.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncingGlobalSettings) setReadingMode(checked ? 0 : (effectiveSingle() ? 1 : 2));
+        });
+        layoutSpread.setOnCheckedChangeListener((view, checked) -> {
+            if (!syncingGlobalSettings && mode != 0) setReadingMode(checked ? 2 : 1);
         });
         settingsUi.section(globalReading, "默认首页位置");
         globalReading.addView(settingsUi.text("用于未单独设置的书籍。首页在右时单独显示，首页在左时与第二页并排。", 13, false));
-        globalPairing = settingsUi.choices(new String[] {"首页在右", "首页在左"}, preferences.getBoolean("cover", true) ? 0 : 1);
+        globalPairing = settingsSwitch("首页默认放在右侧"); globalPairing.setChecked(preferences.getBoolean("cover", true));
         globalReading.addView(globalPairing);
-        globalPairing.setOnCheckedChangeListener((group, id) -> {
-            preferences.edit().putBoolean("cover", globalPairing.selected() == 0).apply();
+        globalPairing.setOnCheckedChangeListener((group, checked) -> {
+            if (syncingGlobalSettings) return;
+            preferences.edit().putBoolean("cover", checked).apply();
             if (!PagePairingPreferences.hasOverride(preferences, sourceKey)) applyGlobalPairing();
         });
         LinearLayout turnOptions = new LinearLayout(this); turnOptions.setOrientation(LinearLayout.VERTICAL);
@@ -430,20 +444,20 @@ public final class MainActivity extends Activity {
         });
         globalText.addView(textOptions);
         settingsUi.section(globalGrip, "各屏幕的操控模式");
-        TextView trackballHelp = settingsUi.text("按窗口形状和方向自动选择；自动模式跟随单双页。双页模式可向内切换书页、向外翻页。", 13, false);
+        TextView trackballHelp = settingsUi.text("每种屏幕状态单独保存。自动时跟随单页或双页布局；关闭自动后可选自由移动或双页操控。", 13, false);
         trackballHelp.setPadding(0, dp(8), 0, 0); globalGrip.addView(trackballHelp);
         gripProfileStatus = settingsUi.text("", 13, true); gripProfileStatus.setPadding(0, dp(8), 0, 0); globalGrip.addView(gripProfileStatus);
         for (int i = 0; i < GRIP_PROFILES.length; i++) {
             final int profile = i;
             TextView name = settingsUi.text(GRIP_PROFILES[i], 13, true); name.setPadding(0, dp(12), 0, dp(4)); globalGrip.addView(name);
-            ReaderUi.Choices trackballMode = settingsUi.choices(new String[] {"自动", "双页", "自由"}, LensSizePreferences.trackballMode(preferences, profile));
-            gripModes[profile] = trackballMode;
-            globalGrip.addView(trackballMode);
-            trackballMode.setOnCheckedChangeListener((group, id) -> {
-                if (id == -1) return;
-                LensSizePreferences.saveTrackballMode(preferences, profile, trackballMode.selected());
-                if (magnifier != null && magnifier.currentScreenProfile() == profile) magnifier.trackballModeChanged();
-                updateQuickModes();
+            Switch automatic = settingsSwitch("自动跟随阅读布局"); gripAuto[profile] = automatic; globalGrip.addView(automatic);
+            Switch spread = settingsSwitch("使用双页放大操控"); gripSpread[profile] = spread; globalGrip.addView(spread);
+            automatic.setOnCheckedChangeListener((view, checked) -> {
+                if (!syncingGlobalSettings) setGripMode(profile, checked ? LensSizePreferences.TRACKBALL_AUTO : LensSizePreferences.trackballManualMode(preferences, profile));
+            });
+            spread.setOnCheckedChangeListener((view, checked) -> {
+                if (!syncingGlobalSettings && LensSizePreferences.trackballMode(preferences, profile) != LensSizePreferences.TRACKBALL_AUTO)
+                    setGripMode(profile, checked ? LensSizePreferences.TRACKBALL_SPREAD : LensSizePreferences.TRACKBALL_FREE);
             });
         }
         addTrackballSlider(globalGrip, "手柄中心死区", "越大越能过滤手指抖动，但需要推得更远；默认 10",
@@ -509,7 +523,7 @@ public final class MainActivity extends Activity {
         setContentView(root); applyImmersiveMode(); root.requestApplyInsets();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                    () -> { if (magnifier != null) closeMagnifier(); else if (controlsVisible) setControlsVisible(false); else finish(); });
+                    () -> { if (!handleReaderBack()) finish(); });
         }
         String requested = getIntent().getStringExtra(LibraryActivity.EXTRA_URI);
         if (getIntent().getBooleanExtra(LibraryActivity.EXTRA_DEMO, false)) openDocument(null, true);
@@ -566,7 +580,9 @@ public final class MainActivity extends Activity {
     /** 0 is quick controls, 1 global settings, 2 settings for the current PDF. */
     private void setControlsPage(int page) {
         if (settingsPanel == null || pdfOptions == null) return;
+        controlsPage = page;
         boolean quick = page == 0;
+        controlsTop.setVisibility(quick ? View.VISIBLE : View.GONE);
         settingsPanel.setVisibility(page == 1 ? View.VISIBLE : View.GONE); settingsToggle.setSelected(page == 1);
         pdfOptions.setVisibility(page == 2 ? View.VISIBLE : View.GONE);
         settingsHeader.setVisibility(quick ? View.GONE : View.VISIBLE);
@@ -591,6 +607,32 @@ public final class MainActivity extends Activity {
             quickPdfColumn.setVisibility(pdf ? View.VISIBLE : View.GONE);
             quickPdf.setEnabled(state != null && pdf);
         }
+        syncGlobalSettings();
+    }
+    private void setReadingMode(int value) {
+        if (mode != value) { cancelPageScrub(); mode = value; preferences.edit().putInt("mode", value).apply(); renderCurrent(); }
+        syncGlobalSettings(); updateQuickModes();
+    }
+    private void setGripMode(int profile, int value) {
+        if (LensSizePreferences.trackballMode(preferences, profile) != value) {
+            LensSizePreferences.saveTrackballMode(preferences, profile, value);
+            if (magnifier != null && magnifier.currentScreenProfile() == profile) magnifier.trackballModeChanged();
+        }
+        syncGlobalSettings(); updateQuickModes();
+    }
+    private void syncGlobalSettings() {
+        if (layoutAuto == null || layoutSpread == null || globalPairing == null) return;
+        syncingGlobalSettings = true;
+        try {
+            layoutAuto.setChecked(mode == 0); layoutSpread.setChecked(!effectiveSingle()); layoutSpread.setEnabled(mode != 0);
+            globalPairing.setChecked(preferences.getBoolean("cover", true));
+            for (int i = 0; i < gripAuto.length; i++) if (gripAuto[i] != null && gripSpread[i] != null) {
+                boolean automatic = LensSizePreferences.trackballMode(preferences, i) == LensSizePreferences.TRACKBALL_AUTO;
+                gripAuto[i].setChecked(automatic);
+                gripSpread[i].setChecked(LensSizePreferences.trackballManualMode(preferences, i) == LensSizePreferences.TRACKBALL_SPREAD);
+                gripSpread[i].setEnabled(!automatic);
+            }
+        } finally { syncingGlobalSettings = false; }
     }
     private void setBookPairing(boolean firstPageRight) {
         if (state == null || coverAlone == firstPageRight) return;
@@ -633,6 +675,7 @@ public final class MainActivity extends Activity {
         int profile = SplitViewport.screenProfile(readerRoot.getWidth(), readerRoot.getHeight());
         int grip = LensSizePreferences.trackballMode(preferences, profile);
         boolean free = grip == LensSizePreferences.TRACKBALL_FREE || grip == LensSizePreferences.TRACKBALL_AUTO && single;
+        syncGlobalSettings();
         syncingQuickModes = true;
         try { quickLayout.setChecked(!single); quickGrip.setChecked(!free); quickPairing.setChecked(coverAlone); }
         finally { syncingQuickModes = false; }
@@ -704,7 +747,13 @@ public final class MainActivity extends Activity {
         super.onWindowFocusChanged(focused); if (focused) applyImmersiveMode();
     }
     @Override public void onBackPressed() {
-        if (magnifier != null) closeMagnifier(); else if (controlsVisible) setControlsVisible(false); else super.onBackPressed();
+        if (!handleReaderBack()) super.onBackPressed();
+    }
+    private boolean handleReaderBack() {
+        if (controlsVisible && controlsPage != 0) { setControlsPage(0); return true; }
+        if (controlsVisible) { setControlsVisible(false); return true; }
+        if (magnifier != null) { closeMagnifier(); return true; }
+        return false;
     }
     private void updateMagnifierButton() {
         if (magnifierButton == null || book == null) return;
@@ -852,6 +901,13 @@ public final class MainActivity extends Activity {
         LinearLayout column = new LinearLayout(this); column.setOrientation(LinearLayout.VERTICAL);
         column.addView(control, new LinearLayout.LayoutParams(-2, -2)); return column;
     }
+    private void syncQuickPdfWidth() {
+        if (quickPairing == null || quickPdf == null || quickPdfColumn == null || quickPdfColumn.getVisibility() != View.VISIBLE) return;
+        int width = Math.min(quickPairing.getWidth(), quickPdfColumn.getWidth());
+        if (width <= 0) return;
+        android.view.ViewGroup.LayoutParams params = quickPdf.getLayoutParams();
+        if (params.width != width) { params.width = width; quickPdf.setLayoutParams(params); }
+    }
     private void updateQuickGrid(int width) {
         if (width <= 0) return;
         boolean stacked = width < dp(360 * Math.max(1f, getResources().getConfiguration().fontScale));
@@ -873,6 +929,11 @@ public final class MainActivity extends Activity {
         toggle.setShowText(false); toggle.setBackground(settingsUi.toggleBackground(false));
         toggle.setThumbTintList(new ColorStateList(new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}}, new int[] {settingsUi.primary, settingsUi.outline}));
         toggle.setTrackTintList(new ColorStateList(new int[][] {new int[] {android.R.attr.state_checked}, new int[] {}}, new int[] {settingsUi.primary, settingsUi.outline}));
+        return toggle;
+    }
+    private Switch settingsSwitch(String label) {
+        Switch toggle = quickSwitch(); toggle.setTextSize(13); toggle.setText(label); toggle.setPadding(0, 0, 0, 0);
+        toggle.setTextColor(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {settingsUi.secondary, settingsUi.ink}));
         return toggle;
     }
     private Button button(String text) {

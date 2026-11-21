@@ -42,9 +42,19 @@ final class LensSizePreferences {
         int value = prefs.getInt(TRACKBALL_MODE + ".profile." + Math.max(0, Math.min(3, profile)), trackballMode(prefs));
         return value >= TRACKBALL_AUTO && value <= TRACKBALL_FREE ? value : TRACKBALL_AUTO;
     }
+    static int trackballManualMode(SharedPreferences prefs, int profile) {
+        int current = trackballMode(prefs, profile);
+        int fallback = current == TRACKBALL_FREE ? TRACKBALL_FREE : TRACKBALL_SPREAD;
+        int value = prefs.getInt(TRACKBALL_MODE + ".manual." + Math.max(0, Math.min(3, profile)), fallback);
+        return value == TRACKBALL_FREE ? TRACKBALL_FREE : TRACKBALL_SPREAD;
+    }
     static void saveTrackballMode(SharedPreferences prefs, int profile, int mode) {
         int value = mode >= TRACKBALL_AUTO && mode <= TRACKBALL_FREE ? mode : TRACKBALL_AUTO;
-        prefs.edit().putInt(TRACKBALL_MODE + ".profile." + Math.max(0, Math.min(3, profile)), value).apply();
+        int old = trackballMode(prefs, profile), index = Math.max(0, Math.min(3, profile));
+        SharedPreferences.Editor edit = prefs.edit().putInt(TRACKBALL_MODE + ".profile." + index, value);
+        if (value != TRACKBALL_AUTO) edit.putInt(TRACKBALL_MODE + ".manual." + index, value);
+        else if (old != TRACKBALL_AUTO) edit.putInt(TRACKBALL_MODE + ".manual." + index, old);
+        edit.apply();
     }
     static final float DEFAULT_WIDTH_DP = 280, DEFAULT_HEIGHT_DP = 180, MIN_DP = 96, MAX_DP = 1200, MAX_WIDTH_DP = 4096;
     private static final String WIDTH = "lens.width.dp", HEIGHT = "lens.height.dp", MODE = "lens.mode", PAGE_WIDTH = "lens.pageWidth", SCREEN_WIDTH_V2 = "lens.screenWidthV2";

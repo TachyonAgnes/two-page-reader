@@ -66,6 +66,16 @@ public final class LibraryTests {
         yes(LensSizePreferences.trackballMode(profiles, 1) == LensSizePreferences.TRACKBALL_SPREAD);
         yes(LensSizePreferences.trackballMode(profiles, 2) == LensSizePreferences.TRACKBALL_FREE);
         yes(LensSizePreferences.trackballMode(profiles, 3) == LensSizePreferences.TRACKBALL_AUTO);
+        yes(LensSizePreferences.trackballManualMode(profiles, 1) == LensSizePreferences.TRACKBALL_SPREAD);
+        LensSizePreferences.saveTrackballMode(profiles, 1, LensSizePreferences.TRACKBALL_FREE);
+        LensSizePreferences.saveTrackballMode(profiles, 1, LensSizePreferences.TRACKBALL_AUTO);
+        yes(LensSizePreferences.trackballManualMode(profiles, 1) == LensSizePreferences.TRACKBALL_FREE);
+        yes(LensSizePreferences.trackballManualMode(profiles, 2) == LensSizePreferences.TRACKBALL_FREE);
+        LensSizePreferences.saveTrackballMode(profiles, 2, LensSizePreferences.TRACKBALL_AUTO);
+        yes(LensSizePreferences.trackballManualMode(profiles, 2) == LensSizePreferences.TRACKBALL_FREE);
+        yes(LensSizePreferences.trackballManualMode(new FakePrefs(), 3) == LensSizePreferences.TRACKBALL_SPREAD);
+        LensSizePreferences.saveTrackballMode(profiles, 1, LensSizePreferences.trackballManualMode(profiles, 1));
+        yes(LensSizePreferences.trackballMode(profiles, 1) == LensSizePreferences.TRACKBALL_FREE);
         LensSizePreferences.saveProfileGrip(profiles, 0, .1f, .2f);
         LensSizePreferences.saveProfileGrip(profiles, 2, .7f, .8f);
         yes(LensSizePreferences.profileGripFraction(profiles, 0, true) == .1f);

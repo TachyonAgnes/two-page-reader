@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.55 settings controls (2026-11-22)
+
+Host preference tests cover the four profiles, legacy inherited modes and restoring manual trackball mode after switching to automatic. Page-state and Markdown host tests and APK compilation passed. No Android device or emulator was connected; actual button widths, settings separation, back/close behavior, switch interaction and accessibility need device verification.
+
 ## v0.1.54 quick grid and Markdown parsing (2026-11-22)
 
 Host tests cover CommonMark headings, nested emphasis and lists, links, task lists, tables, fenced and indented code whitespace, HTML escaping, pagination, and existing text/EPUB behavior. The APK builds with the vendored CommonMark dependencies. No Android device or emulator was connected: Android's HTML-to-span rendering, actual Markdown book pagination, grid sizing and touch layout require device verification. Images are placeholders and links are not interactive.

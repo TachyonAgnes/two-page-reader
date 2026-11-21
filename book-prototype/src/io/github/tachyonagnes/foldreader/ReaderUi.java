@@ -125,6 +125,22 @@ public final class ReaderUi {
         }
         group.select(selected); return group;
     }
+    /** Tab-like category navigation, visually distinct from options inside a category. */
+    public Choices categoryChoices(String[] labels, int selected) {
+        Choices group = choices(labels, selected);
+        group.setPadding(dp(4), dp(4), dp(4), dp(4)); group.setBackground(shape(ground, 12));
+        for (int i = 0; i < group.getChildCount(); i++) {
+            RadioButton option = (RadioButton)group.getChildAt(i);
+            StateListDrawable states = new StateListDrawable();
+            GradientDrawable focused = shape(surface, 8); focused.setStroke(dp(2), primary);
+            states.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_focused}, focused);
+            states.addState(new int[] {android.R.attr.state_checked}, shape(surface, 8));
+            states.addState(new int[] {android.R.attr.state_focused}, focused);
+            states.addState(new int[] {}, interactive(Color.TRANSPARENT, 8));
+            option.setBackground(states);
+        }
+        return group;
+    }
     /** A distinct, labeled switch for the scope controlling the settings below it. */
     public Choices scopeChoices(int selected) {
         String[] labels = {"全局设置", "本书设置"};
