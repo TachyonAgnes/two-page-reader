@@ -12,6 +12,7 @@ final class LensSizePreferences {
     private static final String TRACKBALL_FLICK_V2 = "lens.trackball.flickSensitivity.v2";
     private static final String TRACKBALL_SPEED_V2 = "lens.trackball.moveSpeed.v2";
     private static final String TRACKBALL_SIZE = "lens.trackball.size.dp";
+    private static final String TRACKBALL_DEAD_ZONE = "lens.trackball.deadZone";
     static final int DEFAULT_TRACKBALL_FLICK = 50, DEFAULT_TRACKBALL_SPEED = 50;
     static final int MIN_TRACKBALL_SIZE = 28, DEFAULT_TRACKBALL_SIZE = 42, MAX_TRACKBALL_SIZE = 70;
     static int trackballFlick(SharedPreferences prefs) {
@@ -32,6 +33,10 @@ final class LensSizePreferences {
     }
     static void saveTrackballSpeed(SharedPreferences prefs, int value) {
         prefs.edit().putInt(TRACKBALL_SPEED_V2, Math.max(0, Math.min(100, value))).apply();
+    }
+    static int trackballDeadZone(SharedPreferences prefs) { return Math.max(0, Math.min(100, prefs.getInt(TRACKBALL_DEAD_ZONE, 10))); }
+    static void saveTrackballDeadZone(SharedPreferences prefs, int value) {
+        prefs.edit().putInt(TRACKBALL_DEAD_ZONE, Math.max(0, Math.min(100, value))).apply();
     }
     static int trackballSize(SharedPreferences prefs) {
         return Math.max(MIN_TRACKBALL_SIZE, Math.min(MAX_TRACKBALL_SIZE, prefs.getInt(TRACKBALL_SIZE, DEFAULT_TRACKBALL_SIZE)));

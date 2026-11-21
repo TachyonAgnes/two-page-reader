@@ -149,6 +149,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     int trackballFlickSensitivity() { return LensSizePreferences.trackballFlick(preferences); }
     int trackballMoveSpeed() { return LensSizePreferences.trackballSpeed(preferences); }
+    float trackballDeadZone() { return 2f + LensSizePreferences.trackballDeadZone(preferences) / 10f; }
     boolean canTurnFromSide(int direction) {
         if (closed || source == null || !book.canTurn(direction)) return false;
         return source.atTurnSide(direction, snapshot.single, snapshot.left, snapshot.right, bookLeft, bookWidth);

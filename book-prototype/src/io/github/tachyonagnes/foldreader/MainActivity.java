@@ -427,6 +427,8 @@ public final class MainActivity extends Activity {
                 if (magnifier != null && magnifier.currentScreenProfile() == profile) magnifier.trackballModeChanged();
             });
         }
+        addTrackballSlider(globalGrip, "手柄中心死区", "越大越能过滤手指抖动，但需要推得更远；默认 10",
+                LensSizePreferences.trackballDeadZone(preferences), value -> LensSizePreferences.saveTrackballDeadZone(preferences, value));
         addTrackballSlider(globalGrip, "左右切换灵敏度", "数值越高，轻拨越容易切换书页",
                 LensSizePreferences.trackballFlick(preferences), value -> LensSizePreferences.saveTrackballFlick(preferences, value));
         addTrackballSlider(globalGrip, "手柄移动速度", "数值越高，轻推时移动越快",

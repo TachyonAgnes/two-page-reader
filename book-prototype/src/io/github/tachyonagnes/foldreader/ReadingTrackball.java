@@ -10,7 +10,6 @@ import android.widget.Toast;
 
 /** A spring-centered reading grip. A held displacement controls speed independently of touch events. */
 final class ReadingTrackball implements Runnable {
-    private static final float DEAD_DP = 3f;
     private static final int ENGAGE_MS = 160;
     private final View grip;
     private final ReaderMagnifier reader;
@@ -70,7 +69,7 @@ final class ReadingTrackball implements Runnable {
                     velocity.addMovement(event); velocity.computeCurrentVelocity(1000);
                     float vx = velocity.getXVelocity() / density, vy = velocity.getYVelocity() / density;
                     long age = recentMotionAt < 0 ? -1 : event.getEventTime() - recentMotionAt;
-                    int side = TrackballMotion.flickAfterRelease(dx, dy, vx, vy, reader.trackballFlickSensitivity(), recentVx, recentVy, age);
+                    int side = TrackballMotion.flickAfterRelease(dx, dy, vx, vy, reader.trackballFlickSensitivity(), recentVx, recentVy, age, reader.trackballDeadZone());
                     if (side != 0 && (side < 0 ? startAtFirst : startAtLast) && reader.canTurnFromSide(side))
                         reader.turnFromTrackball(side);
                     else if (!reader.freeTrackball() && side != 0) reader.selectSourceSide(side > 0);
@@ -108,10 +107,11 @@ final class ReadingTrackball implements Runnable {
         if (dx == x && dy == y) return;
         dx = x; dy = y;
         float ax = Math.abs(x), ay = Math.abs(y);
-        if (Math.max(ax, ay) > DEAD_DP) moved = true;
+        float scale = TrackballMotion.deadZoneScale(x, y, reader.trackballDeadZone());
+        if (scale > 0) moved = true;
         int sensitivity = reader.trackballMoveSpeed();
-        speedX = reader.freeTrackball() ? TrackballMotion.speed(x, sensitivity) : 0;
-        setSpeed(reader.freeTrackball() || ay > ax ? TrackballMotion.speed(y, sensitivity) : 0);
+        speedX = reader.freeTrackball() ? TrackballMotion.smoothSpeed(x * scale, sensitivity) : 0;
+        setSpeed(reader.freeTrackball() || ay > ax ? TrackballMotion.smoothSpeed(y * scale, sensitivity) : 0);
         grip.invalidate();
     }
     private void setSpeed(float value) {

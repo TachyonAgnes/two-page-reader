@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.45 trackball dead zone (2026-11-21)
+
+Host tests cover radial dead-zone boundaries, diagonal drift, continuous speed at the boundary, directional symmetry, saved dead-zone settings, and the flick threshold. APK build and signing verification passed. No Android device or emulator was connected; actual touch accuracy, the 160 ms hold-to-scroll delay, and the subjective feel of the movement and page flicks still require testing on Find N5.
+
 ## v0.1.44 screen profiles and fixed display resizing (2026-11-21)
 
 Host tests exercise all four width/height classifications, independently saved controller modes, grip positions and fixed display heights, migration from old shared preferences, the aspect-based initial height, and allowing a larger display while the sample remains within the book. No Android device or emulator was connected for this revision. The aspect-ratio classifier is a heuristic, not a fold sensor; actual Find N5 state transitions, screen orientation, aspect ratios, control layout, resize rendering and touch behavior require device verification.

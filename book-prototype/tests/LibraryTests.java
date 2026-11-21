@@ -41,6 +41,13 @@ public final class LibraryTests {
         LensSizePreferences.saveTrackballSize(lens, 100);
         yes(LensSizePreferences.trackballSize(lens) == 70);
         yes(LensSizePreferences.trackballFlick(lens) == 50 && LensSizePreferences.trackballSpeed(lens) == 50);
+        yes(LensSizePreferences.trackballDeadZone(lens) == 10);
+        LensSizePreferences.saveTrackballDeadZone(lens, 75);
+        yes(LensSizePreferences.trackballDeadZone(lens) == 75);
+        LensSizePreferences.saveTrackballDeadZone(lens, 500);
+        yes(LensSizePreferences.trackballDeadZone(lens) == 100);
+        LensSizePreferences.saveTrackballDeadZone(lens, -1);
+        yes(LensSizePreferences.trackballDeadZone(lens) == 0);
         LensSizePreferences.saveTrackballFlick(lens, 80);
         LensSizePreferences.saveTrackballSpeed(lens, 20);
         yes(LensSizePreferences.trackballFlick(lens) == 80 && LensSizePreferences.trackballSpeed(lens) == 20);

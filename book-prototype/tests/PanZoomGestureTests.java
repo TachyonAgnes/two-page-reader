@@ -62,11 +62,22 @@ public final class PanZoomGestureTests {
         yes(TrackballMotion.flickAfterRelease(8, 1, 0, 0, 50, 50, 40, 20) == 0);
         yes(TrackballMotion.flickAfterRelease(8, 1, -50, 0, 50, 50, 0, 20) == 0);
         yes(TrackballMotion.flickAfterRelease(8, 1, 0, 20, 50, 50, 0, 20) == 0);
-        yes(TrackballMotion.speed(2, 50) == 0 && TrackballMotion.speed(-2, 50) == 0);
-        yes(TrackballMotion.speed(8, 50) > 0 && TrackballMotion.speed(-8, 50) < 0);
-        yes(TrackballMotion.speed(20, 50) > TrackballMotion.speed(8, 50));
-        near(TrackballMotion.speed(8, 0), TrackballMotion.speed(8, 50) / 3);
-        near(TrackballMotion.speed(8, 100), TrackballMotion.speed(8, 50) * (5f / 3));
+        yes(TrackballMotion.smoothSpeed(8, 50) > 0 && TrackballMotion.smoothSpeed(-8, 50) < 0);
+        yes(TrackballMotion.smoothSpeed(20, 50) > TrackballMotion.smoothSpeed(8, 50));
+        near(TrackballMotion.smoothSpeed(8, 0), TrackballMotion.smoothSpeed(8, 50) / 3);
+        near(TrackballMotion.smoothSpeed(8, 100), TrackballMotion.smoothSpeed(8, 50) * (5f / 3));
+        // A radial dead zone suppresses small diagonal drift and exits continuously.
+        near(TrackballMotion.deadZoneScale(2, 2, 3), 0);
+        near(TrackballMotion.deadZoneScale(3, 0, 3), 0);
+        yes(TrackballMotion.deadZoneScale(3.01f, 0, 3) > 0);
+        yes(TrackballMotion.smoothSpeed(.01f, 50) > 0 && TrackballMotion.smoothSpeed(.01f, 50) < 0.1f);
+        near(TrackballMotion.smoothSpeed(0, 50), 0);
+        yes(TrackballMotion.smoothSpeed(5, 50) > TrackballMotion.smoothSpeed(1, 50));
+        near(TrackballMotion.smoothSpeed(-5, 50), -TrackballMotion.smoothSpeed(5, 50));
+        near(TrackballMotion.deadZoneScale(6, 8, 5), .5f);
+        yes(TrackballMotion.flick(4, 0, 100, 0, 50, 5) == 0);
+        yes(TrackballMotion.flick(6, 0, 100, 0, 50, 5) == 1);
+        yes(TrackballMotion.flick(-6, 0, -100, 0, 50, 5) == -1);
         MagnifierTarget leftLeaf = new MagnifierTarget(0, 300, 500, 100);
         yes(leftLeaf.atSide(false, 0, 1000) && !leftLeaf.atSide(true, 0, 1000));
         MagnifierTarget rightLeaf = new MagnifierTarget(500, 200, 500, 100);
