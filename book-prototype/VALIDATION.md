@@ -1,5 +1,9 @@
 # Validation record
 
+## v0.1.49 trackball sensitivity recalibration (2026-11-21)
+
+Host gesture tests cover the new midpoint's velocity boundary matching the v0.1.48 maximum, the more sensitive maximum, both directions, dead-zone and tap rejection, and reversed movement. No Android device or emulator was connected; actual touch feel and Android velocity sampling still need device verification. Minimum displacement and directional checks still apply even at maximum sensitivity.
+
 ## v0.1.48 trackball direction and quick modes (2026-11-21)
 
 Host gesture tests exercise left and right diagonal flicks, angular boundaries, the recent-motion fallback, predominantly vertical movement, taps and reversed motion. The quick menu selects the existing layout and per-screen controller preferences; Android compilation checks the integration. No Android device or emulator was connected, so the quick menu layout, setting synchronization, real touch feel and Android velocity sampling still require device verification.

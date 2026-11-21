@@ -6,7 +6,8 @@ final class TrackballMotion {
     private TrackballMotion() { }
     private static float threshold(int sensitivity) {
         int value = Math.max(0, Math.min(100, sensitivity));
-        return value <= 50 ? 1 - value * .0185f : .075f - (value - 50) * .0008f;
+        // The old maximum (.035) is now the midpoint, with more sensitive settings above it.
+        return value <= 50 ? 1 - value * .0193f : .035f - (value - 50) * .0005f;
     }
     static int flick(float dx, float dy, float vx, float vy, int sensitivity) {
         return flick(dx, dy, vx, vy, sensitivity, 3);

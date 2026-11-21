@@ -56,8 +56,17 @@ public final class PanZoomGestureTests {
         yes(TrackballMotion.flick(12, 2, 175, 20, 0) == 0);
         yes(TrackballMotion.flick(3, 1, 700, 10, 100) == 0);
         yes(TrackballMotion.flick(4, 1, 27, 10, 50) == 1);
-        yes(TrackballMotion.flick(4, 1, 13.2f, 1, 50) == 1);
-        yes(TrackballMotion.flick(4, 1, 13f, 1, 50) == 0);
+        // New midpoint matches the previous maximum: 175 * .035 = 6.125 dp/s.
+        yes(TrackballMotion.flick(4, 1, 6.13f, 1, 50) == 1);
+        yes(TrackballMotion.flick(4, 1, 6.12f, 1, 50) == 0);
+        yes(TrackballMotion.flick(-4, 1, -6.13f, 1, 50) == -1);
+        // Higher settings can recognize slower horizontal flicks, in either direction.
+        yes(TrackballMotion.flick(4, 1, 2, .1f, 50) == 0);
+        yes(TrackballMotion.flick(4, 1, 2, .1f, 100) == 1);
+        yes(TrackballMotion.flick(-4, 1, -2, .1f, 100) == -1);
+        yes(TrackballMotion.flick(4, 1, 1.74f, .1f, 100) == 0);
+        yes(TrackballMotion.flick(3, 0, 100, 0, 100) == 0);
+        yes(TrackballMotion.flick(4, 1, -100, 0, 100) == 0);
         yes(TrackballMotion.flick(-4, 1, -27, 10, 50) == -1);
         yes(TrackballMotion.flick(4, 3, 700, 10, 100) == 1);
         yes(TrackballMotion.flick(4, 1, 700, 400, 100) == 1);
