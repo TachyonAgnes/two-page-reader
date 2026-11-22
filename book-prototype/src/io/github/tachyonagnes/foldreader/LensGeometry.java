@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.tachyonagnes.foldreader;
 
-/** Places the movable lens within the safe screen area. The glass center is its optical center. */
+/** Places the movable lens while keeping its optical center on the visible screen. */
 final class LensGeometry {
     static final int FLOATING = 0, TOP = 1, BOTTOM = 2;
     static final float DEFAULT_ZOOM = 2f, MIN_ZOOM = 1f, MAX_ZOOM = 4f;
@@ -59,17 +59,15 @@ final class LensGeometry {
         float gap = Math.max(0, Math.min(inset, Math.min(safeWidth, safeHeight) / 4));
         return new float[] {Math.max(1, safeWidth - 2 * gap), Math.max(1, safeHeight - 2 * gap), gap};
     }
-    /** Returns lens left, top, width and height without changing the aim point. */
+    /** The lens can cross screen edges while its center remains within the viewport. */
     float[] layout(float rootWidth, float rootHeight, float safeLeft, float safeTop, float safeRight, float safeBottom,
                    float preferredWidth, float preferredHeight, float inset) {
         float[] available = available(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, inset);
-        float gap = available[2];
         float lensWidth = Math.max(1, Math.round(Math.min(preferredWidth, available[0])));
         float lensHeight = Math.max(1, Math.round(Math.min(preferredHeight, available[1])));
-        float minX = safeLeft + gap, minY = safeTop + gap;
-        float maxX = Math.max(minX, rootWidth - safeRight - gap - lensWidth), maxY = Math.max(minY, rootHeight - safeBottom - gap - lensHeight);
-        return new float[] {clamp(targetX - lensWidth / 2, minX, maxX),
-                clamp(targetY - lensHeight / 2, minY, maxY), lensWidth, lensHeight};
+        float centerX = clamp(targetX, 0, rootWidth);
+        float centerY = clamp(targetY, 0, rootHeight);
+        return new float[] {centerX - lensWidth / 2, centerY - lensHeight / 2, lensWidth, lensHeight};
     }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
 }

@@ -50,6 +50,26 @@ public final class MagnifierPainterTests {
                 verify(display.getPixel(x, y) == pixel(page, sampleX % 100, sampleY));
             }
         }
+        // A floating lens centered on either screen edge samples beyond the book.
+        for (int sourceLeft : new int[] {-50, 150}) {
+            Bitmap display = new Bitmap(200, 40);
+            draw(display, 2, sourceLeft, 30, false);
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 200; x++) {
+                int sampleX = sourceLeft + x / 2;
+                int expected = sampleX < 0 || sampleX >= 200 ? 0xfffefefe :
+                        pixel(sampleX < 100 ? 1 : 2, sampleX % 100, 30 + y / 2);
+                verify(display.getPixel(x, y) == expected);
+            }
+        }
+        for (int sourceTop : new int[] {-10, 130}) {
+            Bitmap display = new Bitmap(200, 40);
+            draw(display, 2, 0, sourceTop, false);
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 200; x++) {
+                int sampleY = sourceTop + y / 2, sampleX = x / 2;
+                int expected = sampleY < 0 || sampleY >= 140 ? 0xfffefefe : pixel(1, sampleX, sampleY);
+                verify(display.getPixel(x, y) == expected);
+            }
+        }
         // A single-page raster contains 50 pixels of artificial padding on each side.
         PageBody content = new PageBody(0, 1, .25f, .75f, 0, 1);
         float[] bounds = MagnifierTarget.singleContentBounds(0, 0, 200, 140, 200, 140, content);

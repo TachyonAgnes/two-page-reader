@@ -97,17 +97,24 @@ public final class CoreTests {
         yes(PageLayout.defaults().mirrorEven);
         LensGeometry lens = new LensGeometry(0, 0, 1000, 1600); lens.aim(50, 70);
         float[] placed = lens.layout(1000, 1600, 0, 0, 0, 0, 280, 180, 8);
-        near(8, placed[0]); near(8, placed[1]); near(280, placed[2]); near(180, placed[3]); near(50, lens.targetX()); near(70, lens.targetY());
+        near(-90, placed[0]); near(-20, placed[1]); near(280, placed[2]); near(180, placed[3]); near(50, lens.targetX()); near(70, lens.targetY());
         lens.aim(990, 1590); placed = lens.layout(1000, 1600, 0, 0, 0, 0, 280, 180, 8);
-        near(712, placed[0]); near(1412, placed[1]); near(990, lens.targetX()); near(1590, lens.targetY());
+        near(850, placed[0]); near(1500, placed[1]); near(990, lens.targetX()); near(1590, lens.targetY());
         placed = lens.layout(1000, 1600, 20, 40, 30, 50, 280, 180, 8);
-        near(682, placed[0]); near(1362, placed[1]); near(280, placed[2]); near(180, placed[3]); near(990, lens.targetX()); near(1590, lens.targetY());
+        near(850, placed[0]); near(1500, placed[1]); near(280, placed[2]); near(180, placed[3]); near(990, lens.targetX()); near(1590, lens.targetY());
         placed = lens.layout(150, 300, 0, 0, 0, 0, 280, 180, 8);
-        near(8, placed[0]); near(134, placed[2]); near(180, placed[3]);
+        near(83, placed[0]); near(134, placed[2]); near(180, placed[3]);
         placed = lens.layout(500, 150, 10, 10, 20, 10, 280, 180, 8);
         near(280, placed[2]); near(114, placed[3]); // Height is clamped without narrowing the lens.
         float[] usable = LensGeometry.available(500, 150, 10, 10, 20, 10, 8);
         near(454, usable[0]); near(114, usable[1]);
+        for (float x : new float[] {0, 500, 1000}) for (float y : new float[] {0, 800, 1600}) {
+            lens.aim(x, y);
+            float[] edge = lens.layout(1000, 1600, 0, 0, 0, 0, 280, 180, 8);
+            near(x, edge[0] + edge[2] / 2f); near(y, edge[1] + edge[3] / 2f);
+            yes(edge[0] < 1000 && edge[0] + edge[2] > 0 && edge[1] < 1600 && edge[1] + edge[3] > 0);
+        }
+        lens.aim(990, 1590);
         LensGeometry fixed = new LensGeometry(20, 40, 960, 1400); fixed.aim(150, 300);
         float[] fixedTop = SplitViewport.filledPanel(1000, 1500, 40, 50, 180, 1, 160, LensGeometry.TOP);
         near(0, fixedTop[0]); near(0, fixedTop[1]); near(1000, fixedTop[2]); near(180, fixedTop[3]);

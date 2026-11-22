@@ -80,7 +80,17 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         this.bookLeft = bookLeft; this.bookTop = bookTop; this.bookWidth = bookWidth; this.bookHeight = bookHeight;
         this.safeLeft = safeLeft; this.safeTop = safeTop; this.safeRight = safeRight; this.safeBottom = safeBottom;
         this.bookCutoutTop = bookCutoutTop; this.bookCutoutBottom = bookCutoutBottom;
-        geometry = new LensGeometry(bookLeft, bookTop, bookWidth, bookHeight); geometry.aim(targetX, targetY);
+        geometry = new LensGeometry(bookLeft, bookTop, bookWidth, bookHeight);
+        if (positionMode == LensGeometry.FLOATING) {
+            float[] space = LensGeometry.available(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, ui.dp(8));
+            float width = Math.min(space[0], LensGeometry.floatingWidth(bookWidth, followPageWidth, preferredWidth));
+            float height = Math.min(space[1], preferredHeight);
+            targetX = Math.max(safeLeft + space[2] + width / 2,
+                    Math.min(targetX, rootWidth - safeRight - space[2] - width / 2));
+            targetY = Math.max(safeTop + space[2] + height / 2,
+                    Math.min(targetY, rootHeight - safeBottom - space[2] - height / 2));
+        }
+        geometry.aim(targetX, targetY);
         setClipChildren(false); setClipToPadding(false); setClickable(false); setSaveEnabled(false); setSaveFromParentEnabled(false); setMotionEventSplittingEnabled(false);
         targetArea = new AimArea(context);
         addView(targetArea, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
@@ -217,12 +227,12 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             float[] space = available();
             float w = resizeAnchor.width, h = resizeAnchor.height;
             if (corner && Math.abs(dx) >= ui.dp(2)) {
-                float max = getWidth() - safeRight - space[2] - resizeAnchor.left;
+                float max = Math.min(space[0], 2 * (Math.min(bookLeft + bookWidth, getWidth()) - resizeAnchor.left));
                 w = boundedWidth(w + dx, max);
                 preferredWidth = w; followPageWidth = w >= space[0] - .5f;
             } else { preferredWidth = savedWidth; followPageWidth = savedFollowWidth; }
             if (Math.abs(dy) >= ui.dp(2)) {
-                float max = getHeight() - safeBottom - space[2] - resizeAnchor.top;
+                float max = Math.min(space[1], 2 * (Math.min(bookTop + bookHeight, getHeight()) - resizeAnchor.top));
                 h = boundedSize(h + dy, max);
                 preferredHeight = h;
             } else preferredHeight = savedHeight;
@@ -332,9 +342,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     @Override public boolean onTouchEvent(MotionEvent event) { return false; }
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (!closed && positionMode != LensGeometry.FLOATING && event.getActionMasked() == MotionEvent.ACTION_DOWN &&
-                display.getVisibility() == VISIBLE && LensGeometry.reserveTopSystemGesture(event.getX(), event.getY(),
-                display.getX(), display.getY(), display.getWidth(), display.getHeight(), safeTop, density())) return false;
+        View surface = positionMode == LensGeometry.FLOATING ? lens : display;
+        if (!closed && event.getActionMasked() == MotionEvent.ACTION_DOWN && surface.getVisibility() == VISIBLE &&
+                LensGeometry.reserveTopSystemGesture(event.getX(), event.getY(), surface.getX(), surface.getY(),
+                        surface.getWidth(), surface.getHeight(), safeTop, density())) return false;
         return super.dispatchTouchEvent(event);
     }
 
@@ -512,14 +523,26 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             }
         } else {
             int hit = ui.dp(48);
-            float rightX = Math.max(safeLeft, Math.min(maxX, area[0] + width - ui.dp(30)));
-            float bottomY = Math.max(safeTop, Math.min(maxY, area[1] + height - hit / 2f));
-            float middleX = Math.min(area[0] + (width - hit) / 2f, rightX - hit);
-            floatingHandle.setX(Math.max(safeLeft, middleX)); floatingHandle.setY(bottomY);
-            float cornerY = Math.max(safeTop, Math.min(maxY, area[1] + height - ui.dp(34)));
+            float visibleLeft = Math.max(safeLeft, area[0]), visibleTop = Math.max(safeTop, area[1]);
+            float visibleRight = Math.min(rootWidth - safeRight, area[0] + width);
+            float visibleBottom = Math.min(rootHeight - safeBottom, area[1] + height);
+            float rightX = Math.max(safeLeft, Math.min(maxX, visibleRight - ui.dp(30)));
+            float cornerY = Math.max(safeTop, Math.min(maxY, visibleBottom - ui.dp(34)));
+            float bottomY = Math.max(safeTop, Math.min(maxY, visibleBottom - hit / 2f));
+            float middleX = Math.max(safeLeft, Math.min(maxX, (visibleLeft + visibleRight - hit) / 2f));
+            if (Math.abs(middleX - rightX) < hit && Math.abs(bottomY - cornerY) < hit) {
+                if (rightX - hit >= safeLeft) middleX = rightX - hit;
+                else if (rightX + hit <= maxX) middleX = rightX + hit;
+            }
+            floatingHandle.setX(middleX); floatingHandle.setY(bottomY);
             cornerHandle.setX(rightX); cornerHandle.setY(cornerY);
-            cornerHandle.setCornerAnchor(area[0] + width - rightX, area[1] + height - cornerY);
-            dismiss.setX(rightX); dismiss.setY(Math.max(safeTop, Math.min(maxY, area[1] - ui.dp(18))));
+            cornerHandle.setCornerAnchor(visibleRight - rightX, visibleBottom - cornerY);
+            float closeY = Math.max(safeTop, Math.min(maxY, visibleTop - ui.dp(18)));
+            if (Math.abs(closeY - cornerY) < hit) {
+                if (cornerY - hit >= safeTop) closeY = cornerY - hit;
+                else if (cornerY + hit <= maxY) closeY = cornerY + hit;
+            }
+            dismiss.setX(rightX); dismiss.setY(closeY);
         }
         targetArea.setVisibility(fixed ? VISIBLE : GONE);
         if (fixed) {

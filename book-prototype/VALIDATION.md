@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.61 floating lens at the edges (2026-11-22)
+
+On a 1240 × 1124 Android 15 emulator, a 420 × 270 floating lens could be dragged to all four screen edges. Its visible portion reached half of the lens width or height, putting the optical center at the corresponding edge. The mode menu and close button remained usable at each edge. At the left edge, the corner handle resized the lens and the saved size was restored after reopening.
+
+Host checks cover screen insets and source rendering where the magnified area extends beyond the book. Physical Find N5 touch response remains unmeasured.
+
 ## v0.1.60 floating magnification (2026-11-22)
 
 On an Android 15 emulator at 1240 × 1124, injected two-finger gestures changed the floating lens between 1× and 4× while keeping its frame fixed. The selected magnification was retained after closing and reopening. At 3×, dragging the lower-right handle resized the frame while keeping its upper-left corner fixed and preserving the magnification.

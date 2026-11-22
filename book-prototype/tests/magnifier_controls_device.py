@@ -19,6 +19,8 @@ def main():
     parser.add_argument("--marker", choices=["single", "dual"], help="Exercise direct marker input and paired trackball input on the demo PDF")
     parser.add_argument("--optics", action="store_true", help="Compare floating and fixed optics on a single page with a unique, textured grid (requires OpenCV and NumPy)")
     parser.add_argument("--zoom", action="store_true", help="Test physical pinch zoom and compare the output to a textured PDF page")
+    parser.add_argument("--edges", action="store_true", help="Exercise floating lens movement and controls at each screen edge")
+    parser.add_argument("--edge-only", choices=["left", "right", "top", "bottom"], help="Run one edge case")
     args = parser.parse_args()
 
     def adb(*command):
@@ -74,6 +76,53 @@ def main():
         return tree()
 
     nodes = tree()
+    if args.edges:
+        screen_width, screen_height = screen().size
+        if any(n.get("content-desc", "").startswith("拖出放大镜") for n in nodes):
+            tap(locate(nodes, "拖出放大镜")); nodes = tree()
+        nodes = select(nodes, "悬浮")
+        initial = rect(locate(nodes, lens))
+        lens_width, lens_height = size(initial)
+        assert initial[0] > 0 and initial[1] > 0 and initial[2] < screen_width and initial[3] < screen_height
+        results = {}
+        for edge in ((args.edge_only,) if args.edge_only else ("left", "right", "top", "bottom")):
+            x, y = center(locate(nodes, lens))
+            dx, dy = min(60, lens_width // 4), min(60, lens_height // 4)
+            start, end = {
+                "left": ((x + dx, y), (1, y)),
+                "right": ((x - dx, y), (screen_width - 2, y)),
+                "top": ((x, y + dy), (x, 1)),
+                "bottom": ((x, y - dy), (x, screen_height - 2)),
+            }[edge]
+            adb("shell", "input", "swipe", *start, *end, 450)
+            nodes = tree()
+            box = rect(locate(nodes, lens))
+            if edge == "left":
+                assert box[0] == 0 and abs(box[2] - lens_width / 2) <= 3, box
+            elif edge == "right":
+                assert box[2] == screen_width and abs(box[0] - (screen_width - lens_width / 2)) <= 3, box
+            elif edge == "top":
+                assert box[1] == 0 and abs(box[3] - lens_height / 2) <= 3, box
+            else:
+                assert box[3] == screen_height and abs(box[1] - (screen_height - lens_height / 2)) <= 3, box
+            controls = [rect(locate(nodes, label)) for label in (grip, corner, "关闭放大镜")]
+            for i, a in enumerate(controls):
+                assert 0 <= a[0] < a[2] <= screen_width and 0 <= a[1] < a[3] <= screen_height, (edge, controls)
+                for b in controls[i + 1:]:
+                    assert a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1], (edge, controls)
+            menu(nodes); adb("shell", "input", "keyevent", "KEYCODE_BACK"); nodes = tree()
+            if edge == "left":
+                drag(locate(nodes, corner), -30, -20); nodes = tree()
+            tap(locate(nodes, "关闭放大镜")); nodes = tree()
+            tap(locate(nodes, "拖出放大镜")); nodes = tree()
+            if edge == "left":
+                assert size(rect(locate(nodes, lens))) == (lens_width - 30, lens_height - 20)
+                drag(locate(nodes, corner), 30, 20); nodes = tree()
+            assert size(rect(locate(nodes, lens))) == (lens_width, lens_height)
+            results[edge] = box
+        tap(locate(nodes, "关闭放大镜"))
+        print("PASS floating lens edge positions, visible controls, mode menu and reopen:", results)
+        return
     if args.optics or args.zoom:
         import cv2
         import numpy as np
