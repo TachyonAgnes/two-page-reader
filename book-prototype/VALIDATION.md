@@ -1,5 +1,13 @@
 # Validation record
 
+## v0.1.58 magnifier controls and direct targeting (2026-11-22)
+
+On an Android 15 emulator at 1240 × 1124 and 240 dpi, the green grip in each placement opened the three choices. Dismissing the chooser preserved the current size. Dragging either fixed divider changed the height by the finger’s displacement. The compact controls had 72 × 72 px touch targets (48 × 48 dp). After moving the floating glass and enlarging it by 38 × 26 px from the lower right, its upper-left corner remained at (12, 462). The mean absolute grayscale difference in the overlapping text was 0.71 on a 0–255 scale. Closing and reopening the lens restored the resized dimensions.
+
+With paired trackball control on the same spread, direct marker drags landed at x = 543, 697, 620 and 543 px. The spine was at x = 620 px. On a 720 × 1280 portrait single page, direct drags landed at x = 315, 405, 360 and 315 px without a page turn. In both layouts the next inward trackball movements selected the right body start and left body end. Host tests also exercise fitted PDF margins, separated headers and footers, missing leaves, targets wider than the paper and different page heights across a spread. The physical Find N5 was not connected.
+
+On a 2160 × 1080 landscape viewport, switching from floating to fixed initially exposed a one-pixel-wide output until the next drag. The book and the lens now use the same requested frame for their first layout. Both fixed placements opened with the full side panel and resized horizontally by 32 px in either direction. On the right-hand spread, direct drags crossed the spine at x = 1447 px. A quick swipe on the same marker turned a page. The lower-right floating grip kept its upper-left corner at (12, 83) during a resize, with a mean grayscale difference of 0.28 over the overlapping text.
+
 ## v0.1.57 document-rendered magnifier (2026-11-22)
 
 Installed both v0.1.56 and v0.1.57 on the same Android 15 emulator at 1240 × 1124. A two-page PDF contained vector microprint on the first page and an embedded 1200 × 2400 scan on the second. With single-page reading and a bottom magnifier, the same half-page target filled a 1240 px output at about 6.7×. In the scanned line pattern, with the same grayscale filter and reading position, the fifth and ninety-fifth percentile luminance levels measured 144 and 234 in the previous APK and 25 and 247 in this APK. The neighboring text also showed separated letter strokes. This comparison measures this fixture at this setting.

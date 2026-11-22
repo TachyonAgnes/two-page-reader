@@ -16,7 +16,37 @@ public final class PanZoomGestureTests {
         MotionEvent value = event(action, 0, new int[] {1}, new float[] {x}, new float[] {y}, 1);
         value.eventTime = time; return value;
     }
+    private static void manualPaperMovement() {
+        PageBody cropped = new PageBody(0, 1, .2f, .8f, .1f, .9f);
+        // A centered single leaf has fitted margins. Every intermediate X inside the page is valid.
+        for (int dx = -240; dx <= 240; dx += 10) {
+            MagnifierTarget target = MagnifierTarget.atCenter(600 + dx, 400, 300, 100)
+                    .insidePages(0, 0, 1200, 800, 1000, 700, true, 2, -1, cropped, PageBody.FULL);
+            near(target.left, Math.max(300, Math.min(600, 450 + dx))); near(target.top, 350);
+        }
+        // Outside the spine, clamp vertically to the visible leaf. Across the spine, both leaves contribute.
+        PageBody separated = new PageBody(.2f, .8f, .1f, .9f, .2f, .8f);
+        for (int x = 150; x <= 820; x += 10) {
+            MagnifierTarget target = MagnifierTarget.atCenter(x, 0, 200, 100)
+                    .insidePages(0, 0, 1000, 800, 500, 700, false, 4, 5, cropped, separated);
+            near(target.left, Math.max(100, x - 100));
+            near(target.top, x <= 400 ? 120 : 50);
+        }
+        MagnifierTarget footer = new MagnifierTarget(610, 1000, 200, 100)
+                .insidePages(0, 0, 1000, 800, 500, 700, false, 4, 5, cropped, separated);
+        near(footer.bottom(), 750);
+        MagnifierTarget cover = new MagnifierTarget(40, 0, 250, 100)
+                .insidePages(0, 0, 1000, 800, 500, 700, false, -1, 0, PageBody.FULL, cropped);
+        near(cover.left, 600); near(cover.top, 120);
+        MagnifierTarget last = new MagnifierTarget(700, 900, 250, 100)
+                .insidePages(0, 0, 1000, 800, 500, 700, false, 7, -1, cropped, PageBody.FULL);
+        near(last.right(), 400); near(last.bottom(), 680);
+        MagnifierTarget wide = new MagnifierTarget(-800, 900, 800, 100)
+                .insidePages(0, 0, 1200, 800, 1000, 700, true, 2, -1, cropped, PageBody.FULL);
+        near(wide.left, 100); near(wide.right(), 900);
+    }
     public static void main(String[] args) {
+        manualPaperMovement();
         StringBuilder routes = new StringBuilder();
         AimTouch targetTouch = new AimTouch(8, new AimTouch.Receiver() {
             public void book(MotionEvent e) { routes.append("b").append(e.getActionMasked()); }

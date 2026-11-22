@@ -14,6 +14,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.text.SpannableString;
@@ -25,6 +26,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
@@ -83,6 +85,21 @@ public final class ReaderUi {
         view.setContentDescription(description); view.setTooltipText(description); view.setPadding(inset, inset, inset, inset);
         view.setBackgroundTintList(null); view.setBackground(interactive(Color.TRANSPARENT, 12)); view.setMinimumWidth(dp(48)); view.setMinimumHeight(dp(48));
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48))); return view;
+    }
+    ImageButton lensIcon(String symbol, String description, int surfaceDp, int glyphDp) {
+        ImageButton button = icon(symbol, description);
+        button.setBackground(new InsetDrawable(toggleBackground(true), dp((48 - surfaceDp) / 2f)));
+        int pad = dp((48 - glyphDp) / 2f);
+        button.setPadding(pad, pad, pad, pad); return button;
+    }
+    PopupMenu magnifierModes(View anchor, int current, java.util.function.IntConsumer choose) {
+        PopupMenu popup = new PopupMenu(context, anchor, Gravity.CENTER_HORIZONTAL);
+        String[] modes = {"悬浮", "顶部固定", "底部固定"};
+        for (int i = 0; i < modes.length; i++) popup.getMenu().add(1, i + 1, i, modes[i]);
+        popup.getMenu().setGroupCheckable(1, true, true);
+        popup.getMenu().findItem(current + 1).setChecked(true);
+        popup.setOnMenuItemClickListener(item -> { choose.accept(item.getItemId() - 1); return true; });
+        return popup;
     }
     public void field(EditText view) {
         view.setTextSize(16); view.setTextColor(ink); view.setHintTextColor(secondary); view.setSingleLine(true);
@@ -244,8 +261,6 @@ public final class ReaderUi {
                 canvas.drawRoundRect(7, 5, 17, 19, 2, 2, paint);
                 path.moveTo(3, 10); path.cubicTo(3, 6, 5, 3, 9, 2); path.moveTo(6, 2); path.lineTo(9, 2); path.lineTo(9, 5);
                 path.moveTo(21, 14); path.cubicTo(21, 18, 19, 21, 15, 22); path.moveTo(18, 22); path.lineTo(15, 22); path.lineTo(15, 19);
-            } else if (symbol.equals("resize")) {
-                path.moveTo(6, 6); path.lineTo(18, 18); path.moveTo(11, 18); path.lineTo(18, 18); path.lineTo(18, 11);
             } else if (symbol.equals("height")) {
                 path.moveTo(12, 3); path.lineTo(12, 21); path.moveTo(8, 7); path.lineTo(12, 3); path.lineTo(16, 7);
                 path.moveTo(8, 17); path.lineTo(12, 21); path.lineTo(16, 17);

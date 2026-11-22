@@ -63,10 +63,15 @@ final class LensSizePreferences {
     static boolean hasSavedHeight(SharedPreferences prefs) { return prefs.getBoolean(FIXED_HEIGHT_MANUAL, prefs.contains(HEIGHT)); }
     private static String profileHeightKey(int profile) { return "lens.fixed.height.profile." + Math.max(0, Math.min(3, profile)); }
     static boolean hasProfileHeight(SharedPreferences prefs, int profile) { return prefs.contains(profileHeightKey(profile)) || hasSavedHeight(prefs); }
-    static float profileHeight(SharedPreferences prefs, int profile) { return valid(prefs.getFloat(profileHeightKey(profile), height(prefs)), DEFAULT_HEIGHT_DP); }
+    static float profileHeight(SharedPreferences prefs, int profile) { return valid(prefs.getFloat(profileHeightKey(profile), prefs.getFloat(HEIGHT, DEFAULT_HEIGHT_DP)), DEFAULT_HEIGHT_DP); }
     static void saveProfileHeight(SharedPreferences prefs, int profile, float height) {
         prefs.edit().putFloat(profileHeightKey(profile), valid(height, DEFAULT_HEIGHT_DP)).apply();
     }
+    static float sideFraction(SharedPreferences prefs) {
+        float value = prefs.getFloat("lens.side.extraFraction", 0f);
+        return Float.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+    }
+    static void saveSideFraction(SharedPreferences prefs, float value) { prefs.edit().putFloat("lens.side.extraFraction", value).apply(); }
     private static String profileGripKey(int profile, boolean x) {
         return "lens.grip.profile." + Math.max(0, Math.min(3, profile)) + (x ? ".x" : ".y");
     }
@@ -90,22 +95,20 @@ final class LensSizePreferences {
         prefs.edit().putFloat(gripKey(wide, true), x).putFloat(gripKey(wide, false), y).apply();
     }
     static float width(SharedPreferences prefs) { return valid(prefs.getFloat(WIDTH, DEFAULT_WIDTH_DP), DEFAULT_WIDTH_DP, MAX_WIDTH_DP); }
-    static float height(SharedPreferences prefs) { return valid(prefs.getFloat(HEIGHT, DEFAULT_HEIGHT_DP), DEFAULT_HEIGHT_DP); }
+    static float height(SharedPreferences prefs) {
+        return valid(prefs.getFloat("lens.floating.height.dp", prefs.getFloat(HEIGHT, DEFAULT_HEIGHT_DP)), DEFAULT_HEIGHT_DP);
+    }
     static int mode(SharedPreferences prefs) {
         int value = prefs.getInt(MODE, LensGeometry.FLOATING);
         return value >= LensGeometry.FLOATING && value <= LensGeometry.BOTTOM ? value : LensGeometry.FLOATING;
     }
     // The previous default followed fitted PDF content, not half of the reading viewport.
     static boolean pageWidth(SharedPreferences prefs) { return !prefs.getBoolean(SCREEN_WIDTH_V2, false) || prefs.getBoolean(PAGE_WIDTH, true); }
-    static void save(SharedPreferences prefs, float width, float height) {
-        save(prefs, width, height, pageWidth(prefs), mode(prefs));
-    }
-    static void save(SharedPreferences prefs, float width, float height, boolean pageWidth, int mode) {
-        int position = mode >= LensGeometry.FLOATING && mode <= LensGeometry.BOTTOM ? mode : LensGeometry.FLOATING;
-        SharedPreferences.Editor edit = prefs.edit();
-        if (!prefs.contains(FIXED_HEIGHT_MANUAL) && !prefs.contains(HEIGHT)) edit.putBoolean(FIXED_HEIGHT_MANUAL, false);
-        edit.putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP, MAX_WIDTH_DP)).putFloat(HEIGHT, valid(height, DEFAULT_HEIGHT_DP))
-                .putBoolean(PAGE_WIDTH, pageWidth).putBoolean(SCREEN_WIDTH_V2, true).putInt(MODE, position).apply();
+    static void saveMode(SharedPreferences prefs, int mode) { prefs.edit().putInt(MODE, mode).apply(); }
+    static void saveFloatingSize(SharedPreferences prefs, float width, float height, boolean pageWidth) {
+        prefs.edit().putFloat(WIDTH, valid(width, DEFAULT_WIDTH_DP, MAX_WIDTH_DP))
+                .putFloat("lens.floating.height.dp", valid(height, DEFAULT_HEIGHT_DP))
+                .putBoolean(PAGE_WIDTH, pageWidth).putBoolean(SCREEN_WIDTH_V2, true).apply();
     }
     private static float valid(float value, float fallback) {
         return valid(value, fallback, MAX_DP);

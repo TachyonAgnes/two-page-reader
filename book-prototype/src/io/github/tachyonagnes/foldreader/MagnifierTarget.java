@@ -28,6 +28,27 @@ final class MagnifierTarget {
         }
         return inside(x, y, w, h);
     }
+    /** A finger can cross the spine and reach either end of the paper, including separated headers and footers. */
+    MagnifierTarget insidePages(float x, float y, float w, float h, float leafW, float leafH, boolean single,
+                                int leftPage, int rightPage, PageBody leftBody, PageBody rightBody) {
+        if (leftPage < 0 && rightPage < 0) return inside(x, y, w, h);
+        float spine = x + w / 2f, leafTop = y + (h - leafH) / 2f;
+        float leftOrigin = single ? spine - leafW / 2 : spine - leafW;
+        boolean hasRight = !single && rightPage >= 0;
+        PageBody first = leftPage >= 0 ? leftBody : rightBody, last = hasRight ? rightBody : leftBody;
+        float paperLeft = (leftPage >= 0 ? leftOrigin : spine) + first.contentLeft * leafW;
+        float paperRight = (hasRight ? spine : leftOrigin) + last.contentRight * leafW;
+        float sampleLeft = fitSample(left, width, paperLeft, paperRight);
+        if (hasRight && sampleLeft >= spine) first = last;
+        if (hasRight && sampleLeft + width <= spine) last = first;
+        float paperTop = leafTop + leafH * Math.min(first.paperTop(), last.paperTop());
+        float paperBottom = leafTop + leafH * Math.max(first.paperBottom(), last.paperBottom());
+        return new MagnifierTarget(sampleLeft, fitSample(top, height, paperTop, paperBottom), width, height).inside(x, y, w, h);
+    }
+    private static float fitSample(float position, float size, float start, float end) {
+        // When the window exceeds the paper, keep all of that dimension visible.
+        return Math.max(Math.min(start, end - size), Math.min(position, Math.max(start, end - size)));
+    }
     /** Actual retained PDF page, excluding the generated padding around its raster. */
     static float[] singleContentBounds(float left, float top, float width, float height,
                                        float leafWidth, float leafHeight, PageBody body) {

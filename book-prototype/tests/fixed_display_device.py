@@ -221,18 +221,19 @@ def main():
             assert bounds(find(restored, "放大区域，按住后拖动"))[2] == width
             assert center(find(restored, "阅读圆柄")) == custom
 
-        # The book follows the seam when resizing, and a tap swaps edges at the same height.
+        # The book follows the seam when resizing, and choosing the other edge keeps its height.
         h = db - dy
         grow = -round(24 * density) if h > 135 * density else round(24 * density)
         edge = 1 if args.placement == "top" else -1
-        drag(find(nodes(), "分隔方块"), 0, edge * grow)
+        drag(find(nodes(), "放大镜模式，点按选择"), 0, edge * grow)
         resized = nodes()
         _, top, _, end = bounds(find(resized, "固定放大区"))
         assert abs(end - top - h - grow) <= 1
         assert center(find(resized, "阅读圆柄")) == custom
         _, book_top, _, book_bottom = bounds(find(resized, "原创示例"))
         assert (book_top - end if edge == 1 else top - book_bottom) == seam
-        tap(find(resized, "分隔方块"))
+        tap(find(resized, "放大镜模式，点按选择"))
+        tap(next(n for n in nodes() if n.get("text") == ("底部固定" if edge == 1 else "顶部固定")))
         switched = nodes()
         _, opposite_top, _, opposite_end = bounds(find(switched, "固定放大区"))
         assert (opposite_end == height) if edge == 1 else (opposite_top == 0)
@@ -243,8 +244,9 @@ def main():
         reopened = nodes()
         assert bounds(find(reopened, "固定放大区")) == (0, opposite_top, width, opposite_end)
         assert center(find(reopened, "阅读圆柄")) == custom
-        tap(find(reopened, "分隔方块"))
-        drag(find(nodes(), "分隔方块"), 0, -edge * grow)
+        tap(find(reopened, "放大镜模式，点按选择"))
+        tap(next(n for n in nodes() if n.get("text") == ("顶部固定" if edge == 1 else "底部固定")))
+        drag(find(nodes(), "放大镜模式，点按选择"), 0, -edge * grow)
         restored = nodes()
         assert bounds(find(restored, "固定放大区")) == (dx, dy, dr, db)
         move_ball_to(restored, (gx, gy))

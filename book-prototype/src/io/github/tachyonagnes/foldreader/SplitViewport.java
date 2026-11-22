@@ -36,6 +36,9 @@ final class SplitViewport {
         int spread = Math.max(2, Math.min(space, Math.round(2 * height * ratio)));
         return Math.max(0, width - spread);
     }
+    static float sideFraction(float left, int fitted, int furthest) {
+        return furthest <= fitted ? 0 : Math.max(0, Math.min(1, (left - fitted) / (furthest - fitted)));
+    }
     static float freeZoom(float desired, float width, float height, float bookWidth, float bookHeight) {
         float minimum = Math.max(1, Math.max(width / Math.max(1, bookWidth), height / Math.max(1, bookHeight)));
         return Math.max(minimum, Math.min(4, desired));

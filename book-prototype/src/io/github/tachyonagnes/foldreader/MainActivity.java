@@ -304,19 +304,13 @@ public final class MainActivity extends Activity {
         loadingMessage = ui.text("", 12, false); loadingMessage.setTextColor(ui.ink); loadingMessage.setSingleLine(true); loadingMessage.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(-2, -2); messageParams.leftMargin = dp(6); loadingNotice.addView(loadingMessage, messageParams);
         root.addView(loadingNotice, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT));
-        magnifierButton = ui.icon("magnify", "拖出放大镜，点按打开，长按选择显示位置"); magnifierButton.setBackground(ui.toggleBackground(true));
-        magnifierButton.setElevation(dp(9)); magnifierButton.setVisibility(View.GONE); magnifierButton.setOnClickListener(view -> openMagnifier());
+        magnifierButton = ui.lensIcon("magnify", "拖出放大镜，点按打开，长按选择显示位置", 32, 19);
+        magnifierButton.setElevation(dp(3)); magnifierButton.setVisibility(View.GONE); magnifierButton.setOnClickListener(view -> openMagnifier());
         magnifierButton.setTooltipText(null);
         magnifierButton.setOnLongClickListener(view -> {
-            PopupMenu menu = new PopupMenu(this, view);
-            String[] modes = {"悬浮", "顶部固定", "底部固定"};
-            for (int i = 0; i < modes.length; i++) menu.getMenu().add(0, i + 1, i, modes[i]);
-            menu.setOnMenuItemClickListener(item -> {
-                LensSizePreferences.save(preferences, LensSizePreferences.width(preferences), LensSizePreferences.height(preferences),
-                        LensSizePreferences.pageWidth(preferences), item.getItemId() - 1);
-                openMagnifier(); return true;
-            });
-            menu.show(); return true;
+            ui.magnifierModes(view, LensSizePreferences.mode(preferences), mode -> {
+                LensSizePreferences.saveMode(preferences, mode); openMagnifier();
+            }).show(); return true;
         });
         MagnifierPull pull = new MagnifierPull(magnifierButton, ViewConfiguration.get(this).getScaledTouchSlop(), new MagnifierPull.Target() {
             @Override public boolean begin(float screenX, float screenY) {
@@ -652,9 +646,17 @@ public final class MainActivity extends Activity {
         boolean side = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
         book.setViewportMenuTap(side);
         int[] vertical = magnifier == null || side ? new int[] {bookCutoutTop, bookCutoutBottom} : magnifier.bookMargins(readerRoot.getWidth(), readerRoot.getHeight(), bookCutoutTop, bookCutoutBottom);
-        int left = side ? SplitViewport.sideBookLeft(readerRoot.getWidth() - bookCutoutRight,
-                readerRoot.getHeight() - vertical[0] - vertical[1], safeLeft + dp(100), dp(FixedSplitControls.DIVIDER_DP), sidePageRatio) :
-                magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutLeft;
+        int left = magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutLeft;
+        if (side) {
+            int rightEdge = readerRoot.getWidth() - bookCutoutRight;
+            int height = readerRoot.getHeight() - vertical[0] - vertical[1];
+            int fitted = SplitViewport.sideBookLeft(rightEdge, height, safeLeft + dp(100), dp(FixedSplitControls.DIVIDER_DP), sidePageRatio);
+            left = magnifier.sideBookLeft(fitted, rightEdge - dp(160));
+            if (left > fitted && sidePageRatio > 0) {
+                int spareHeight = Math.max(0, height - Math.max(1, Math.round((rightEdge - left) / (2 * sidePageRatio))));
+                vertical[0] += spareHeight / 2; vertical[1] += spareHeight - spareHeight / 2;
+            }
+        }
         int right = side ? bookCutoutRight : magnifier != null && magnifier.usesScreenWidth() ? 0 : bookCutoutRight;
         if (page.leftMargin != left || page.topMargin != vertical[0] || page.rightMargin != right || page.bottomMargin != vertical[1]) {
             if (page.leftMargin + page.rightMargin != left + right || page.topMargin + page.bottomMargin != vertical[0] + vertical[1])
@@ -697,7 +699,8 @@ public final class MainActivity extends Activity {
         if (splitRenderPending && magnifier != null && !magnifier.resizingSplit()) {
             // The last movement may still be awaiting layout. onBookSizeChanged renders in that case.
             FrameLayout.LayoutParams bounds = (FrameLayout.LayoutParams)book.getLayoutParams();
-            if (book.getHeight() == readerRoot.getHeight() - bounds.topMargin - bounds.bottomMargin) {
+            if (book.getHeight() == readerRoot.getHeight() - bounds.topMargin - bounds.bottomMargin &&
+                    book.getWidth() == readerRoot.getWidth() - bounds.leftMargin - bounds.rightMargin) {
                 splitRenderPending = false; renderCurrent();
             }
         }
@@ -799,8 +802,14 @@ public final class MainActivity extends Activity {
         }
     }
     private void syncMagnifierGeometry() {
-        if (magnifier == null || book == null || book.getWidth() < 1 || book.getHeight() < 1) return;
-        magnifier.updateGeometry(book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(), safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom);
+        if (magnifier == null || book == null || readerRoot == null) return;
+        // The book fills its parent inside these margins. Its measured bounds still describe the
+        // previous placement when a mode switch requests layout for the book and lens together.
+        FrameLayout.LayoutParams frame = (FrameLayout.LayoutParams)book.getLayoutParams();
+        int width = readerRoot.getWidth() - frame.leftMargin - frame.rightMargin;
+        int height = readerRoot.getHeight() - frame.topMargin - frame.bottomMargin;
+        magnifier.updateGeometry(frame.leftMargin, frame.topMargin, width, height,
+                safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom);
     }
     private void closeMagnifier() {
         if (magnifier == null) return;

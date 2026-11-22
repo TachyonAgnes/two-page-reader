@@ -6,6 +6,8 @@ final class PageBody {
     static final PageBody FULL = new PageBody(0, 1);
     final float top, bottom;
     final float contentLeft, contentRight, readingTop, readingBottom;
+    float paperTop() { return top > 0 || bottom < 1 ? 0 : readingTop; }
+    float paperBottom() { return top > 0 || bottom < 1 ? 1 : readingBottom; }
     PageBody(float top, float bottom) {
         this(top, bottom, 0, 1, top, bottom);
     }
