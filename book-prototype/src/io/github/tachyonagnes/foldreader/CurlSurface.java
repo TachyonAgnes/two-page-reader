@@ -157,6 +157,7 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
         private EGLSurface window = EGL14.EGL_NO_SURFACE;
         private boolean madeCurrent;
         private final Map<Integer, Integer> textures = new HashMap<>();
+        private final int[] surfaceSize = new int[2];
         private SharedResource<Map<Integer, Bitmap>> uploadedImages;
         private int blankTexture, bookWidth, bookHeight, projectionWidth, projectionHeight;
         private boolean singlePage;
@@ -205,6 +206,7 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
         @Override public void draw() throws Exception {
             Trace.beginSection("FoldReader.draw");
             try {
+                boolean retryAfterResize = false;
                 if (bookWidth != current.width || bookHeight != current.height || singlePage != current.pose.single) {
                     singlePage = current.pose.single;
                     if (singlePage) curl.enableAutoPage(false); else curl.useDoublePages();
@@ -212,6 +214,9 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
                     projectionWidth = projectionHeight = 0;
                 }
                 if (projectionWidth != windowWidth || projectionHeight != windowHeight) {
+                    boolean widthKnown = EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, surfaceSize, 0);
+                    boolean heightKnown = EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, surfaceSize, 1);
+                    retryAfterResize = widthKnown && heightKnown && (surfaceSize[0] != windowWidth || surfaceSize[1] != windowHeight);
                     projectionWidth = windowWidth; projectionHeight = windowHeight; curl.setSurfaceProjection(windowWidth, windowHeight);
                 }
                 if (uploadedImages != current.images) uploadImages(current.images);
@@ -230,6 +235,8 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
                 }
                 if (!p.single) curl.drawSpineShadow(); checkGl("draw");
                 if (!EGL14.eglSwapBuffers(display, window)) throw eglFailure("eglSwapBuffers");
+                // The first swap can still target the old TextureView buffer. Draw once more into the resized buffer.
+                if (retryAfterResize) requestFrame();
             } finally { Trace.endSection(); }
         }
         @Override public void destroy() {

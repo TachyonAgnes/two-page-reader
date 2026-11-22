@@ -4,7 +4,7 @@ package io.github.tachyonagnes.foldreader;
 import android.view.MotionEvent;
 import android.view.View;
 
-/** A corner handle changes width and height independently without moving the lens target. */
+/** A corner handle changes width and height independently while holding the opposite corner. */
 final class LensResizeGesture {
     interface Target { void begin(); void resize(float dx, float dy); void finish(boolean commit); void click(); }
     private final View view;

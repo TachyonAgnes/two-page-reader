@@ -1,5 +1,15 @@
 # Validation record
 
+## v0.1.59 floating lens and moving viewport (2026-11-22)
+
+On an Android 15 emulator at 1240 × 1124 and 240 dpi, the same injected two-finger gesture left the v0.1.58 floating lens at 515 px wide. The updated lens resized to 75% of its starting width and height and returned to its original dimensions. A second pinch used an off-center focal point and verified that the glass followed that point without jumping.
+
+A PDF with individually numbered, differently shaded cells was used to compare the rendered document with the magnifier at several points. Floating-lens opening, corner resizing and screen-edge placement matched within 0.5 px. The fixed display and its source marker matched within 1 px both at rest and while a divider drag remained held. This revealed and exercised two transient cases: a retained book raster with different dimensions from its viewport, and the first EGL buffer after a surface resize still having its previous size.
+
+The same pinch and pixel-mapping checks passed at 720 × 1280, with a maximum measured mapping difference of 1.5 px. At 2160 × 1080, the mode selector, corner resize, side divider and paired trackball were exercised on the demo spread. At both landscape widths, the three magnifier modes retained 48 dp touch targets.
+
+The comparison uses rendered document pixels at both source and output. Physical Find N5 touch response and rendering performance remain unmeasured.
+
 ## v0.1.58 magnifier controls and direct targeting (2026-11-22)
 
 On an Android 15 emulator at 1240 × 1124 and 240 dpi, the green grip in each placement opened the three choices. Dismissing the chooser preserved the current size. Dragging either fixed divider changed the height by the finger’s displacement. The compact controls had 72 × 72 px touch targets (48 × 48 dp). After moving the floating glass and enlarging it by 38 × 26 px from the lower right, its upper-left corner remained at (12, 462). The mean absolute grayscale difference in the overlapping text was 0.71 on a 0–255 scale. Closing and reopening the lens restored the resized dimensions.

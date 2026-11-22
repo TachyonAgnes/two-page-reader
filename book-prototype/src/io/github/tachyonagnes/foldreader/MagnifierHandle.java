@@ -3,6 +3,7 @@ package io.github.tachyonagnes.foldreader;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -18,6 +19,8 @@ final class MagnifierHandle extends View {
     private final ReaderMagnifier reader;
     private final boolean corner;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path cornerStroke = new Path();
+    private float cornerX, cornerY;
     private final LensResizeGesture gesture;
     private boolean side;
 
@@ -47,22 +50,32 @@ final class MagnifierHandle extends View {
         return gesture.touch(event);
     }
     @Override protected void drawableStateChanged() { super.drawableStateChanged(); invalidate(); }
+    void setCornerAnchor(float x, float y) {
+        if (x == cornerX && y == cornerY) return;
+        cornerX = x; cornerY = y; invalidate();
+    }
     @Override protected void onDraw(Canvas canvas) {
-        canvas.save(); canvas.translate(getWidth() / 2f, getHeight() / 2f);
+        canvas.save();
+        canvas.translate(corner ? cornerX : getWidth() / 2f, corner ? cornerY : getHeight() / 2f);
         float density = getResources().getDisplayMetrics().density;
         canvas.scale(density, density);
+        if (corner) {
+            // A short inset contour follows the actual corner of the glass, even at a screen inset.
+            cornerStroke.reset(); cornerStroke.moveTo(-21, -6); cornerStroke.lineTo(-15, -6);
+            cornerStroke.quadTo(-6, -6, -6, -15); cornerStroke.lineTo(-6, -21);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(ui.surface); paint.setStrokeWidth(5); canvas.drawPath(cornerStroke, paint);
+            paint.setColor(ui.primary); paint.setStrokeWidth(isPressed() || isFocused() ? 4 : 2.8f);
+            canvas.drawPath(cornerStroke, paint); canvas.restore(); return;
+        }
         if (side) canvas.rotate(90);
-        float h = HEIGHT_DP / 2f, w = corner ? h : 14;
+        float h = HEIGHT_DP / 2f, w = 14;
         if (isPressed() || isFocused()) {
             paint.setColor((ui.primary & 0x00ffffff) | 0x40000000);
             canvas.drawRoundRect(-w - 3, -h - 3, w + 3, h + 3, 5, 5, paint);
         }
-        paint.setColor(corner ? ui.tonal : ui.primary);
-        canvas.drawRoundRect(-w, -h, w, h, corner ? 5 : 3, corner ? 5 : 3, paint);
-        if (corner) {
-            paint.setColor(ui.primary); paint.setStrokeWidth(1.8f); paint.setStrokeCap(Paint.Cap.ROUND);
-            for (int start = -5; start <= 1; start += 3) canvas.drawLine(start, 5, 5, start, paint);
-        }
+        paint.setColor(ui.primary);
+        canvas.drawRoundRect(-w, -h, w, h, 3, 3, paint);
         canvas.restore();
     }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {

@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--side", action="store_true", help="Two-page reading on a long landscape screen")
     parser.add_argument("--marker", choices=["single", "dual"], help="Exercise direct marker input and paired trackball input on the demo PDF")
+    parser.add_argument("--optics", action="store_true", help="Compare floating and fixed optics on a single page with a unique, textured grid (requires OpenCV and NumPy)")
     args = parser.parse_args()
 
     def adb(*command):
@@ -67,6 +68,70 @@ def main():
         return tree()
 
     nodes = tree()
+    if args.optics:
+        import cv2
+        import numpy as np
+
+        def match(ref, output, source):
+            # Recover the source of several separate pieces of ink, independently of the renderer.
+            w, h = output.size
+            l, t, r, b = source
+            sx, sy = (r - l) / w, (b - t) / h
+            offsets = []
+            for fx, fy in ((.15, .2), (.63, .2), (.2, .6), (.62, .58)):
+                x, y = round(fx * w), round(fy * h)
+                pw, ph = round(w * .18), round(h * .22)
+                tile = np.asarray(output.crop((x, y, x + pw, y + ph)).resize(
+                    (max(1, round(pw * sx)), max(1, round(ph * sy))), Image.Resampling.BOX))
+                if tile.std() < 10:
+                    continue
+                ex, ey = l + x * sx, t + y * sy
+                search_x, search_y = max(0, int(ex) - 6), max(0, int(ey) - 6)
+                search = ref[search_y:round(ey) + tile.shape[0] + 7, search_x:round(ex) + tile.shape[1] + 7]
+                _, score, _, pos = cv2.minMaxLoc(cv2.matchTemplate(search, tile, cv2.TM_CCOEFF_NORMED))
+                dx, dy = search_x + pos[0] - ex, search_y + pos[1] - ey
+                assert score >= .78 and max(abs(dx), abs(dy)) <= 2, (round(score, 2), dx, dy, source)
+                offsets.append(max(abs(dx), abs(dy)))
+            assert len(offsets) >= 2, "Use a PDF with identifiable detail throughout the source"
+            return round(max(offsets), 2)
+
+        def floating(ref, nodes):
+            l, t, r, b = rect(locate(nodes, lens))
+            half_x, half_y = (r - l) / 4, (b - t) / 4
+            return match(ref, screen().crop((l,t,r,b)), (l + half_x, t + half_y, r - half_x, b - half_y))
+
+        if any(n.get("content-desc", "").startswith("拖出放大镜") for n in nodes):
+            tap(locate(nodes, "拖出放大镜")); nodes = tree()
+        nodes = select(nodes, "悬浮")
+        tap(locate(nodes, "关闭放大镜")); nodes = tree()
+        reference = np.asarray(screen())
+        tap(locate(nodes, "拖出放大镜")); nodes = tree()
+        errors = [floating(reference, nodes)]
+        drag(locate(nodes, corner), 75, 38); nodes = tree()
+        errors.append(floating(reference, nodes))
+        glass = locate(nodes, lens)
+        drag(glass, 0, 5 - center(glass)[1]); nodes = tree()
+        errors.append(floating(reference, nodes))
+        for mode in modes[1:]:
+            nodes = select(nodes, mode)
+            shot = screen()
+            source = rect(locate(nodes, "放大区域，按住后拖动"))
+            errors.append(match(np.asarray(shot), shot.crop(rect(locate(nodes, panel))), source))
+            # Keep holding the divider while comparing the cached book to the moving display.
+            gx, gy = center(locate(nodes, grip))
+            offset = 100 if mode == "顶部固定" else -100
+            adb("shell", "input", "motionevent", "DOWN", gx, gy)
+            try:
+                adb("shell", "input", "motionevent", "MOVE", gx, gy + offset)
+                nodes = tree()
+                shot = screen()
+                source = rect(locate(nodes, "放大区域，按住后拖动"))
+                errors.append(match(np.asarray(shot), shot.crop(rect(locate(nodes, panel))), source))
+            finally:
+                adb("shell", "input", "motionevent", "UP", gx, gy + offset)
+        tap(locate(nodes, "关闭放大区"))
+        print("PASS source mapping at open, corner resize, screen edge and fixed panels during/after resizing (px):", errors)
+        return
     if args.marker:
         book = "原创示例"
         marker = "放大区域，按住后拖动"
@@ -143,12 +208,22 @@ def main():
     drag(locate(nodes, corner), 38, 26); nodes = tree()
     larger = rect(locate(nodes, lens))
     assert all(abs(a - b) <= 1 for a, b in zip(larger, (before[0], before[1], before[2] + 38, before[3] + 26))), (before, larger)
-    # Compare the overlapping document pixels away from the center cross and controls.
+    # At 2x, when the glass center moves by D the same ink moves by -D on screen.
     x, y, r, b = before
-    region = (x + 12, y + 15, x + (r - x) // 2 - 26, b - 28)
-    reference = frame.crop(region)
-    diff = ImageStat.Stat(ImageChops.difference(reference, screen().crop(region))).mean[0]
-    assert ImageStat.Stat(reference).stddev[0] > 3 and diff < 2.0, diff
+    candidates = []
+    for top in range(y + 24, b - 52, 18):
+        for left in range(x + 24, r - 52, 18):
+            region = (left, top, left + 32, top + 32)
+            cx, cy = (x + r) / 2, (y + b) / 2
+            if any(left - 20 <= rx <= left + 52 and top - 20 <= ry <= top + 52
+                   for rx, ry in ((cx, cy), (cx + 38, cy + 26))):
+                continue
+            patch = frame.crop(region)
+            candidates.append((ImageStat.Stat(patch).stddev[0], region, patch))
+    contrast, region, reference = max(candidates, key=lambda item: item[0])
+    translated = tuple(value - (19 if i % 2 == 0 else 13) for i, value in enumerate(region))
+    diff = ImageStat.Stat(ImageChops.difference(reference, screen().crop(translated))).mean[0]
+    assert contrast > 3 and diff < 2.0, (contrast, diff, region)
     drag(locate(nodes, grip), 0, 19); nodes = tree()
     final = rect(locate(nodes, lens))
     assert final[:3] == larger[:3] and abs(final[3] - larger[3] - 19) <= 1

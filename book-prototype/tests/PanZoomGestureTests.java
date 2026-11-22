@@ -153,6 +153,11 @@ public final class PanZoomGestureTests {
         near(constrained.left, 400); near(constrained.right(), 600);
         across = new MagnifierTarget(1000, -30, 200, 100).insideReadingArea(100, 0, 1000, 500, true, true);
         near(across.left, 900); near(across.top, 0);
+        PageBody section = new PageBody(.2f, .8f, .25f, .75f, .2f, .8f);
+        float[] clipped = MagnifierTarget.singleContentBounds(0, 0, 200, 90, 200, 140, section);
+        near(clipped[0], 50); near(clipped[1], 3); near(clipped[2], 150); near(clipped[3], 87);
+        near(MagnifierTarget.bodyEdge(true, 0, 90, 140, 10, section), 3);
+        near(MagnifierTarget.bodyEdge(false, 0, 90, 140, 10, section), 77);
         yes(!SplitViewport.sideBySide(1240, 1124, false, LensGeometry.TOP));
         yes(!SplitViewport.sideBySide(2400, 1080, true, LensGeometry.TOP));
         yes(!SplitViewport.sideBySide(2400, 1080, false, LensGeometry.FLOATING));
@@ -212,6 +217,31 @@ public final class PanZoomGestureTests {
         pull.touch(event(2,0,new int[]{1},new float[]{810},new float[]{160},1)); yes(corner.pendingHold == null);
         pull.touch(event(3,0,new int[]{1},new float[]{810},new float[]{160},1));
         View glass = new View(); final float[] offset = {0,0}; final int[] glassClicks = {0};
+        float[] span = {0,0,0}, fingerDrag = {0,0};
+        final int[] gestures = {0,0,0,0};
+        LensGesture physical = new LensGesture(glass, new LensGesture.Target() {
+            public void drag(float dx,float dy) { fingerDrag[0] += dx; fingerDrag[1] += dy; }
+            public void click() { gestures[3]++; }
+        }, new LensGesture.Pinch() {
+            public void start(float x,float y) { gestures[0]++; }
+            public void change(float factor,float x,float y) { span[0]=factor; span[1]=x; span[2]=y; }
+            public void finish(boolean commit) { gestures[commit ? 1 : 2]++; }
+        });
+        physical.touch(event(0,0,new int[]{13},new float[]{50},new float[]{80},1));
+        physical.touch(event(5,1,new int[]{13,42},new float[]{50,150},new float[]{80,80},1));
+        physical.touch(event(2,0,new int[]{42,13},new float[]{180,30},new float[]{85,85},1));
+        near(span[0],1.5f); near(span[1],105); near(span[2],85);
+        physical.touch(event(2,0,new int[]{13,42},new float[]{70,120},new float[]{90,90},1));
+        near(span[0],.5f); near(span[1],95);
+        physical.touch(event(6,0,new int[]{13,42},new float[]{70,120},new float[]{90,90},1));
+        physical.touch(event(2,0,new int[]{42},new float[]{123},new float[]{96},1));
+        near(fingerDrag[0],3); near(fingerDrag[1],6);
+        physical.touch(event(1,0,new int[]{42},new float[]{123},new float[]{96},1));
+        yes(gestures[0]==1 && gestures[1]==1 && gestures[3]==0);
+        physical.touch(event(0,0,new int[]{1},new float[]{50},new float[]{40},1));
+        physical.touch(event(5,1,new int[]{1,2},new float[]{50,100},new float[]{40,40},1));
+        physical.touch(event(3,0,new int[]{1,2},new float[]{30,140},new float[]{45,45},1));
+        yes(gestures[2]==1 && gestures[1]==1);
         LensGesture lens = new LensGesture(glass, new LensGesture.Target() {
             public void drag(float x, float y) { offset[0] += x; offset[1] += y; }
             public void click() { glassClicks[0]++; }

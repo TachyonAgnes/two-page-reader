@@ -122,13 +122,17 @@ public final class BookView extends FrameLayout {
         images.close(); pages = Collections.emptyMap(); pageBodies = Collections.emptyMap();
         if (blank != null) { blank.recycle(); blank = null; }
     }
-    private void layoutBook() {
-        boolean single = state != null && state.isSinglePage();
-        float[] size;
+    /** The live leaf may temporarily retain the old raster's dimensions during a viewport resize. */
+    float[] displayedLeaf(float width, float height, boolean single, float ratio) {
         if (retainedPageRatio > 0) {
             // Clip the old, undistorted page while the new viewport is rendered; never squeeze it.
-            size = PageLayout.retainedLeaf(getWidth(), single, retainedPageWidth, retainedPageRatio);
-        } else size = PageLayout.leaf(getWidth(), getHeight(), single, customRatio);
+            return PageLayout.retainedLeaf(width, single, retainedPageWidth, retainedPageRatio);
+        }
+        return PageLayout.leaf(width, height, single, ratio);
+    }
+    private void layoutBook() {
+        boolean single = state != null && state.isSinglePage();
+        float[] size = displayedLeaf(getWidth(), getHeight(), single, customRatio);
         leafWidth = size[0]; leafHeight = size[1];
         spine = getWidth() * .5f; top = (getHeight() - leafHeight) * .5f;
         left.set(spine - leafWidth, top, spine, top + leafHeight);

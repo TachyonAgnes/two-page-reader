@@ -230,16 +230,18 @@ public final class CoreTests {
             LensGeometry glass = new LensGeometry(0, 0, 900, 700);
             glass.aim(x, 240);
             float[] initial = glass.layout(900, 700, 10, 20, 0, 0, 240, 150, 8);
-            LensGeometry.ResizeAnchor anchor = new LensGeometry.ResizeAnchor(glass, initial);
-            anchor.apply(glass, 320, 194, 2);
+            LensGeometry.ResizeAnchor anchor = new LensGeometry.ResizeAnchor(initial);
+            anchor.apply(glass, 320, 194);
             float[] grown = glass.layout(900, 700, 10, 20, 0, 0, 320, 194, 8);
             near(initial[0], grown[0]); near(initial[1], grown[1]);
-            near(x - 240 / 4f, glass.targetX() - 320 / 4f);
-            near(240 - 150 / 4f, glass.targetY() - 194 / 4f);
+            near(grown[0] + 160, glass.targetX());
+            near(grown[1] + 97, glass.targetY());
+            near(.64f, anchor.pinchFactor(.1f, 96, 600, 480));
+            near(2.5f, anchor.pinchFactor(16, 96, 600, 480));
             glass.aim(glass.targetX() + 28, glass.targetY() + 17);
             float[] moved = glass.layout(900, 700, 10, 20, 0, 0, 320, 194, 8);
             near(initial[0] + 28, moved[0]); near(initial[1] + 17, moved[1]);
-            anchor.restore(glass); near(x, glass.targetX()); near(240, glass.targetY());
+            anchor.restore(glass); near(initial[0] + 120, glass.targetX()); near(240, glass.targetY());
         }
         near(0, SplitViewport.sideFraction(510, 540, 900)); near(1, SplitViewport.sideFraction(970, 540, 900));
         near(.5f, SplitViewport.sideFraction(720, 540, 900)); near(0, SplitViewport.sideFraction(540, 540, 540));

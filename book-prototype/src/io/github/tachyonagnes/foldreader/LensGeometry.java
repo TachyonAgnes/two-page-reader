@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.tachyonagnes.foldreader;
 
-/** Keeps the aim point exact while placing the movable lens within the safe screen area. */
+/** Places the movable lens within the safe screen area. The glass center is its optical center. */
 final class LensGeometry {
     static final int FLOATING = 0, TOP = 1, BOTTOM = 2;
     private float left, top, width, height, targetX, targetY;
-    private float windowOffsetX, windowOffsetY;
     LensGeometry(float left, float top, float width, float height) {
         this.left = left; this.top = top; this.width = Math.max(1, width); this.height = Math.max(1, height);
         targetX = left + this.width / 2; targetY = top + this.height / 2;
@@ -18,26 +17,26 @@ final class LensGeometry {
     void aim(float x, float y) {
         targetX = clamp(x, left, left + width); targetY = clamp(y, top, top + height);
     }
-    void centerWindowOnTarget() { windowOffsetX = windowOffsetY = 0; }
     /** Start from the actual fitted window, including any inset or screen-edge clamping. */
     static final class ResizeAnchor {
-        final float left, top, width, height, aimX, aimY, offsetX, offsetY;
-        ResizeAnchor(LensGeometry geometry, float[] window) {
+        final float left, top, width, height;
+        ResizeAnchor(float[] window) {
             left = window[0]; top = window[1]; width = window[2]; height = window[3];
-            aimX = geometry.targetX; aimY = geometry.targetY;
-            offsetX = geometry.windowOffsetX; offsetY = geometry.windowOffsetY;
         }
-        void apply(LensGeometry geometry, float w, float h, float zoom) {
-            // Both the glass and its document sample keep their upper-left pixel.
-            geometry.aim(aimX + (w - width) / (2 * zoom), aimY + (h - height) / (2 * zoom));
-            geometry.windowOffsetX = left + w / 2 - geometry.targetX;
-            geometry.windowOffsetY = top + h / 2 - geometry.targetY;
+        void apply(LensGeometry geometry, float w, float h) {
+            geometry.aim(left + w / 2, top + h / 2);
+        }
+        float pinchFactor(float requested, float minSize, float maxWidth, float maxHeight) {
+            float low = Math.min(1, Math.max(minSize / width, minSize / height));
+            float high = Math.max(1, Math.min(maxWidth / width, maxHeight / height));
+            return clamp(requested, low, high);
         }
         void restore(LensGeometry geometry) {
-            geometry.aim(aimX, aimY); geometry.windowOffsetX = offsetX; geometry.windowOffsetY = offsetY;
+            apply(geometry, width, height);
         }
     }
     void setBookFrame(float newLeft, float newTop, float newWidth, float newHeight) {
+        if (newLeft == left && newTop == top && newWidth == width && newHeight == height) return;
         float x = clamp((targetX - left) / width, 0, 1), y = clamp((targetY - top) / height, 0, 1);
         left = newLeft; top = newTop; width = Math.max(1, newWidth); height = Math.max(1, newHeight);
         aim(left + x * width, top + y * height);
@@ -66,12 +65,12 @@ final class LensGeometry {
                    float preferredWidth, float preferredHeight, float inset) {
         float[] available = available(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, inset);
         float gap = available[2];
-        float lensWidth = Math.max(1, Math.min(preferredWidth, available[0]));
-        float lensHeight = Math.max(1, Math.min(preferredHeight, available[1]));
+        float lensWidth = Math.max(1, Math.round(Math.min(preferredWidth, available[0])));
+        float lensHeight = Math.max(1, Math.round(Math.min(preferredHeight, available[1])));
         float minX = safeLeft + gap, minY = safeTop + gap;
         float maxX = Math.max(minX, rootWidth - safeRight - gap - lensWidth), maxY = Math.max(minY, rootHeight - safeBottom - gap - lensHeight);
-        return new float[] {clamp(targetX + windowOffsetX - lensWidth / 2, minX, maxX),
-                clamp(targetY + windowOffsetY - lensHeight / 2, minY, maxY), lensWidth, lensHeight};
+        return new float[] {clamp(targetX - lensWidth / 2, minX, maxX),
+                clamp(targetY - lensHeight / 2, minY, maxY), lensWidth, lensHeight};
     }
     private static float clamp(float value, float min, float max) { return Math.max(min, Math.min(max, value)); }
 }

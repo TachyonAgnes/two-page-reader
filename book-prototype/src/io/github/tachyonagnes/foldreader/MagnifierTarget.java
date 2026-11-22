@@ -53,7 +53,7 @@ final class MagnifierTarget {
     static float[] singleContentBounds(float left, float top, float width, float height,
                                        float leafWidth, float leafHeight, PageBody body) {
         PageBody content = body == null ? PageBody.FULL : body;
-        float pageWidth = Math.min(width, Math.max(1, leafWidth)), pageHeight = Math.min(height, Math.max(1, leafHeight));
+        float pageWidth = Math.max(1, leafWidth), pageHeight = Math.max(1, leafHeight);
         float pageLeft = left + (width - pageWidth) / 2f, pageTop = top + (height - pageHeight) / 2f;
         return new float[] {pageLeft + pageWidth * content.contentLeft, pageTop + pageHeight * content.readingTop,
                 pageLeft + pageWidth * content.contentRight, pageTop + pageHeight * content.readingBottom};
@@ -71,7 +71,7 @@ final class MagnifierTarget {
     }
     /** Top of a sample whose leading or trailing edge meets the rendered body. */
     static float bodyEdge(boolean start, float top, float height, float leafHeight, float sampleHeight, PageBody body) {
-        float pageHeight = Math.min(height, Math.max(0, leafHeight));
+        float pageHeight = Math.max(0, leafHeight);
         float pageTop = top + (height - pageHeight) / 2f;
         PageBody section = body == null ? PageBody.FULL : body;
         float y = start ? pageTop + pageHeight * section.top : pageTop + pageHeight * section.bottom - sampleHeight;

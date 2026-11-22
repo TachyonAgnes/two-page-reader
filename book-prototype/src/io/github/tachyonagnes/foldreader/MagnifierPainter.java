@@ -14,16 +14,15 @@ final class MagnifierPainter {
     private MagnifierPainter() { }
 
     static void draw(Canvas canvas, Paint paint, int ground, int width, int height, float zoom,
-                     float sourceLeft, float sourceTop, float bookWidth, float bookHeight, boolean single,
-                     float ratio, int leftPage, int rightPage, int leftPaper, int rightPaper, MagnifierTiles<Bitmap> tiles) {
+                     float sourceLeft, float sourceTop, float bookWidth, float bookHeight, float leafWidth, float leafHeight,
+                     boolean single, int leftPage, int rightPage, int leftPaper, int rightPaper, MagnifierTiles<Bitmap> tiles) {
         canvas.drawColor(ground);
         paint.setShader(null); paint.setStyle(Paint.Style.FILL);
-        float[] leaf = PageLayout.leaf(bookWidth, bookHeight, single, ratio);
         // All tiles share a pixel-aligned origin and are blitted 1:1, including at the spine.
-        int w = Math.max(1, Math.round(leaf[0] * zoom)), h = Math.max(1, Math.round(leaf[1] * zoom));
+        int w = Math.max(1, Math.round(leafWidth * zoom)), h = Math.max(1, Math.round(leafHeight * zoom));
         tiles.resolution(w, h);
         float spine = (bookWidth / 2f - sourceLeft) * zoom;
-        int top = Math.round(((bookHeight - leaf[1]) / 2f - sourceTop) * zoom);
+        int top = Math.round(((bookHeight - leafHeight) / 2f - sourceTop) * zoom);
         LinkedHashSet<MagnifierTile> visible = new LinkedHashSet<>(), nearby = new LinkedHashSet<>();
         drawPage(canvas, paint, width, height, single ? Math.round(spine - w / 2f) : Math.round(spine) - w, top, w, h,
                 leftPage, leftPaper, tiles, visible, nearby);

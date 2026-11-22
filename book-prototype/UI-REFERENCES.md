@@ -2,6 +2,13 @@
 
 This pass refines the reading prototype's controls while retaining full-screen paper turns, cropping and saved orientation settings. No library/cloud features are added.
 
+## Floating magnifier resize — 2026-11-22
+
+- [Android window magnification](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/src/com/android/systemui/accessibility/WindowMagnificationController.java) uses distinct corner drag targets to adjust the corresponding sides of the window.
+- [CanHub Android Image Cropper](https://raw.githubusercontent.com/CanHub/Android-Image-Cropper/main/cropper/src/main/kotlin/com/canhub/cropper/CropOverlayView.kt) draws corner strokes on the crop boundary and tracks a larger touch area around them.
+
+The floating reader lens uses an inset, rounded corner stroke with a 48 dp touch target. The stroke remains attached to the visible frame when the lens reaches a screen inset. The existing green placement handle stays centered on the bottom edge.
+
 ## Primary references actually inspected
 
 - [Read You](https://github.com/ReadYouApp/ReadYou): official [reading screenshot](https://raw.githubusercontent.com/ReadYouApp/ReadYou/main/fastlane/metadata/android/en-US/images/phoneScreenshots/read.png) and [settings screenshot](https://raw.githubusercontent.com/ReadYouApp/ReadYou/main/fastlane/metadata/android/en-US/images/phoneScreenshots/settings.png). Adopted separated reading actions/settings, heading hierarchy, generous targets and restrained color. This is an RSS reader, not a PDF feature reference.
@@ -24,7 +31,7 @@ Warm off-white / forest green with matched dark colors; 48 dp touch targets; com
 
 ## Evidence boundary
 
-Reference screenshots were viewed. The new native UI has compiled but has **not** been visually verified on Android: the emulator remained suspended and no adb device was connected. Reference screenshots must not be presented as this app's output, and no browser mockup substitutes for a native capture. See VALIDATION.md.
+For the original 2026-11-18 pass, reference screenshots were viewed while the emulator was unavailable. Subsequent native emulator checks are recorded in VALIDATION.md.
 
 ## Follow-up from user feedback — v0.1.5
 

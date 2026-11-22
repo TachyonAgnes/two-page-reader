@@ -34,7 +34,6 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private final LensView lens;
     private final FixedDisplay display;
     private final AimArea targetArea;
-    private final View marker;
     private final FixedSplitControls splitControls;
     private final ImageButton dismiss;
     private final MagnifierHandle floatingHandle, cornerHandle;
@@ -56,6 +55,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private float sideFraction, savedSideFraction, startSideLeft, startPanelHeight;
     private int sideAutoLeft, sideMaxLeft;
     private LensGeometry.ResizeAnchor resizeAnchor;
+    private final int[] pinchOrigin = new int[2];
+    private float pinchFocusX, pinchFocusY;
     private int positionMode;
     private int heightProfile;
     private boolean followPageWidth, savedFollowWidth, resizeActive, sizeChanged;
@@ -84,8 +85,6 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         addView(targetArea, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         lens = new LensView(context); addView(lens, new LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
         display = new FixedDisplay(context); addView(display, new LayoutParams(LayoutParams.MATCH_PARENT, 1, Gravity.TOP | Gravity.LEFT));
-        marker = new AimMarker(context, ui.primary);
-        addView(marker, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         floatingHandle = new MagnifierHandle(ui, this, false);
         cornerHandle = new MagnifierHandle(ui, this, true);
         dismiss = ui.lensIcon("close", "关闭放大镜", MagnifierHandle.HEIGHT_DP, 12);
@@ -112,7 +111,6 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         endResize(false);
         int previous = positionMode;
         positionMode = mode;
-        geometry.centerWindowOnTarget();
         if (mode == LensGeometry.FLOATING) preferredHeight = LensSizePreferences.height(preferences) * density();
         else if (previous == LensGeometry.FLOATING)
             preferredHeight = heightForProfile(heightProfile, getWidth(), getHeight(), bookCutoutTop, bookCutoutBottom);
@@ -175,7 +173,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         MagnifierTarget next = new MagnifierTarget(source.left + dx / activeZoom, source.top + dy / activeZoom,
                 source.width, source.height);
         if (manuallyAimed) {
-            float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
+            float[] leaf = displayedLeaf();
             next = insidePages(next, leaf);
         } else next = next.inside(bookLeft, bookTop, bookWidth, bookHeight);
         if (next.left == source.left && next.top == source.top) return false;
@@ -210,7 +208,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         resizeActive = true; sizeChanged = false; float[] area = lensArea();
         savedWidth = preferredWidth; savedHeight = preferredHeight; savedFollowWidth = followPageWidth;
         savedSideFraction = sideFraction; startSideLeft = bookLeft; startPanelHeight = area[3];
-        resizeAnchor = positionMode == LensGeometry.FLOATING ? new LensGeometry.ResizeAnchor(geometry, area) : null;
+        resizeAnchor = positionMode == LensGeometry.FLOATING ? new LensGeometry.ResizeAnchor(area) : null;
     }
     void resize(float dx, float dy, boolean corner) {
         if (!resizeActive || closed) return;
@@ -218,20 +216,18 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             float[] space = available();
             float w = resizeAnchor.width, h = resizeAnchor.height;
             if (corner && Math.abs(dx) >= ui.dp(2)) {
-                float max = Math.min(getWidth() - safeRight - space[2] - resizeAnchor.left,
-                        w + 2 * ZOOM * (bookLeft + bookWidth - resizeAnchor.aimX));
+                float max = getWidth() - safeRight - space[2] - resizeAnchor.left;
                 w = boundedWidth(w + dx, max);
                 preferredWidth = w; followPageWidth = w >= space[0] - .5f;
             } else { preferredWidth = savedWidth; followPageWidth = savedFollowWidth; }
             if (Math.abs(dy) >= ui.dp(2)) {
-                float max = Math.min(getHeight() - safeBottom - space[2] - resizeAnchor.top,
-                        h + 2 * ZOOM * (bookTop + bookHeight - resizeAnchor.aimY));
+                float max = getHeight() - safeBottom - space[2] - resizeAnchor.top;
                 h = boundedSize(h + dy, max);
                 preferredHeight = h;
             } else preferredHeight = savedHeight;
             if (!sizeChanged && w == resizeAnchor.width && h == resizeAnchor.height) return;
             sizeChanged = true; turnDirection = 0; atReadingEdge = false;
-            resizeAnchor.apply(geometry, w, h, ZOOM);
+            resizeAnchor.apply(geometry, w, h);
         } else if (sideLayout(getWidth(), getHeight())) {
             float next = SplitViewport.sideFraction(startSideLeft + dx, sideAutoLeft, sideMaxLeft);
             if (next == sideFraction) return;
@@ -242,6 +238,20 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             sizeChanged = true; preferredHeight = next;
         }
         if (resizeAnchor == null) onSplitChanged.run(); else layoutLens();
+    }
+    private void pinchFloating(float factor, float focusX, float focusY) {
+        if (resizeAnchor == null || !Float.isFinite(factor) || factor < 0) return;
+        float[] space = available();
+        float scale = resizeAnchor.pinchFactor(factor, ui.dp(LensSizePreferences.MIN_DP),
+                Math.min(space[0], ui.dp(LensSizePreferences.MAX_WIDTH_DP)), Math.min(space[1], ui.dp(LensSizePreferences.MAX_DP)));
+        float w = Math.round(resizeAnchor.width * scale), h = Math.round(resizeAnchor.height * scale);
+        float x = focusX - pinchOrigin[0] + (resizeAnchor.left + resizeAnchor.width / 2 - pinchFocusX) * scale;
+        float y = focusY - pinchOrigin[1] + (resizeAnchor.top + resizeAnchor.height / 2 - pinchFocusY) * scale;
+        if (!sizeChanged && w == resizeAnchor.width && h == resizeAnchor.height &&
+                Math.abs(x - geometry.targetX()) < .5f && Math.abs(y - geometry.targetY()) < .5f) return;
+        sizeChanged = true; manuallyAimed = true; turnDirection = 0; atReadingEdge = false;
+        followPageWidth = w >= space[0] - .5f; preferredWidth = w; preferredHeight = h;
+        geometry.aim(x, y); layoutLens();
     }
     void endResize(boolean commit) {
         if (!resizeActive) return;
@@ -314,7 +324,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         if (oldw > 0 && (w != oldw || h != oldh)) {
-            splitControls.stopReading(); endResize(false); geometry.centerWindowOnTarget();
+            splitControls.stopReading(); endResize(false);
             if (modeMenu != null) modeMenu.dismiss();
         }
         int profile = SplitViewport.screenProfile(w, h);
@@ -406,8 +416,11 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     private float[] singleSpreadContent() {
         if (positionMode == LensGeometry.FLOATING || !snapshot.single || freeTrackball()) return null;
-        float[] leaf = PageLayout.leaf(bookWidth, bookHeight, true, snapshot.ratio);
+        float[] leaf = displayedLeaf();
         return MagnifierTarget.singleContentBounds(bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], snapshot.leftBody);
+    }
+    private float[] displayedLeaf() {
+        return book.displayedLeaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
     }
     private MagnifierTarget insidePages(MagnifierTarget target, float[] leaf) {
         return target.insidePages(bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], snapshot.single,
@@ -426,7 +439,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         int width = Math.max(1, Math.round(area[2])), height = Math.max(1, Math.round(area[3]));
         boolean fixed = positionMode != LensGeometry.FLOATING;
         boolean side = sideLayout(rootWidth, rootHeight);
-        float[] leaf = PageLayout.leaf(bookWidth, bookHeight, snapshot.single, snapshot.ratio);
+        float[] leaf = displayedLeaf();
         float[] singleContent = fixed && snapshot.single && !freeTrackball() ?
                 MagnifierTarget.singleContentBounds(bookLeft, bookTop, bookWidth, bookHeight, leaf[0], leaf[1], snapshot.leftBody) : null;
         if (side && !previousSideLayout && !freeTrackball() && !manuallyAimed) {
@@ -475,8 +488,15 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                     MagnifierTarget.bodyEdge(false, bookTop, bookHeight, leaf[1], sourceHeight, body);
             if (atReadingEdge) source = new MagnifierTarget(source.left, selectedSide > 0 ? readingStart : readingEnd, sourceWidth, sourceHeight);
         }
+        if (!fixed) {
+            if (anchored) {
+                geometry.aim(source.centerX(), source.centerY());
+                area = lensArea(rootWidth, rootHeight);
+            }
+            // Use the glass that will actually be drawn, after rounding and all safe-area constraints.
+            source = MagnifierTarget.atCenter(area[0] + width / 2f, area[1] + height / 2f, sourceWidth, sourceHeight);
+        }
         geometry.aim(source.centerX(), source.centerY());
-        if (!fixed && anchored) area = lensArea(rootWidth, rootHeight);
         lens.setVisibility(fixed ? GONE : VISIBLE);
         display.setVisibility(fixed ? VISIBLE : GONE);
         View output = fixed ? display : lens;
@@ -500,7 +520,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             float bottomY = Math.max(safeTop, Math.min(maxY, area[1] + height - hit / 2f));
             float middleX = Math.min(area[0] + (width - hit) / 2f, rightX - hit);
             floatingHandle.setX(Math.max(safeLeft, middleX)); floatingHandle.setY(bottomY);
-            cornerHandle.setX(rightX); cornerHandle.setY(bottomY);
+            float cornerY = Math.max(safeTop, Math.min(maxY, area[1] + height - ui.dp(34)));
+            cornerHandle.setX(rightX); cornerHandle.setY(cornerY);
+            cornerHandle.setCornerAnchor(area[0] + width - rightX, area[1] + height - cornerY);
             dismiss.setX(rightX); dismiss.setY(Math.max(safeTop, Math.min(maxY, area[1] - ui.dp(18))));
         }
         targetArea.setVisibility(fixed ? VISIBLE : GONE);
@@ -511,10 +533,6 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             targetArea.setTranslationY(source.top - (hitHeight - source.height) / 2f);
             targetArea.setSample(source.width, source.height);
         }
-        marker.setX(geometry.targetX() - ui.dp(24)); marker.setY(geometry.targetY() - ui.dp(24));
-        boolean offset = Math.abs(geometry.targetX() - (area[0] + width / 2f)) > ui.dp(1) ||
-                Math.abs(geometry.targetY() - (area[1] + height / 2f)) > ui.dp(1);
-        marker.setVisibility(!fixed && offset ? VISIBLE : INVISIBLE);
         return resized;
     }
 
@@ -567,25 +585,6 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             paint.setColor(ui.primary); paint.setStrokeWidth(ui.dp(2)); canvas.drawPath(corners, paint);
         }
     }
-    private final class AimMarker extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final AimTouch touch;
-        AimMarker(Context context, int color) {
-            super(context); touch = markerTouch(this);
-            setContentDescription("悬浮放大镜取景点，按住可拖动");
-            paint.setColor(color); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(ui.dp(2));
-        }
-        @Override public boolean onTouchEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN && LensGeometry.contains(
-                    getX() + event.getX() - lens.getX(), getY() + event.getY() - lens.getY(),
-                    lens.getWidth(), lens.getHeight(), ui.dp(14))) return false;
-            return touch.touch(event);
-        }
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas); float x = getWidth() / 2f, y = getHeight() / 2f, r = ui.dp(6);
-            canvas.drawCircle(x, y, r, paint); canvas.drawLine(x - r, y, x + r, y, paint); canvas.drawLine(x, y - r, x, y + r, paint);
-        }
-    }
     private AimTouch markerTouch(View handle) {
         LensGesture gesture = dragToAim(handle);
         return new AimTouch(ViewConfiguration.get(getContext()).getScaledTouchSlop(), new AimTouch.Receiver() {
@@ -599,16 +598,20 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         });
     }
     private LensGesture dragToAim(View handle) {
+        return dragToAim(handle, null);
+    }
+    private LensGesture dragToAim(View handle, LensGesture.Pinch pinch) {
         return new LensGesture(handle, new LensGesture.Target() {
             @Override public void drag(float dx, float dy) {
                 if (dx != 0 || dy != 0) aim(geometry.targetX() + dx, geometry.targetY() + dy);
             }
             @Override public void click() { handle.performClick(); }
-        });
+        }, pinch);
     }
     private void drawSource(Canvas canvas, Paint paint, int width, int height) {
+        float[] leaf = displayedLeaf();
         MagnifierPainter.draw(canvas, paint, ui.ground, width, height, activeZoom, source.left - bookLeft, source.top - bookTop,
-                bookWidth, bookHeight, snapshot.single, snapshot.ratio, snapshot.left, snapshot.right, leftPaper, rightPaper, tiles);
+                bookWidth, bookHeight, leaf[0], leaf[1], snapshot.single, snapshot.left, snapshot.right, leftPaper, rightPaper, tiles);
     }
     /** The entire fixed band is the output surface. Its origin maps to the marked rectangle's top-left. */
     private final class FixedDisplay extends View {
@@ -656,8 +659,16 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         private final LensGesture gesture;
         LensView(Context context) {
             super(context); setFocusable(true);
-            setContentDescription("浮动放大镜，可拖动到想看的位置；松手后保留。");
-            gesture = dragToAim(this);
+            setContentDescription("浮动放大镜，单指移动镜片，双指捏合调整大小。");
+            gesture = dragToAim(this, new LensGesture.Pinch() {
+                @Override public void start(float x, float y) {
+                    beginResize();
+                    ReaderMagnifier.this.getLocationOnScreen(pinchOrigin);
+                    pinchFocusX = x - pinchOrigin[0]; pinchFocusY = y - pinchOrigin[1];
+                }
+                @Override public void change(float factor, float x, float y) { pinchFloating(factor, x, y); }
+                @Override public void finish(boolean commit) { endResize(commit); }
+            });
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&
