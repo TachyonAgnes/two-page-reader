@@ -2,8 +2,10 @@
 """Exercise direct magnifier controls on an open book in an Android emulator."""
 import argparse
 import io
+import pathlib
 import re
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageChops, ImageStat
@@ -16,6 +18,7 @@ def main():
     parser.add_argument("--side", action="store_true", help="Two-page reading on a long landscape screen")
     parser.add_argument("--marker", choices=["single", "dual"], help="Exercise direct marker input and paired trackball input on the demo PDF")
     parser.add_argument("--optics", action="store_true", help="Compare floating and fixed optics on a single page with a unique, textured grid (requires OpenCV and NumPy)")
+    parser.add_argument("--zoom", action="store_true", help="Test physical pinch zoom and compare the output to a textured PDF page")
     args = parser.parse_args()
 
     def adb(*command):
@@ -23,8 +26,11 @@ def main():
 
     def tree():
         path = "/data/local/tmp/fold-lens-controls.xml"
-        adb("shell", "uiautomator", "dump", path)
-        return list(ET.fromstring(adb("exec-out", "cat", path)).iter("node"))
+        for _ in range(5):
+            if b"dumped to" in adb("shell", "uiautomator", "dump", path):
+                return list(ET.fromstring(adb("exec-out", "cat", path)).iter("node"))
+            time.sleep(.5)
+        raise RuntimeError("The device did not provide its current accessibility tree")
 
     def rect(node):
         return tuple(map(int, re.findall(r"-?\d+", node.get("bounds"))))
@@ -68,7 +74,7 @@ def main():
         return tree()
 
     nodes = tree()
-    if args.optics:
+    if args.optics or args.zoom:
         import cv2
         import numpy as np
 
@@ -99,6 +105,27 @@ def main():
             l, t, r, b = rect(locate(nodes, lens))
             half_x, half_y = (r - l) / 4, (b - t) / 4
             return match(ref, screen().crop((l,t,r,b)), (l + half_x, t + half_y, r - half_x, b - half_y))
+
+        if args.zoom:
+            if any(n.get("content-desc", "").startswith("关闭放大镜") for n in nodes):
+                tap(locate(nodes, "关闭放大镜")); nodes = tree()
+            reference = np.asarray(screen())
+            tap(locate(nodes, "拖出放大镜")); nodes = select(tree(), "悬浮")
+            frame = rect(locate(nodes, lens))
+            script = pathlib.Path(__file__).resolve().parent.parent / "test-pinch-device.ps1"
+            subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                            str(script), "-Serial", args.serial, "-Adb", args.adb], check=True, timeout=90)
+            l, t, r, b = frame
+            errors = {}
+            for zoom in (1, 2, 3, 4):
+                raw = adb("exec-out", "cat", f"/data/local/tmp/foldreader-zoom-{zoom}.png")
+                output = Image.open(io.BytesIO(raw)).convert("L").crop(frame)
+                cx, cy = (l + r) / 2, (t + b) / 2
+                half_x, half_y = (r - l) / (2 * zoom), (b - t) / (2 * zoom)
+                errors[zoom] = match(reference, output, (cx - half_x, cy - half_y, cx + half_x, cy + half_y))
+            tap(locate(tree(), "关闭放大镜"))
+            print("PASS pinch zoom pixel alignment at 1x, 2x, 3x and 4x (px):", errors)
+            return
 
         if any(n.get("content-desc", "").startswith("拖出放大镜") for n in nodes):
             tap(locate(nodes, "拖出放大镜")); nodes = tree()

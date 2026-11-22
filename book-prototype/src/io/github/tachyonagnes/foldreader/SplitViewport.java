@@ -16,7 +16,7 @@ final class SplitViewport {
     }
     /** The default top/bottom display samples half the reader width at 2×. */
     static float sourceWidth(float screenWidth) { return Math.max(1, screenWidth) / 2f; }
-    static float fixedZoom() { return 2f; }
+    static float fixedZoom() { return LensGeometry.DEFAULT_ZOOM; }
     /** Show exactly half the real single page across the complete fixed display. */
     static float singlePageZoom(float displayWidth, float pageWidth) {
         return Math.max(1, displayWidth / Math.max(.001f, pageWidth / 2f));
@@ -41,7 +41,7 @@ final class SplitViewport {
     }
     static float freeZoom(float desired, float width, float height, float bookWidth, float bookHeight) {
         float minimum = Math.max(1, Math.max(width / Math.max(1, bookWidth), height / Math.max(1, bookHeight)));
-        return Math.max(minimum, Math.min(4, desired));
+        return Math.max(minimum, LensGeometry.magnification(desired));
     }
     static float maxFilledPanelHeight(float rootHeight, float safeTop, float safeBottom, float divider, float minimumBookHeight, float zoom) {
         float available = Math.max(1, rootHeight - safeTop - safeBottom - divider);

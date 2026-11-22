@@ -106,6 +106,16 @@ public final class LibraryTests {
         LensSizePreferences.saveSideFraction(migratedHeight, .4f);
         yes(LensSizePreferences.sideFraction(migratedHeight) == .4f && LensSizePreferences.profileHeight(migratedHeight, 2) == 290);
         yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
+        yes(LensSizePreferences.floatingZoom(lens) == 2f);
+        LensSizePreferences.saveFloatingZoom(lens, 3.25f);
+        yes(LensSizePreferences.floatingZoom(lens) == 3.25f);
+        yes(LensSizePreferences.width(lens) == 280 && LensSizePreferences.height(lens) == 180);
+        LensSizePreferences.saveFloatingZoom(lens, .5f);
+        yes(LensSizePreferences.floatingZoom(lens) == 1f);
+        LensSizePreferences.saveFloatingZoom(lens, 7f);
+        yes(LensSizePreferences.floatingZoom(lens) == 4f);
+        LensSizePreferences.saveFloatingZoom(lens, Float.NaN);
+        yes(LensSizePreferences.floatingZoom(lens) == 2f);
         yes(LensSizePreferences.pageWidth(lens) && LensSizePreferences.mode(lens) == LensGeometry.FLOATING);
         yes(LensSizePreferences.gripFraction(lens, true, true) == .86f && LensSizePreferences.gripFraction(lens, true, false) == .90f);
         LensSizePreferences.saveGrip(lens, true, .18f, .74f);

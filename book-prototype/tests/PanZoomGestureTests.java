@@ -121,6 +121,7 @@ public final class PanZoomGestureTests {
         near(SplitViewport.freeZoom(2, 1000, 300, 1000, 1200), 2);
         near(SplitViewport.freeZoom(.5f, 1000, 300, 1000, 1200), 1);
         near(SplitViewport.freeZoom(5, 1000, 300, 1000, 1200), 4);
+        near(SplitViewport.freeZoom(Float.NaN, 1000, 300, 1000, 1200), 2);
         near(SplitViewport.freeZoom(1, 1000, 750, 1000, 500), 1.5f);
         near(LensGeometry.floatingWidth(1000, true, 300), 1000);
         near(LensGeometry.floatingWidth(1000, false, 300), 300);

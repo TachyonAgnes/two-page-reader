@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.60 floating magnification (2026-11-22)
+
+On an Android 15 emulator at 1240 × 1124, injected two-finger gestures changed the floating lens between 1× and 4× while keeping its frame fixed. The selected magnification was retained after closing and reopening. At 3×, dragging the lower-right handle resized the frame while keeping its upper-left corner fixed and preserving the magnification.
+
+An individually patterned PDF showed source-to-output alignment within 0.67 px at 1×, 2×, 3× and 4×. The PDF renderer and zoom gesture checks passed. Physical Find N5 touch response remains unmeasured.
+
 ## v0.1.59 floating lens and moving viewport (2026-11-22)
 
 On an Android 15 emulator at 1240 × 1124 and 240 dpi, the same injected two-finger gesture left the v0.1.58 floating lens at 515 px wide. The updated lens resized to 75% of its starting width and height and returned to its original dimensions. A second pinch used an off-center focal point and verified that the glass followed that point without jumping.

@@ -50,13 +50,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private int bookCutoutTop, bookCutoutBottom;
     private boolean closed;
     private static final float ZOOM = SplitViewport.fixedZoom();
-    private float freeZoom = ZOOM, activeZoom = ZOOM;
+    private float freeZoom = ZOOM, floatingZoom, activeZoom = ZOOM;
+    private float pinchStartZoom, pinchSavedZoom;
+    private int pinchSavedTurnDirection;
     private float preferredWidth, preferredHeight, savedWidth, savedHeight;
     private float sideFraction, savedSideFraction, startSideLeft, startPanelHeight;
     private int sideAutoLeft, sideMaxLeft;
     private LensGeometry.ResizeAnchor resizeAnchor;
-    private final int[] pinchOrigin = new int[2];
-    private float pinchFocusX, pinchFocusY;
     private int positionMode;
     private int heightProfile;
     private boolean followPageWidth, savedFollowWidth, resizeActive, sizeChanged;
@@ -71,6 +71,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         this.feedback = feedback;
         this.book = book; this.contentRatio = contentRatio;
         preferredWidth = LensSizePreferences.width(preferences) * density(); preferredHeight = LensSizePreferences.height(preferences) * density();
+        floatingZoom = LensSizePreferences.floatingZoom(preferences);
         followPageWidth = LensSizePreferences.pageWidth(preferences); positionMode = LensSizePreferences.mode(preferences);
         heightProfile = SplitViewport.screenProfile(rootWidth, rootHeight);
         if (positionMode != LensGeometry.FLOATING) preferredHeight = heightForProfile(heightProfile, rootWidth, rootHeight, bookCutoutTop, bookCutoutBottom);
@@ -239,19 +240,12 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         }
         if (resizeAnchor == null) onSplitChanged.run(); else layoutLens();
     }
-    private void pinchFloating(float factor, float focusX, float focusY) {
-        if (resizeAnchor == null || !Float.isFinite(factor) || factor < 0) return;
-        float[] space = available();
-        float scale = resizeAnchor.pinchFactor(factor, ui.dp(LensSizePreferences.MIN_DP),
-                Math.min(space[0], ui.dp(LensSizePreferences.MAX_WIDTH_DP)), Math.min(space[1], ui.dp(LensSizePreferences.MAX_DP)));
-        float w = Math.round(resizeAnchor.width * scale), h = Math.round(resizeAnchor.height * scale);
-        float x = focusX - pinchOrigin[0] + (resizeAnchor.left + resizeAnchor.width / 2 - pinchFocusX) * scale;
-        float y = focusY - pinchOrigin[1] + (resizeAnchor.top + resizeAnchor.height / 2 - pinchFocusY) * scale;
-        if (!sizeChanged && w == resizeAnchor.width && h == resizeAnchor.height &&
-                Math.abs(x - geometry.targetX()) < .5f && Math.abs(y - geometry.targetY()) < .5f) return;
-        sizeChanged = true; manuallyAimed = true; turnDirection = 0; atReadingEdge = false;
-        followPageWidth = w >= space[0] - .5f; preferredWidth = w; preferredHeight = h;
-        geometry.aim(x, y); layoutLens();
+    private void pinchFloating(float factor) {
+        if (closed || positionMode != LensGeometry.FLOATING || !Float.isFinite(factor) || factor <= 0) return;
+        float zoom = SplitViewport.freeZoom(pinchStartZoom * factor, lens.getWidth(), lens.getHeight(), bookWidth, bookHeight);
+        if (Math.abs(zoom - activeZoom) < .001f) return;
+        floatingZoom = zoom; turnDirection = 0;
+        layoutLens();
     }
     void endResize(boolean commit) {
         if (!resizeActive) return;
@@ -451,7 +445,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 side ? Math.max(freeTrackball() ? freeZoom : ZOOM,
                 Math.max(width / Math.max(1f, bookWidth / 2f), height / (float)Math.max(1, bookHeight))) :
                 fixed && freeTrackball() ? SplitViewport.freeZoom(freeZoom, width, height, bookWidth, bookHeight) :
-                fixed ? SplitViewport.minimumZoom(height, bookHeight, ZOOM) : ZOOM;
+                fixed ? SplitViewport.minimumZoom(height, bookHeight, ZOOM) :
+                SplitViewport.freeZoom(floatingZoom, width, height, bookWidth, bookHeight);
         float sourceWidth = width / activeZoom, sourceHeight = height / activeZoom;
         boolean anchored = !freeTrackball() && turnDirection != 0 && (turnLeft >= 0 || turnRight >= 0) && snapshot.left == turnLeft && snapshot.right == turnRight;
         if (anchored && singleContent != null) {
@@ -498,6 +493,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         }
         geometry.aim(source.centerX(), source.centerY());
         lens.setVisibility(fixed ? GONE : VISIBLE);
+        if (!fixed) lens.setMagnification(activeZoom);
         display.setVisibility(fixed ? VISIBLE : GONE);
         View output = fixed ? display : lens;
         boolean resized = sizeChild(output, fixed && !side ? LayoutParams.MATCH_PARENT : width, height);
@@ -657,18 +653,31 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         private final Path clip = new Path();
         private final RectF outline = new RectF();
         private final LensGesture gesture;
+        private int accessibleZoom = -1;
         LensView(Context context) {
             super(context); setFocusable(true);
-            setContentDescription("浮动放大镜，单指移动镜片，双指捏合调整大小。");
+            setMagnification(floatingZoom);
             gesture = dragToAim(this, new LensGesture.Pinch() {
                 @Override public void start(float x, float y) {
-                    beginResize();
-                    ReaderMagnifier.this.getLocationOnScreen(pinchOrigin);
-                    pinchFocusX = x - pinchOrigin[0]; pinchFocusY = y - pinchOrigin[1];
+                    pinchStartZoom = activeZoom; pinchSavedZoom = floatingZoom;
+                    pinchSavedTurnDirection = turnDirection;
                 }
-                @Override public void change(float factor, float x, float y) { pinchFloating(factor, x, y); }
-                @Override public void finish(boolean commit) { endResize(commit); }
+                @Override public void change(float factor, float x, float y) { pinchFloating(factor); }
+                @Override public void finish(boolean commit) {
+                    if (commit) {
+                        if (floatingZoom != pinchSavedZoom) LensSizePreferences.saveFloatingZoom(preferences, floatingZoom);
+                    } else {
+                        floatingZoom = pinchSavedZoom; turnDirection = pinchSavedTurnDirection; layoutLens();
+                    }
+                }
             });
+        }
+        void setMagnification(float zoom) {
+            int value = Math.round(zoom * 10);
+            if (value == accessibleZoom) return;
+            accessibleZoom = value;
+            setContentDescription("浮动放大镜，当前 " + value / 10 + "." + value % 10 +
+                    " 倍。单指移动镜片，双指调整放大倍数。");
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&

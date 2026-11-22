@@ -6,37 +6,64 @@ import android.view.MotionEvent.PointerCoords;
 import com.android.uiautomator.core.UiObject;
 import com.android.uiautomator.core.UiSelector;
 import com.android.uiautomator.testrunner.UiAutomatorTestCase;
+import java.io.File;
 
 /** Run with a floating lens open on the emulator using uiautomator runtest. */
 public class FloatingLensPinchDevice extends UiAutomatorTestCase {
     public void testPhysicalPinch() throws Exception {
         UiObject lens = new UiObject(new UiSelector().descriptionStartsWith("浮动放大镜"));
         Rect start = lens.getVisibleBounds();
-        pinch(lens, start.centerX(), start.centerY(), 48, 36);
-        Rect small = lens.getVisibleBounds();
-        assertEquals("width after pinch-in", start.width() * .75, small.width(), 3);
-        assertEquals("height after pinch-in", start.height() * .75, small.height(), 3);
-        assertEquals(start.exactCenterX(), small.exactCenterX(), 1.5f);
-        assertEquals(start.exactCenterY(), small.exactCenterY(), 1.5f);
-        pinch(lens, small.centerX(), small.centerY(), 36, 48);
-        Rect restored = lens.getVisibleBounds();
-        assertEquals("width after pinch-out", start.width(), restored.width(), 3);
-        assertEquals("height after pinch-out", start.height(), restored.height(), 3);
-        assertEquals(start.exactCenterX(), restored.exactCenterX(), 1.5f);
-        assertEquals(start.exactCenterY(), restored.exactCenterY(), 1.5f);
-        int focusX = restored.centerX() + 30, focusY = restored.centerY() - 25;
+        capture("2");
+        pinch(lens, start.centerX(), start.centerY(), 48, 72);
+        assertEquals(start, lens.getVisibleBounds()); assertZoom(lens, "3.0");
+        capture("3");
+        int focusX = start.centerX() + 30, focusY = start.centerY() - 25;
         pinch(lens, focusX, focusY, 50, 40);
-        Rect offCenter = lens.getVisibleBounds();
-        assertEquals(restored.width() * .8, offCenter.width(), 3);
-        assertEquals(restored.height() * .8, offCenter.height(), 3);
-        assertEquals(focusX + (restored.exactCenterX() - focusX) * .8, offCenter.exactCenterX(), 2);
-        assertEquals(focusY + (restored.exactCenterY() - focusY) * .8, offCenter.exactCenterY(), 2);
+        assertEquals(start, lens.getVisibleBounds()); assertZoom(lens, "2.4");
         pinch(lens, focusX, focusY, 40, 50);
-        Rect finalFrame = lens.getVisibleBounds();
-        assertEquals(restored.width(), finalFrame.width(), 3);
-        assertEquals(restored.height(), finalFrame.height(), 3);
-        assertEquals(restored.exactCenterX(), finalFrame.exactCenterX(), 2);
-        assertEquals(restored.exactCenterY(), finalFrame.exactCenterY(), 2);
+        assertEquals(start, lens.getVisibleBounds()); assertZoom(lens, "3.0");
+        pinch(lens, start.centerX(), start.centerY(), 48, 96);
+        assertEquals(start, lens.getVisibleBounds()); assertZoom(lens, "4.0");
+        capture("4");
+        pinch(lens, start.centerX(), start.centerY(), 48, 72);
+        assertZoom(lens, "4.0");
+        pinch(lens, start.centerX(), start.centerY(), 48, 12);
+        assertEquals(start, lens.getVisibleBounds()); assertZoom(lens, "1.0");
+        capture("1");
+        pinch(lens, start.centerX(), start.centerY(), 48, 24);
+        assertZoom(lens, "1.0");
+        pinch(lens, start.centerX(), start.centerY(), 24, 48);
+        assertEquals(start, lens.getVisibleBounds()); assertZoom(lens, "2.0");
+        pinch(lens, start.centerX(), start.centerY(), 48, 72);
+        assertZoom(lens, "3.0");
+        assertTrue(new UiObject(new UiSelector().descriptionStartsWith("关闭放大镜")).click());
+        assertTrue(new UiObject(new UiSelector().descriptionStartsWith("拖出放大镜")).click());
+        Rect reopened = lens.getVisibleBounds();
+        assertEquals(start.width(), reopened.width()); assertEquals(start.height(), reopened.height());
+        assertZoom(lens, "3.0");
+        UiObject corner = new UiObject(new UiSelector().descriptionStartsWith("拖动右下角"));
+        Rect grip = corner.getVisibleBounds();
+        assertTrue(getUiDevice().swipe(grip.centerX(), grip.centerY(), grip.centerX() + 60, grip.centerY() + 30, 20));
+        getUiDevice().waitForIdle();
+        Rect resized = lens.getVisibleBounds();
+        assertEquals(reopened.left, resized.left); assertEquals(reopened.top, resized.top);
+        assertEquals(reopened.width() + 60, resized.width(), 2);
+        assertEquals(reopened.height() + 30, resized.height(), 2);
+        assertZoom(lens, "3.0");
+        grip = corner.getVisibleBounds();
+        assertTrue(getUiDevice().swipe(grip.centerX(), grip.centerY(), grip.centerX() - 60, grip.centerY() - 30, 20));
+        getUiDevice().waitForIdle();
+        assertEquals(reopened, lens.getVisibleBounds()); assertZoom(lens, "3.0");
+        pinch(lens, reopened.centerX(), reopened.centerY(), 72, 48);
+        assertZoom(lens, "2.0");
+    }
+    private void assertZoom(UiObject lens, String value) throws Exception {
+        assertTrue(lens.getContentDescription(), lens.getContentDescription().contains(value + " 倍"));
+    }
+    private void capture(String zoom) {
+        getUiDevice().waitForIdle();
+        sleep(1200);
+        assertTrue(getUiDevice().takeScreenshot(new File("/data/local/tmp/foldreader-zoom-" + zoom + ".png")));
     }
     private void pinch(UiObject lens, int x, int y, int from, int to) {
         int steps = 24;

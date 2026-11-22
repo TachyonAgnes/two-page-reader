@@ -236,8 +236,9 @@ public final class CoreTests {
             near(initial[0], grown[0]); near(initial[1], grown[1]);
             near(grown[0] + 160, glass.targetX());
             near(grown[1] + 97, glass.targetY());
-            near(.64f, anchor.pinchFactor(.1f, 96, 600, 480));
-            near(2.5f, anchor.pinchFactor(16, 96, 600, 480));
+            near(1f, LensGeometry.magnification(.1f));
+            near(4f, LensGeometry.magnification(16));
+            near(2f, LensGeometry.magnification(Float.NaN));
             glass.aim(glass.targetX() + 28, glass.targetY() + 17);
             float[] moved = glass.layout(900, 700, 10, 20, 0, 0, 320, 194, 8);
             near(initial[0] + 28, moved[0]); near(initial[1] + 17, moved[1]);

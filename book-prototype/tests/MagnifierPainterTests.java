@@ -40,7 +40,7 @@ public final class MagnifierPainterTests {
                 verify(display.getPixel(x, y) == pixel(page, localX, sampleY));
             }
         }
-        for (int zoom : new int[] {1, 4}) {
+        for (int zoom : new int[] {1, 3, 4}) {
             int sourceLeft = 60, sourceTop = 30;
             Bitmap display = new Bitmap(80, 40);
             draw(display, zoom, sourceLeft, sourceTop, false);
@@ -66,6 +66,6 @@ public final class MagnifierPainterTests {
         draw(retained, 2, 50, 10, true, 90, 200, 140);
         for (int y = 0; y < 40; y++) for (int x = 0; x < 160; x++)
             verify(retained.getPixel(x, y) == pixel(3, 50 + x / 2, 35 + y / 2));
-        System.out.println("PASS " + checks + " magnifier-painter pixels across 1x, 2x and 4x");
+        System.out.println("PASS " + checks + " magnifier-painter pixels across 1x, 2x, 3x and 4x");
     }
 }

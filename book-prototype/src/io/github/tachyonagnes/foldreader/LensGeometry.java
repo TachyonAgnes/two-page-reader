@@ -4,6 +4,7 @@ package io.github.tachyonagnes.foldreader;
 /** Places the movable lens within the safe screen area. The glass center is its optical center. */
 final class LensGeometry {
     static final int FLOATING = 0, TOP = 1, BOTTOM = 2;
+    static final float DEFAULT_ZOOM = 2f, MIN_ZOOM = 1f, MAX_ZOOM = 4f;
     private float left, top, width, height, targetX, targetY;
     LensGeometry(float left, float top, float width, float height) {
         this.left = left; this.top = top; this.width = Math.max(1, width); this.height = Math.max(1, height);
@@ -13,6 +14,9 @@ final class LensGeometry {
     float targetY() { return targetY; }
     static float floatingWidth(float bookWidth, boolean followScreen, float preferredWidth) {
         return followScreen ? bookWidth : preferredWidth;
+    }
+    static float magnification(float value) {
+        return Float.isFinite(value) ? clamp(value, MIN_ZOOM, MAX_ZOOM) : DEFAULT_ZOOM;
     }
     void aim(float x, float y) {
         targetX = clamp(x, left, left + width); targetY = clamp(y, top, top + height);
@@ -25,11 +29,6 @@ final class LensGeometry {
         }
         void apply(LensGeometry geometry, float w, float h) {
             geometry.aim(left + w / 2, top + h / 2);
-        }
-        float pinchFactor(float requested, float minSize, float maxWidth, float maxHeight) {
-            float low = Math.min(1, Math.max(minSize / width, minSize / height));
-            float high = Math.max(1, Math.min(maxWidth / width, maxHeight / height));
-            return clamp(requested, low, high);
         }
         void restore(LensGeometry geometry) {
             apply(geometry, width, height);

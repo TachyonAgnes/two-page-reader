@@ -37,4 +37,4 @@ $output = & $Adb -s $Serial shell uiautomator runtest /system/framework/android.
 if ($LASTEXITCODE -ne 0 -or $output -notmatch 'OK \(1 test\)' -or $output -match 'FAILURES|shortMsg') {
     throw $output
 }
-Write-Output 'PASS floating magnifier centered and off-center two-finger resize'
+Write-Output 'PASS floating magnifier pinch zoom, bounds, limits, and saved magnification'

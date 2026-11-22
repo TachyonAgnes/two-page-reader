@@ -98,6 +98,12 @@ final class LensSizePreferences {
     static float height(SharedPreferences prefs) {
         return valid(prefs.getFloat("lens.floating.height.dp", prefs.getFloat(HEIGHT, DEFAULT_HEIGHT_DP)), DEFAULT_HEIGHT_DP);
     }
+    static float floatingZoom(SharedPreferences prefs) {
+        return LensGeometry.magnification(prefs.getFloat("lens.floating.zoom", LensGeometry.DEFAULT_ZOOM));
+    }
+    static void saveFloatingZoom(SharedPreferences prefs, float zoom) {
+        prefs.edit().putFloat("lens.floating.zoom", LensGeometry.magnification(zoom)).apply();
+    }
     static int mode(SharedPreferences prefs) {
         int value = prefs.getInt(MODE, LensGeometry.FLOATING);
         return value >= LensGeometry.FLOATING && value <= LensGeometry.BOTTOM ? value : LensGeometry.FLOATING;
