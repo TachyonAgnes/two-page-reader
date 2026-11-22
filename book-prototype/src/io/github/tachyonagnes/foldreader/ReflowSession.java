@@ -17,6 +17,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.function.BooleanSupplier;
+import java.util.ArrayList;
 
 /** Worker-owned text layout; rendered pages share the same layout at all raster resolutions. */
 final class ReflowSession implements Closeable {
@@ -73,6 +74,30 @@ final class ReflowSession implements Closeable {
     }
     Bitmap render(int page, int targetWidth, int targetHeight, BooleanSupplier active) throws IOException {
         return renderRegion(page, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, active);
+    }
+    ReflowDetail detail(int page) {
+        ArrayList<ReflowDetail.Glyph> glyphs = new ArrayList<>();
+        int first = startLines[page], end = page + 1 < startLines.length ? startLines[page + 1] : layout.getLineCount();
+        int pageTop = layout.getLineTop(first);
+        for (int line = first; line < end; line++) {
+            float top = inset + layout.getLineTop(line) - pageTop;
+            float bottom = Math.min(height - inset, inset + layout.getLineBaseline(line) + Math.max(1, textSize * .1f) - pageTop);
+            int lineEnd = layout.getLineEnd(line);
+            for (int i = layout.getLineStart(line); i < lineEnd;) {
+                int next = Math.min(lineEnd, i + Character.charCount(Character.codePointAt(content, i)));
+                String text = content.subSequence(i, next).toString();
+                if (!"\n".equals(text) && !"\r".equals(text)) {
+                    float a = inset + layout.getPrimaryHorizontal(i);
+                    float b = inset + (next == lineEnd && line + 1 < layout.getLineCount() && layout.getLineStart(line + 1) == next ?
+                            (layout.getParagraphDirection(line) < 0 ? layout.getLineLeft(line) : layout.getLineRight(line)) : layout.getPrimaryHorizontal(next));
+                    float left = Math.max(inset, Math.min(a, b)), right = Math.min(width - inset, Math.max(a, b));
+                    if (right > left && bottom > top) glyphs.add(new ReflowDetail.Glyph(i, next, line,
+                            text, new android.graphics.RectF(left, top, right, bottom)));
+                }
+                i = next;
+            }
+        }
+        return new ReflowDetail(width, height, glyphs);
     }
     Bitmap renderTile(MagnifierTile tile, BooleanSupplier active) throws IOException {
         return renderRegion(tile.page, tile.pageWidth, tile.pageHeight, tile.left, tile.top, tile.width, tile.height, active);

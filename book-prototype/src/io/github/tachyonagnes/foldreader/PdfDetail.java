@@ -7,8 +7,10 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.pdf.PdfRenderer;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
@@ -37,6 +39,34 @@ final class PdfDetail {
         float fitX = dst.width() / (float)src.width(), fitY = dst.height() / (float)src.height();
         slices.add(new Slice(dst, sx * fitX, sy * fitY, (dx - src.left) * fitX + dst.left,
                 (dy - src.top) * fitY + dst.top, src.top > 0, src.bottom < cropHeight));
+    }
+    /** Map a visible rectangle back through the actual crop and header/footer slices. */
+    List<RectF> pageRegions(RectF visible, RectF leaf) {
+        ArrayList<RectF> regions = new ArrayList<>();
+        if (leaf.width() <= 0 || leaf.height() <= 0) return regions;
+        RectF r = new RectF((visible.left - leaf.left) * width / leaf.width(),
+                (visible.top - leaf.top) * height / leaf.height(),
+                (visible.right - leaf.left) * width / leaf.width(),
+                (visible.bottom - leaf.top) * height / leaf.height());
+        for (Slice s : slices) {
+            RectF clipped = new RectF(r);
+            if (s.sx <= 0 || s.sy <= 0 || !clipped.intersect(new RectF(s.bounds))) continue;
+            regions.add(new RectF((clipped.left - s.dx) / s.sx, (clipped.top - s.dy) / s.sy,
+                    (clipped.right - s.dx) / s.sx, (clipped.bottom - s.dy) / s.sy));
+        }
+        return regions;
+    }
+    /** Map a stored document-space underline to every currently visible page slice. */
+    List<RectF> leafRects(RectF page, RectF leaf) {
+        ArrayList<RectF> result = new ArrayList<>();
+        for (Slice s : slices) {
+            RectF r = new RectF(page.left * s.sx + s.dx, page.top * s.sy + s.dy,
+                    page.right * s.sx + s.dx, page.bottom * s.sy + s.dy);
+            if (!r.intersect(new RectF(s.bounds))) continue;
+            result.add(new RectF(leaf.left + r.left * leaf.width() / width, leaf.top + r.top * leaf.height() / height,
+                    leaf.left + r.right * leaf.width() / width, leaf.top + r.bottom * leaf.height() / height));
+        }
+        return result;
     }
     Bitmap render(PdfRenderer.Page page, MagnifierTile tile, BooleanSupplier active) {
         if (!active.getAsBoolean()) throw new CancellationException();

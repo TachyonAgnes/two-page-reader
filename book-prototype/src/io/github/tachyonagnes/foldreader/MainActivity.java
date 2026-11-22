@@ -44,6 +44,12 @@ import android.text.TextUtils;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -104,6 +110,13 @@ public final class MainActivity extends Activity {
     private Button positionGripButton;
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
+    private AnnotationStore annotationStore;
+    private AnnotationLayer annotationLayer;
+    private List<AnnotationStore.Mark> annotations = Collections.emptyList();
+    private List<AnnotationStore.Mark> pendingExport;
+    private String pendingExportTitle;
+    private String pendingExportSource;
+    private static final int EXPORT_NOTES = 841;
     private ReaderFeedback feedback;
     private boolean pullingMagnifier;
     private boolean splitRenderPending;
@@ -145,6 +158,16 @@ public final class MainActivity extends Activity {
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
         feedback = new ReaderFeedback(this, preferences);
         library = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE));
+        annotationStore = new AnnotationStore(this);
+        if (saved != null && saved.containsKey("noteExportIds")) {
+            pendingExportSource = saved.getString("noteExportSource"); pendingExportTitle = saved.getString("noteExportTitle");
+            long[] ids = saved.getLongArray("noteExportIds");
+            if (pendingExportSource != null && ids != null) {
+                pendingExport = new ArrayList<>();
+                for (AnnotationStore.Mark mark : annotationStore.load(pendingExportSource))
+                    for (long id : ids) if (mark.id == id) { pendingExport.add(mark); break; }
+            }
+        }
         mode = preferences.getInt("mode", 0); coverAlone = preferences.getBoolean("cover", true);
         textStyle = TextStylePreferences.load(preferences);
         orientationMode = preferences.getInt("orientation", 0);
@@ -157,7 +180,7 @@ public final class MainActivity extends Activity {
             if (l != ol || t != ot) syncMagnifierGeometry();
         });
         book.setListener(new BookView.Listener() {
-            @Override public void onPageTurnStarted() { feedback.pageTurn(); }
+            @Override public void onPageTurnStarted() { feedback.pageTurn(); if (annotationLayer != null) annotationLayer.invalidate(); }
             @Override public void onSpreadChanged(int direction) {
                 if (direction != 0 && magnifier != null && state != null) {
                     magnifier.pageTurned(direction, state.leftPage(), state.rightPage());
@@ -166,6 +189,7 @@ public final class MainActivity extends Activity {
                         magnifier.replaceSnapshot(settled, displayedDetailLoader);
                     }
                 }
+                if (annotationLayer != null) annotationLayer.invalidate();
                 savePosition(); renderCurrent();
             }
             @Override public void onBookSizeChanged() {
@@ -189,6 +213,8 @@ public final class MainActivity extends Activity {
             @Override public void onFrameLost() { waitForReadyFrame(); }
         });
         root.addView(book, new FrameLayout.LayoutParams(-1, -1));
+        annotationLayer = new AnnotationLayer(this, book, () -> state, this::selectAnnotation);
+        root.addView(annotationLayer, new FrameLayout.LayoutParams(-1, -1));
         controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
         controls.setBackground(ui.shape(ui.surface, 16)); controls.setVisibility(View.GONE);
         controls.setElevation(dp(8)); controls.setClipToOutline(true);
@@ -201,6 +227,7 @@ public final class MainActivity extends Activity {
         top.setPadding(dp(20), dp(12), dp(20), 0);
         title = settingsUi.text("折页", 17, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        ImageButton notes = settingsUi.icon("notes", "查看本书笔记"); notes.setOnClickListener(view -> showAnnotations()); addIcon(top, notes, true);
         ImageButton open = settingsUi.icon("open", "返回书库"); open.setOnClickListener(view -> {
             Intent request = new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(request); finish();
@@ -780,7 +807,8 @@ public final class MainActivity extends Activity {
         try {
             created = new ReaderMagnifier(this, preferences, snapshot, book.getLeft(), book.getTop(), book.getWidth(), book.getHeight(),
                     safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom, targetX, targetY, this::closeMagnifier, this::magnifierSplitChanged, feedback, book,
-                    () -> documentFormat == DocumentFormat.PDF ? sidePageRatio : 0, readerRoot.getWidth(), readerRoot.getHeight(), displayedDetailLoader);
+                    () -> documentFormat == DocumentFormat.PDF ? sidePageRatio : 0, readerRoot.getWidth(), readerRoot.getHeight(), displayedDetailLoader,
+                    annotationLayer, this::toggleAnnotationMode);
             if (!created.currentFixedFits(readerRoot.getWidth(), readerRoot.getHeight())) {
                 created.close();
                 Toast.makeText(this, "空间不足以保持书页宽度，请先裁边或选择悬浮放大镜", Toast.LENGTH_LONG).show();
@@ -813,6 +841,7 @@ public final class MainActivity extends Activity {
     }
     private void closeMagnifier() {
         if (magnifier == null) return;
+        annotationLayer.setMarking(false);
         splitRenderPending = false;
         ReaderMagnifier previous = magnifier; magnifier = null;
         if (readerRoot != null) { readerRoot.removeView(previous); readerRoot.setMotionEventSplittingEnabled(true); }
@@ -831,6 +860,108 @@ public final class MainActivity extends Activity {
             // Reconcile the book frame and magnifier against the newly presented snapshot.
             updateBookBounds(); updateChromeBounds();
         }
+    }
+    private void toggleAnnotationMode() {
+        if (documentFormat == DocumentFormat.PDF && Build.VERSION.SDK_INT < 35) {
+            Toast.makeText(this, "PDF 文字标记需要 Android 15 或更新版本", Toast.LENGTH_LONG).show(); return;
+        }
+        boolean enabled = !annotationLayer.marking(); annotationLayer.setMarking(enabled);
+        if (enabled) Toast.makeText(this, "在放大区或书页上拖动框选文字", Toast.LENGTH_LONG).show();
+    }
+    private void refreshAnnotations() {
+        annotations = annotationStore.load(sourceKey); refreshAnnotationPages(); annotationLayer.setMarks(annotations);
+        if (magnifier != null) magnifier.invalidateAnnotations();
+    }
+    private void refreshAnnotationPages() {
+        if (reflowOffsets == null) return;
+        for (AnnotationStore.Mark note : annotations) if (note.reflow && !note.ranges.isEmpty())
+            note.page = ReflowPages.pageForOffset(reflowOffsets, note.ranges.get(0)[0]);
+    }
+    private void selectAnnotation(Map<Integer, AnnotationLayer.Region> regions) {
+        final int token = generation.get(); final String key = sourceKey;
+        ArrayList<Integer> pages = new ArrayList<>(regions.keySet()); Collections.sort(pages);
+        if (documentFormat.reflowable()) {
+            ArrayList<AnnotationStore.Mark> selected = new ArrayList<>();
+            for (int page : pages) {
+                AnnotationLayer.Region region = regions.get(page);
+                if (region.reflow == null) continue;
+                AnnotationStore.Mark mark = region.reflow.select(page, region.touched, region.visible);
+                if (mark != null) selected.add(mark);
+            }
+            showAnnotationSelection(selected, key, token); return;
+        }
+        if (Build.VERSION.SDK_INT < 35) return;
+        worker.execute(() -> {
+            ArrayList<AnnotationStore.Mark> selected = new ArrayList<>();
+            try {
+                for (int page : pages) {
+                    if (generation.get() != token || session == null) return;
+                    AnnotationLayer.Region region = regions.get(page);
+                    PdfTextSelection.Result result = session.selectText(page, region.touched, region.visible, () -> generation.get() == token);
+                    if (!result.text.isEmpty() && !result.lines.isEmpty()) selected.add(new AnnotationStore.Mark(page, result.text, "", result.lines));
+                }
+            } catch (RuntimeException error) {
+                android.util.Log.w("FoldReader", "Could not select PDF text", error);
+                runOnUiThread(() -> { if (generation.get() == token) Toast.makeText(this, "读取文字失败，请重试", Toast.LENGTH_SHORT).show(); }); return;
+            }
+            runOnUiThread(() -> showAnnotationSelection(selected, key, token));
+        });
+    }
+    private void showAnnotationSelection(List<AnnotationStore.Mark> selected, String key, int token) {
+        if (generation.get() != token || isDestroyed() || !sourceKey.equals(key)) return;
+        if (selected.isEmpty()) {
+            Toast.makeText(this, documentFormat == DocumentFormat.PDF ? "未选中文字。请框住文字；图片扫描件需先 OCR" : "未选中文字，请框住文字后重试", Toast.LENGTH_LONG).show(); return;
+        }
+        StringBuilder quote = new StringBuilder();
+        for (AnnotationStore.Mark mark : selected) { if (quote.length() > 0) quote.append("\n\n"); quote.append(mark.text); }
+        AnnotationDialogs.edit(this, ui, quote.toString(), "", false, comment -> {
+            if (!sourceKey.equals(key)) return;
+            for (AnnotationStore.Mark mark : selected) mark.comment = comment;
+            annotationStore.save(key, selected); refreshAnnotations();
+        }, null, null);
+    }
+    private void showAnnotations() {
+        if (state == null) return;
+        AnnotationDialogs.list(this, ui, new ArrayList<>(annotations), page -> { jumpToPage(page); setControlsVisible(false); },
+                note -> AnnotationDialogs.edit(this, ui, note.text, note.comment, true,
+                        comment -> { annotationStore.comment(note.id, comment); refreshAnnotations(); },
+                        () -> { annotationStore.delete(note.id); refreshAnnotations(); }, this::showAnnotations), this::exportAnnotations);
+    }
+    private void exportAnnotations(List<AnnotationStore.Mark> chosen) {
+        if (chosen.isEmpty()) return;
+        pendingExport = new ArrayList<>(chosen); pendingExportTitle = documentName; pendingExportSource = sourceKey;
+        String name = documentName.replaceAll("[\\\\/:*?\"<>|]", "_");
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/markdown")
+                .putExtra(Intent.EXTRA_TITLE, name + " - 阅读笔记.md");
+        try { startActivityForResult(intent, EXPORT_NOTES); }
+        catch (android.content.ActivityNotFoundException error) {
+            pendingExport = null; pendingExportSource = null; Toast.makeText(this, "找不到保存文件的应用", Toast.LENGTH_LONG).show();
+        }
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != EXPORT_NOTES) return;
+        List<AnnotationStore.Mark> selected = pendingExport; String title = pendingExportTitle;
+        pendingExport = null; pendingExportTitle = null; pendingExportSource = null;
+        if (result != RESULT_OK || data == null || data.getData() == null || selected == null) return;
+        Uri destination = data.getData();
+        previewWorker.execute(() -> {
+            try {
+                try (OutputStream stream = getContentResolver().openOutputStream(destination);
+                     OutputStreamWriter out = new OutputStreamWriter(stream, StandardCharsets.UTF_8)) {
+                    out.write("# " + title.replace('\n', ' ').replace('\r', ' ') + "\n\n");
+                    for (AnnotationStore.Mark note : selected) {
+                        out.write("## 第 " + (note.page + 1) + " 页\n\n");
+                        for (String line : note.text.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1)) out.write("> " + line + "\n");
+                        if (!note.comment.isEmpty()) out.write("\n批注：" + note.comment + "\n");
+                        out.write("\n---\n\n");
+                    }
+                }
+                runOnUiThread(() -> Toast.makeText(this, "笔记已导出", Toast.LENGTH_SHORT).show());
+            } catch (Exception error) {
+                runOnUiThread(() -> Toast.makeText(this, "导出失败，请重新选择保存位置", Toast.LENGTH_LONG).show());
+            }
+        });
     }
     private void loadMagnifierTile(int token, Map<Integer, PdfDetail> pdfPages, MagnifierTile tile, BooleanSupplier wanted, Consumer<Bitmap> completion) {
         final BooleanSupplier active = () -> wanted.getAsBoolean() && generation.get() == token;
@@ -980,6 +1111,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     sourceKey = key; documentName = label; coverAlone = PagePairingPreferences.load(preferences, key);
+                    annotationLayer.setMarking(false); annotationLayer.setDetails(null); refreshAnnotations();
                     previewPdfFile = thumbnailSource;
                     documentFormat = format;
                     reflowOffsets = null; reflowLastFocus = -1; reflowOpened = false;
@@ -1065,6 +1197,7 @@ public final class MainActivity extends Activity {
                         }
                     }
                     displayedDetailLoader = (tile, wanted, done) -> loadMagnifierTile(token, details, tile, wanted, done);
+                    annotationLayer.setDetails(details);
                     readyGate.await(token); book.setPages(result, bodies); finishReadyFrame();
                 });
             } catch (Exception | OutOfMemoryError error) {
@@ -1097,7 +1230,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     boolean changedLayout = reflowOffsets != pages || state.pageCount != pages.length || state.isSinglePage() != single;
-                    reflowOffsets = pages;
+                    reflowOffsets = pages; refreshAnnotationPages();
                     if (changedLayout) {
                         cancelPageScrub(); state = new SpreadState(pages.length, coverAlone); state.setSinglePage(single);
                         state.jumpTo(ReflowPages.pageForOffset(pages, anchor)); reflowLastFocus = state.focusedPage(); book.setState(state);
@@ -1111,16 +1244,19 @@ public final class MainActivity extends Activity {
                     worker.execute(() -> {
                         if (generation.get() != token || reflowSession == null) return;
                         Map<Integer, Bitmap> result = new HashMap<>();
+                        Map<Integer, ReflowDetail> details = new HashMap<>();
                         try {
                             for (int page = first; page <= last; page++) {
                                 if (generation.get() != token) { recycle(result); return; }
                                 result.put(page, reflowSession.render(page, width, height, () -> generation.get() == token));
+                                details.put(page, reflowSession.detail(page));
                             }
                             Bitmap blankPaper = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
                             blankPaper.eraseColor(paper); result.put(-1, blankPaper);
                             runOnUiThread(() -> {
                                 if (generation.get() != token || isDestroyed()) { recycle(result); return; }
                                 displayedDetailLoader = (tile, wanted, done) -> loadMagnifierTile(token, null, tile, wanted, done);
+                                annotationLayer.setReflowDetails(details);
                                 readyGate.await(token); book.setPages(result); finishReadyFrame();
                             });
                         } catch (Exception | OutOfMemoryError error) { recycle(result); reflowError(token); }
@@ -1500,7 +1636,16 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onPause() { if (feedback != null) feedback.pause(); clearJumpHistory(); hidePagePreview(); closeMagnifier(); cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
-    @Override protected void onSaveInstanceState(Bundle bundle) { savePosition(); super.onSaveInstanceState(bundle); }
+    @Override protected void onSaveInstanceState(Bundle bundle) {
+        savePosition();
+        if (pendingExport != null) {
+            long[] ids = new long[pendingExport.size()];
+            for (int i = 0; i < ids.length; i++) ids[i] = pendingExport.get(i).id;
+            bundle.putLongArray("noteExportIds", ids); bundle.putString("noteExportSource", pendingExportSource);
+            bundle.putString("noteExportTitle", pendingExportTitle);
+        }
+        super.onSaveInstanceState(bundle);
+    }
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         if (book == null) return; // The launcher may be finishing after opening the library.
@@ -1522,6 +1667,7 @@ public final class MainActivity extends Activity {
         if (sectionsDialog != null && sectionsDialog.isOpen()) sectionsDialog.dismiss();
         if (filterDialog != null && filterDialog.isOpen()) filterDialog.dismiss();
         if (pageDialog != null && pageDialog.isShowing()) pageDialog.dismiss();
+        if (annotationStore != null) annotationStore.close();
         generation.incrementAndGet(); if (book != null) book.release();
         worker.execute(() -> {
             if (session != null) { session.close(); session = null; }

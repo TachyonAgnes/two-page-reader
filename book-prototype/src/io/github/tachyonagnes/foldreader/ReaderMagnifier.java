@@ -36,6 +36,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private final AimArea targetArea;
     private final FixedSplitControls splitControls;
     private final ImageButton dismiss;
+    private final ImageButton markButton;
+    private final AnnotationLayer annotations;
     private final MagnifierHandle floatingHandle, cornerHandle;
     private PageSnapshot<Map<Integer, Bitmap>> snapshot;
     private MagnifierTarget source;
@@ -66,10 +68,11 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                     int bookLeft, int bookTop, int bookWidth, int bookHeight,
                     int safeLeft, int safeTop, int safeRight, int safeBottom, int bookCutoutTop, int bookCutoutBottom,
                     float targetX, float targetY, Runnable onClose, Runnable onSplitChanged, ReaderFeedback feedback, BookView book,
-                    java.util.function.DoubleSupplier contentRatio, int rootWidth, int rootHeight, MagnifierTiles.Loader<Bitmap> loader) {
+                    java.util.function.DoubleSupplier contentRatio, int rootWidth, int rootHeight, MagnifierTiles.Loader<Bitmap> loader,
+                    AnnotationLayer annotations, Runnable toggleMarking) {
         super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot; this.onSplitChanged = onSplitChanged;
         this.feedback = feedback;
-        this.book = book; this.contentRatio = contentRatio;
+        this.book = book; this.contentRatio = contentRatio; this.annotations = annotations;
         preferredWidth = LensSizePreferences.width(preferences) * density(); preferredHeight = LensSizePreferences.height(preferences) * density();
         floatingZoom = LensSizePreferences.floatingZoom(preferences);
         followPageWidth = LensSizePreferences.pageWidth(preferences); positionMode = LensSizePreferences.mode(preferences);
@@ -104,7 +107,18 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             addView(control, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         splitControls = new FixedSplitControls(ui, this, preferences, onClose);
         addView(splitControls, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
+        markButton = ui.lensIcon("mark", "标记文字", MagnifierHandle.HEIGHT_DP, 16);
+        markButton.setOnClickListener(view -> { toggleMarking.run(); markingChanged(); });
+        addView(markButton, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         updatePaper();
+    }
+    void markingChanged() {
+        boolean active = annotations.marking();
+        markButton.setContentDescription(active ? "完成文字标记" : "标记文字");
+        markButton.setImageTintList(android.content.res.ColorStateList.valueOf(active ? ui.onPrimary : ui.primary));
+        markButton.setBackground(new android.graphics.drawable.InsetDrawable(
+                ui.shape(active ? ui.primary : ui.tonal, 12), ui.dp((48 - MagnifierHandle.HEIGHT_DP) / 2f)));
+        invalidateImage();
     }
     void showModeMenu(View anchor) {
         if (closed || modeMenu != null) return;
@@ -419,6 +433,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private void invalidateImage() {
         if (positionMode == LensGeometry.FLOATING) lens.invalidate(); else display.invalidate();
     }
+    void invalidateAnnotations() { invalidateImage(); }
     private float[] singleSpreadContent() {
         if (positionMode == LensGeometry.FLOATING || !snapshot.single || freeTrackball()) return null;
         float[] leaf = displayedLeaf();
@@ -511,6 +526,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         output.setTranslationX(area[0]); output.setTranslationY(area[1]);
         float maxX = Math.max(safeLeft, rootWidth - safeRight - ui.dp(48));
         float maxY = Math.max(safeTop, rootHeight - safeBottom - ui.dp(48));
+        markButton.setX(Math.max(safeLeft, Math.min(maxX, area[0] + ui.dp(2))));
+        markButton.setY(Math.max(safeTop, Math.min(maxY, area[1] + ui.dp(2))));
         splitControls.setVisibility(fixed ? VISIBLE : GONE);
         floatingHandle.setVisibility(fixed ? GONE : VISIBLE); dismiss.setVisibility(fixed ? GONE : VISIBLE);
         cornerHandle.setVisibility(fixed ? GONE : VISIBLE);
@@ -587,7 +604,11 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         void setSample(float width, float height) {
             if (sampleWidth != width || sampleHeight != height) { sampleWidth = width; sampleHeight = height; invalidate(); }
         }
-        @Override public boolean onTouchEvent(MotionEvent event) { return positionMode != LensGeometry.FLOATING && touch.touch(event); }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (annotations.marking()) return annotations.input(event, getX() + event.getX(), getY() + event.getY(),
+                    new RectF(bookLeft, bookTop, bookLeft + bookWidth, bookTop + bookHeight), ui.dp(5));
+            return positionMode != LensGeometry.FLOATING && touch.touch(event);
+        }
         @Override public boolean performClick() { super.performClick(); return true; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (sampleWidth <= 0 || sampleHeight <= 0) return;
@@ -631,6 +652,19 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float[] leaf = displayedLeaf();
         MagnifierPainter.draw(canvas, paint, ui.ground, width, height, activeZoom, source.left - bookLeft, source.top - bookTop,
                 bookWidth, bookHeight, leaf[0], leaf[1], snapshot.single, snapshot.left, snapshot.right, leftPaper, rightPaper, tiles);
+        canvas.save(); canvas.scale(activeZoom, activeZoom); canvas.translate(-source.left, -source.top);
+        annotations.drawMarks(canvas); annotations.drawSelection(canvas); canvas.restore();
+    }
+    private boolean markTouch(View output, MotionEvent event) {
+        if (source == null) return false;
+        float localLeft = Math.max(0, -output.getX()), localTop = Math.max(0, -output.getY());
+        float localRight = Math.min(output.getWidth(), getWidth() - output.getX());
+        float localBottom = Math.min(output.getHeight(), getHeight() - output.getY());
+        RectF visible = new RectF(source.left + localLeft / activeZoom, source.top + localTop / activeZoom,
+                source.left + localRight / activeZoom, source.top + localBottom / activeZoom);
+        boolean handled = annotations.input(event, source.left + event.getX() / activeZoom,
+                source.top + event.getY() / activeZoom, visible, ui.dp(5) / activeZoom);
+        invalidateImage(); return handled;
     }
     /** The entire fixed band is the output surface. Its origin maps to the marked rectangle's top-left. */
     private final class FixedDisplay extends View {
@@ -657,6 +691,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             canvas.restore();
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
+            if (annotations.marking()) return markTouch(this, event);
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 tap.down(event.getRawX(), event.getRawY(), sideLayout(ReaderMagnifier.this.getWidth(), ReaderMagnifier.this.getHeight()));
@@ -705,6 +740,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&
                     !LensGeometry.contains(event.getX(), event.getY(), getWidth(), getHeight(), ui.dp(14))) return false;
+            if (annotations.marking()) return markTouch(this, event);
             return gesture.touch(event);
         }
         @Override public boolean performClick() { super.performClick(); return true; }

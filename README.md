@@ -4,7 +4,9 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载 [v0.1.61 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.61-prototype/fold-reader-v0.1.61-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.61-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
+下载 [v0.1.62 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.62-prototype/fold-reader-v0.1.62-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.62-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
+
+v0.1.62 支持从放大区或书页框选文字、划线并添加批注；阅读工具栏的笔记入口支持按书查看、定位及批量导出 Markdown。PDF 选字限定在放大区实际显示的范围，以减少双栏文字误选。PDF 选字需要 Android 15 及文档自带的文字或 OCR 层；纯图片扫描件需先 OCR。文字书在调整字号后会重新定位划线。笔记保存在本机，原文件不会被修改。
 
 v0.1.61 的悬浮镜片可以部分越过屏幕边缘，让中心光标对准靠边的文字。单指拖动镜片，双指捏合调整放大倍数。固定放大区从书页上的虚线框取景，拖动分区时会同步更新取景。按住虚线框可以跨过双页中缝。
 

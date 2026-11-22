@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /** Owned and used exclusively by the document worker. Never writes the original PDF. */
@@ -22,6 +23,9 @@ public final class PdfSession implements Closeable {
     private final File cachedFile;
     private PdfRenderer.Page detailPage;
     private int detailIndex = -1;
+    private final Map<Integer, List<PdfTextSelection.Glyph>> textPages = new LinkedHashMap<Integer, List<PdfTextSelection.Glyph>>(8, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Integer, List<PdfTextSelection.Glyph>> entry) { return size() > 8; }
+    };
     private final Map<Integer, PageLayout.Bounds> crops = new LinkedHashMap<Integer, PageLayout.Bounds>(32, .75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Integer, PageLayout.Bounds> entry) { return size() > 128; }
     };
@@ -32,6 +36,15 @@ public final class PdfSession implements Closeable {
         catch (IOException | RuntimeException error) { descriptor.close(); throw error; }
     }
     public int pageCount() { return renderer.getPageCount(); }
+    PdfTextSelection.Result selectText(int index, List<android.graphics.RectF> regions, List<android.graphics.RectF> visible, BooleanSupplier active) {
+        List<PdfTextSelection.Glyph> glyphs = textPages.get(index);
+        if (glyphs == null) {
+            releaseDetailPage();
+            try (PdfRenderer.Page page = renderer.openPage(index)) { glyphs = PdfTextSelection.extract(page, active); }
+            if (active.getAsBoolean()) textPages.put(index, glyphs);
+        }
+        return PdfTextSelection.select(glyphs, regions, visible);
+    }
     public static final class Preview {
         public final Bitmap image;
         public final PageLayout.Bounds bounds;

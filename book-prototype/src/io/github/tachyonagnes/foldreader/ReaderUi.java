@@ -226,6 +226,12 @@ public final class ReaderUi {
                 paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 5, 1.4f, paint); canvas.drawCircle(12, 12, 1.4f, paint); canvas.drawCircle(12, 19, 1.4f, paint); paint.setStyle(Paint.Style.STROKE);
             } else if (symbol.equals("magnify")) {
                 canvas.drawCircle(10.5f, 10.5f, 6.5f, paint); path.moveTo(15.5f, 15.5f); path.lineTo(21, 21);
+            } else if (symbol.equals("mark")) {
+                path.moveTo(4, 17); path.lineTo(15, 6); path.lineTo(19, 10); path.lineTo(8, 21); path.lineTo(4, 21); path.close();
+                path.moveTo(13, 8); path.lineTo(17, 12); path.moveTo(3, 23); path.lineTo(21, 23);
+            } else if (symbol.equals("notes")) {
+                canvas.drawRoundRect(5, 3, 19, 21, 2, 2, paint);
+                path.moveTo(8, 8); path.lineTo(16, 8); path.moveTo(8, 12); path.lineTo(16, 12); path.moveTo(8, 16); path.lineTo(14, 16);
             } else if (symbol.equals("singlePage")) {
                 canvas.drawRoundRect(6, 3.5f, 18, 20.5f, 1.5f, 1.5f, paint);
                 path.moveTo(9, 8); path.lineTo(15, 8); path.moveTo(9, 12); path.lineTo(15, 12);
