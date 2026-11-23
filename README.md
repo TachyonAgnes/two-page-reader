@@ -4,7 +4,9 @@
 
 当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
 
-下载 [v0.1.62 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.62-prototype/fold-reader-v0.1.62-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.62-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
+下载 [v0.1.63 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.63-prototype/fold-reader-v0.1.63-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.63-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
+
+v0.1.63 可在全局设置中分别预设彩色和灰度增强的参数；新打开的 PDF 默认显示原图，选择增强模式时再使用对应预设。升级前已阅读且继承旧全局滤镜的书会保留原有显示效果。
 
 v0.1.62 支持从放大区或书页框选文字、划线并添加批注；阅读工具栏的笔记入口支持按书查看、定位及批量导出 Markdown。PDF 选字限定在放大区实际显示的范围，以减少双栏文字误选。PDF 选字需要 Android 15 及文档自带的文字或 OCR 层；纯图片扫描件需先 OCR。文字书在调整字号后会重新定位划线。笔记保存在本机，原文件不会被修改。
 
@@ -14,7 +16,7 @@ v0.1.61 的悬浮镜片可以部分越过屏幕边缘，让中心光标对准靠
 
 普通长条屏或手机外屏横屏、使用双页和固定放大区时，放大区自动移到左侧，书页在右侧贴边排列。页面尺寸参考当前 PDF 的裁边后比例，取景框位于实际书页中。
 
-阅读工具直接提供本书首页位置和 PDF 设置；详细设置均为全局设置，按阅读、控制手柄、PDF 文档和文字文档分类。裁边、页面比例和页眉页脚按书设置，扫描滤镜可设置全局默认值。
+阅读工具直接提供本书首页位置和 PDF 设置；详细设置均为全局设置，按阅读、控制手柄、PDF 文档和文字文档分类。裁边、页面比例和页眉页脚按书设置，扫描滤镜可分别设置全局参数预设。
 
 长按右上角放大镜可选择悬浮、顶部固定或底部固定。固定放大区通常以 2 倍显示书页内容。双击圆形手柄，再把它拖到拇指顺手的位置。应用根据窗口形状识别单屏、展开屏和横竖方向，分别记住四种状态下的操控模式、手柄位置及手动设置的放大区高度。
 

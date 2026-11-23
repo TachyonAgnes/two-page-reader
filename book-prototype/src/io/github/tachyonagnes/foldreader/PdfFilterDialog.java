@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** PDF-only draft editor; preview adjustments run on a dedicated background worker. */
 public final class PdfFilterDialog {
-    public interface Apply { void save(PdfImageFilter.Settings settings); }
+    public interface Apply { void save(int mode, PdfImageFilter.Settings color, PdfImageFilter.Settings gray, boolean colorChanged, boolean grayChanged); }
     private final Activity activity;
     private final ReaderUi ui;
     private final AlertDialog dialog;
@@ -36,13 +36,22 @@ public final class PdfFilterDialog {
     private final PreviewView preview;
     private final TextView previewLabel;
     private final int page;
+    private final boolean global;
+    private final PdfImageFilter.Settings[] drafts = new PdfImageFilter.Settings[3], resets = new PdfImageFilter.Settings[3];
+    private final boolean[] changed = new boolean[3];
+    private int selectedMode;
+    private boolean loadingFields;
     private final ExecutorService previewWorker = Executors.newSingleThreadExecutor();
     private final AtomicInteger previewGeneration = new AtomicInteger();
     private PreparedPreview source;
     private volatile boolean closed;
 
-    public PdfFilterDialog(Activity activity, PdfImageFilter.Settings initial, int height, int page, boolean global, Apply apply) {
-        this.activity = activity; this.page = page; ui = new ReaderUi(activity);
+    public PdfFilterDialog(Activity activity, int initialMode, PdfImageFilter.Settings color, PdfImageFilter.Settings gray,
+                           PdfImageFilter.Settings resetColor, PdfImageFilter.Settings resetGray,
+                           int height, int page, boolean global, Apply apply) {
+        this.activity = activity; this.page = page; this.global = global; ui = new ReaderUi(activity);
+        drafts[1] = color; drafts[2] = gray; resets[1] = resetColor; resets[2] = resetGray;
+        selectedMode = global ? 1 : initialMode;
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
         LinearLayout previewHeading = new LinearLayout(activity); previewHeading.setGravity(Gravity.CENTER_VERTICAL);
@@ -78,43 +87,59 @@ public final class PdfFilterDialog {
             }
         };
         editor.setOrientation(LinearLayout.VERTICAL); editor.addView(previewPanel); editor.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        text(body, global ? "用于未单独设置滤镜的 PDF，横竖屏共用。" : "仅用于本书 PDF，横竖屏共用。", 13);
+        text(body, global ? "分别设置彩色和灰度增强的预设参数；新打开的 PDF 默认显示原图。" : "仅用于本书 PDF，横竖屏共用。选择增强后可从全局预设开始调整。", 13);
         ui.section(body, "滤镜");
-        mode = ui.choices(new String[] {"原图", "彩色增强", "灰度增强"}, initial.mode); body.addView(mode);
+        mode = global ? ui.choices(new String[] {"彩色增强", "灰度增强"}, 0) :
+                ui.choices(new String[] {"原图", "彩色增强", "灰度增强"}, initialMode); body.addView(mode);
         fields = new LinearLayout(activity); fields.setOrientation(LinearLayout.VERTICAL); body.addView(fields);
-        contrast = new FilterSlider(activity, "对比度", 0, PdfImageFilter.MAX_ADJUSTMENT, initial.contrast); fields.addView(contrast);
-        brightness = new FilterSlider(activity, "亮度", -PdfImageFilter.MAX_BRIGHTNESS, PdfImageFilter.MAX_BRIGHTNESS, initial.brightness); fields.addView(brightness);
-        neutralize = new FilterSlider(activity, "去偏色", 0, PdfImageFilter.MAX_ADJUSTMENT, initial.neutralize); fields.addView(neutralize);
-        sharpness = new FilterSlider(activity, "清晰度", 0, PdfImageFilter.MAX_ADJUSTMENT, initial.sharpness); fields.addView(sharpness);
+        contrast = new FilterSlider(activity, "对比度", 0, PdfImageFilter.MAX_ADJUSTMENT, color.contrast); fields.addView(contrast);
+        brightness = new FilterSlider(activity, "亮度", -PdfImageFilter.MAX_BRIGHTNESS, PdfImageFilter.MAX_BRIGHTNESS, color.brightness); fields.addView(brightness);
+        neutralize = new FilterSlider(activity, "去偏色", 0, PdfImageFilter.MAX_ADJUSTMENT, color.neutralize); fields.addView(neutralize);
+        sharpness = new FilterSlider(activity, "清晰度", 0, PdfImageFilter.MAX_ADJUSTMENT, color.sharpness); fields.addView(sharpness);
         text(fields, "彩色模式按浅色区域估计纸色，去偏色超过 100 可能产生反向色偏；较高清晰度可能放大噪点。", 13);
         text(body, "左右对照页面中心；双指缩放或用按钮放大，拖动可查看其他位置。", 13);
-        dialog = new AlertDialog.Builder(activity).setTitle("PDF 扫描滤镜").setView(editor)
-                .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
+        dialog = new AlertDialog.Builder(activity).setTitle(global ? "PDF 滤镜预设" : "PDF 扫描滤镜").setView(editor)
+                .setNegativeButton("取消", null).setNeutralButton(global ? "恢复默认" : "恢复预设", null).setPositiveButton(global ? "保存预设" : "应用", null).create();
         dialog.setOnDismissListener(ignored -> {
             closed = true; previewGeneration.incrementAndGet(); previewWorker.shutdown(); preview.release(); source = null;
         });
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 640);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> { apply.save(read()); dialog.dismiss(); });
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
-                PdfImageFilter.Settings defaults = PdfImageFilter.defaults();
-                mode.select(defaults.mode); contrast.set(defaults.contrast); brightness.set(defaults.brightness);
-                neutralize.set(defaults.neutralize); sharpness.set(defaults.sharpness); update();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                apply.save(selectedMode, drafts[1], drafts[2], changed[1], changed[2]); dialog.dismiss();
             });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+                if (selectedMode == 0) return;
+                drafts[selectedMode] = resets[selectedMode]; changed[selectedMode] = true; loadFields(); update();
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(selectedMode != 0);
         });
-        contrast.changed = this::update; brightness.changed = this::update; neutralize.changed = this::update; sharpness.changed = this::update;
-        mode.setOnCheckedChangeListener((group, id) -> update());
+        contrast.changed = this::fieldsChanged; brightness.changed = this::fieldsChanged; neutralize.changed = this::fieldsChanged; sharpness.changed = this::fieldsChanged;
+        mode.setOnCheckedChangeListener((group, id) -> { selectedMode = mode.selected() + (global ? 1 : 0); loadFields(); update(); });
+        loadFields();
         update(); dialog.show();
     }
     private TextView text(LinearLayout parent, String value, int size) {
         TextView view = ui.text(value, size, false); view.setPadding(0, ui.dp(8), 0, ui.dp(8)); parent.addView(view); return view;
     }
     private PdfImageFilter.Settings read() {
-        return new PdfImageFilter.Settings(mode.selected(), contrast.value(), brightness.value(), neutralize.value(), sharpness.value());
+        return new PdfImageFilter.Settings(selectedMode, contrast.value(), brightness.value(), neutralize.value(), sharpness.value());
+    }
+    private void loadFields() {
+        if (selectedMode == 0) return;
+        loadingFields = true;
+        PdfImageFilter.Settings value = drafts[selectedMode];
+        contrast.set(value.contrast); brightness.set(value.brightness); neutralize.set(value.neutralize); sharpness.set(value.sharpness);
+        loadingFields = false;
+    }
+    private void fieldsChanged() {
+        if (loadingFields || selectedMode == 0) return;
+        drafts[selectedMode] = read(); changed[selectedMode] = true; update();
     }
     private void update() {
-        fields.setVisibility(mode.selected() == 0 ? View.GONE : View.VISIBLE);
-        neutralize.setVisibility(mode.selected() == 1 ? View.VISIBLE : View.GONE);
+        fields.setVisibility(selectedMode == 0 ? View.GONE : View.VISIBLE);
+        neutralize.setVisibility(selectedMode == 1 ? View.VISIBLE : View.GONE);
+        if (dialog.isShowing()) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(selectedMode != 0);
         int version = previewGeneration.incrementAndGet(); PreparedPreview data = source;
         if (data == null || closed) return;
         PdfImageFilter.Settings settings = read();

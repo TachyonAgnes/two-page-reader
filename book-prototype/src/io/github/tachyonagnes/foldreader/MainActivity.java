@@ -158,6 +158,10 @@ public final class MainActivity extends Activity {
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
         feedback = new ReaderFeedback(this, preferences);
         library = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE));
+        ArrayList<String> openedSources = new ArrayList<>();
+        for (LibraryStore.Book item : library.all()) if (item.lastOpened > 0) openedSources.add(item.uri);
+        if ("demo".equals(preferences.getString("source", ""))) openedSources.add("demo");
+        PdfFilterPreferences.migrate(preferences, openedSources);
         annotationStore = new AnnotationStore(this);
         if (saved != null && saved.containsKey("noteExportIds")) {
             pendingExportSource = saved.getString("noteExportSource"); pendingExportTitle = saved.getString("noteExportTitle");
@@ -451,7 +455,7 @@ public final class MainActivity extends Activity {
         TextView helper = settingsUi.text("裁边和页眉页脚按方向保存；扫描比例和滤镜横竖屏共用。原文档保持不变。", 13, false); helper.setPadding(0, dp(8), 0, dp(16)); pdfOptions.addView(helper);
         Button resetPdf = settingsUi.button("清除本书 PDF 设置", false);
         resetPdf.setOnClickListener(view -> new AlertDialog.Builder(this).setTitle("清除本书 PDF 设置")
-                .setMessage("清除本书当前方向的裁边、页眉页脚设置，以及横竖屏共用的扫描比例和滤镜。滤镜将跟随全局默认。")
+                .setMessage("清除本书当前方向的裁边、页眉页脚设置，以及横竖屏共用的扫描比例和滤镜。滤镜将恢复原图，增强参数使用全局预设。")
                 .setNegativeButton("取消", null).setPositiveButton("应用", (dialog, which) -> {
                     SharedPreferences.Editor edit = preferences.edit();
                     PageSettingsPreferences.clear(edit, pageProfile());
@@ -515,8 +519,8 @@ public final class MainActivity extends Activity {
         addTrackballSlider(globalReading, "放大镜震动频率", "数值越高，相同移动距离内的反馈越多",
                 FeedbackPreferences.hapticFrequency(preferences), value -> { FeedbackPreferences.saveHapticFrequency(preferences, value); feedback.resetHaptics(); });
         settingsUi.section(globalPdf, "PDF 文档");
-        TextView globalPdfHint = settingsUi.text("扫描滤镜默认用于没有单独设置滤镜的 PDF。", 13, false); globalPdf.addView(globalPdfHint);
-        globalFilter = settingsUi.button("默认扫描滤镜", false); globalFilter.setOnClickListener(view -> showPdfFilter(true));
+        TextView globalPdfHint = settingsUi.text("分别设置彩色与灰度增强的预设参数；新 PDF 默认显示原图。", 13, false); globalPdf.addView(globalPdfHint);
+        globalFilter = settingsUi.button("扫描滤镜预设", false); globalFilter.setOnClickListener(view -> showPdfFilter(true));
         for (Button option : new Button[] {globalFilter}) {
             LinearLayout.LayoutParams optionParams = new LinearLayout.LayoutParams(-1, -2);
             optionParams.topMargin = dp(8); globalPdf.addView(option, optionParams);
@@ -1312,7 +1316,7 @@ public final class MainActivity extends Activity {
         final String profile = global ? globalPageProfile() : pageProfile();
         final int token = generation.get(), page = state.focusedPage();
         final CropDialog editor = new CropDialog(this, loadPageSettings(profile), book.getWidth(), book.getHeight(), state.isSinglePage(), loadPdfSections(profile).enabled,
-                (global ? PdfFilterPreferences.loadGlobal(preferences) : PdfFilterPreferences.load(preferences, sourceKey)).enabled(),
+                (global ? PdfImageFilter.defaults() : PdfFilterPreferences.load(preferences, sourceKey)).enabled(),
                 "landscape".equals(screenOrientation()) ? "横屏" : "竖屏", page + 1, value -> {
                     PageSettingsPreferences.save(preferences, profile, value);
                     setControlsVisible(false); renderCurrent();
@@ -1364,7 +1368,7 @@ public final class MainActivity extends Activity {
         book.interrupt();
         final String profile = global ? globalPageProfile() : pageProfile(); final int token = generation.get(), page = state.focusedPage();
         final PageLayout.Settings pageSettings = loadPageSettings(profile);
-        final PdfImageFilter.Settings filter = global ? PdfFilterPreferences.loadGlobal(preferences) : PdfFilterPreferences.load(preferences, sourceKey);
+        final PdfImageFilter.Settings filter = global ? PdfImageFilter.defaults() : PdfFilterPreferences.load(preferences, sourceKey);
         final PdfSectionsDialog editor = new PdfSectionsDialog(this, loadPdfSections(profile), pageSettings,
                 book.getWidth(), book.getHeight(), state.isSinglePage(),
                 "landscape".equals(screenOrientation()) ? "横屏" : "竖屏", page + 1, value -> {
@@ -1393,8 +1397,15 @@ public final class MainActivity extends Activity {
         book.interrupt();
         final String source = sourceKey, profile = global ? globalPageProfile() : pageProfile(); final int token = generation.get(), page = state.focusedPage();
         final PageLayout.Settings pageSettings = loadPageSettings(profile);
-        final PdfFilterDialog editor = new PdfFilterDialog(this, global ? PdfFilterPreferences.loadGlobal(preferences) : PdfFilterPreferences.load(preferences, source), book.getHeight(), page + 1, global, value -> {
-                    if (global) PdfFilterPreferences.saveGlobal(preferences, value); else PdfFilterPreferences.save(preferences, source, value);
+        final PdfImageFilter.Settings globalColor = PdfFilterPreferences.globalPreset(preferences, 1), globalGray = PdfFilterPreferences.globalPreset(preferences, 2);
+        final PdfImageFilter.Settings color = global ? globalColor : PdfFilterPreferences.bookPreset(preferences, source, 1);
+        final PdfImageFilter.Settings gray = global ? globalGray : PdfFilterPreferences.bookPreset(preferences, source, 2);
+        final int initial = global ? 1 : PdfFilterPreferences.load(preferences, source).mode;
+        final PdfFilterDialog editor = new PdfFilterDialog(this, initial, color, gray,
+                global ? PdfFilterPreferences.defaultPreset(1) : globalColor, global ? PdfFilterPreferences.defaultPreset(2) : globalGray,
+                book.getHeight(), page + 1, global, (mode, colorDraft, grayDraft, colorChanged, grayChanged) -> {
+                    if (global) PdfFilterPreferences.savePresets(preferences, colorDraft, grayDraft);
+                    else PdfFilterPreferences.saveBook(preferences, source, mode, colorDraft, grayDraft, colorChanged, grayChanged);
                     setControlsVisible(false); renderCurrent();
                 });
         filterDialog = editor;
