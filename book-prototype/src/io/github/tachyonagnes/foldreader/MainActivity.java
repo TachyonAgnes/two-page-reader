@@ -146,6 +146,7 @@ public final class MainActivity extends Activity {
     private int controlsPage;
     private boolean coverAlone;
     private String sourceKey = "demo";
+    private String requestedSource;
     private String documentName = "原创示例";
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -156,6 +157,7 @@ public final class MainActivity extends Activity {
             startActivity(new Intent(this, LibraryActivity.class)); finish(); return;
         }
         preferences = getSharedPreferences("reader", MODE_PRIVATE);
+        applyReaderBrightness();
         feedback = new ReaderFeedback(this, preferences);
         library = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE));
         ArrayList<String> openedSources = new ArrayList<>();
@@ -230,6 +232,9 @@ public final class MainActivity extends Activity {
         LinearLayout top = row(); controlsTop = top;
         top.setPadding(dp(20), dp(12), dp(20), 0);
         title = settingsUi.text("折页", 17, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
+        settingsUi.setButtonIcon(title, "dropDown");
+        title.setGravity(Gravity.CENTER_VERTICAL); title.setMinHeight(dp(48));
+        title.setTooltipText("切换最近阅读"); title.setOnClickListener(view -> showRecentBooks());
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         ImageButton notes = settingsUi.icon("notes", "查看本书笔记"); notes.setOnClickListener(view -> showAnnotations()); addIcon(top, notes, true);
         ImageButton open = settingsUi.icon("open", "返回书库"); open.setOnClickListener(view -> {
@@ -507,6 +512,7 @@ public final class MainActivity extends Activity {
         TextView positionHint = settingsUi.text("开启固定放大区后，可拖动手柄到顺手的位置。", 13, false);
         positionHint.setPadding(0, dp(8), 0, 0); globalGrip.addView(positionHint);
         globalReading.addView(turnOptions);
+        addReadingComfortControls();
         settingsUi.section(globalReading, "声音与触感");
         Switch pageSound = new Switch(this); pageSound.setText("翻页音效"); pageSound.setTextSize(13); pageSound.setTextColor(settingsUi.ink);
         pageSound.setMinHeight(dp(48)); pageSound.setChecked(FeedbackPreferences.pageSound(preferences));
@@ -551,12 +557,72 @@ public final class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
                     () -> { if (!handleReaderBack()) finish(); });
         }
-        String requested = getIntent().getStringExtra(LibraryActivity.EXTRA_URI);
-        if (getIntent().getBooleanExtra(LibraryActivity.EXTRA_DEMO, false)) openDocument(null, true);
+        String requested = getIntent().getBooleanExtra(LibraryActivity.EXTRA_DEMO, false)
+                ? "demo" : getIntent().getStringExtra(LibraryActivity.EXTRA_URI);
+        if (saved != null) requested = saved.getString("readerDocument", requested);
+        if (requested == null) requested = preferences.getString("source", "demo");
+        openDocument("demo".equals(requested) ? null : Uri.parse(requested), true);
+    }
+    private void showRecentBooks() {
+        List<LibraryStore.Book> recent = LibraryCatalog.select(library.all(), LibraryCatalog.Filter.RECENT, "", false, null);
+        recent.removeIf(item -> item.uri.equals(sourceKey));
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle("切换最近阅读");
+        if (recent.isEmpty()) builder.setMessage("暂无其他最近阅读的书。");
         else {
-            String lastSource = requested != null ? requested : preferences.getString("source", "demo");
-            openDocument("demo".equals(lastSource) ? null : Uri.parse(lastSource), true);
+            String[] labels = new String[recent.size()];
+            for (int i = 0; i < recent.size(); i++) {
+                LibraryStore.Book item = recent.get(i);
+                labels[i] = item.title + (item.pages > 0 ? " · 第 " + (item.page + 1) + " 页" : "");
+            }
+            builder.setItems(labels, (dialog, index) -> {
+                String nextSource = recent.get(index).uri;
+                openDocument(Uri.parse(nextSource), true);
+            });
         }
+        ui.styleDialog(builder.setNegativeButton("关闭", null).show(), 480);
+    }
+    private void addReadingComfortControls() {
+        settingsUi.section(globalReading, "音量键");
+        String[] keyModes = {"调音量", "减键下一页", "加键下一页"};
+        ReaderUi.Choices keys = settingsUi.choices(keyModes, preferences.getInt("volumeKeyMode", 1));
+        globalReading.addView(keys);
+        TextView keyHint = settingsUi.text("选择翻页时，另一键返回上一页。", 13, false);
+        globalReading.addView(keyHint);
+        keys.setOnCheckedChangeListener((group, id) ->
+                preferences.edit().putInt("volumeKeyMode", keys.selected()).apply());
+
+        settingsUi.section(globalReading, "阅读窗口亮度");
+        Switch follow = settingsSwitch("跟随系统亮度");
+        follow.setChecked(preferences.getBoolean("brightnessSystem", true)); globalReading.addView(follow);
+        TextView value = settingsUi.text("", 13, false);
+        SeekBar slider = new SeekBar(this); slider.setMin(1); slider.setMax(100);
+        slider.setProgress(preferences.getInt("readerBrightness", 50)); slider.setContentDescription("阅读亮度");
+        slider.setProgressTintList(ColorStateList.valueOf(settingsUi.primary));
+        slider.setThumbTintList(ColorStateList.valueOf(settingsUi.primary));
+        globalReading.addView(slider, new LinearLayout.LayoutParams(-1, dp(48))); globalReading.addView(value);
+        Runnable refresh = () -> {
+            int visibility = follow.isChecked() ? View.GONE : View.VISIBLE;
+            slider.setVisibility(visibility); value.setVisibility(visibility);
+            value.setText("亮度 " + slider.getProgress() + "%");
+            applyReaderBrightness();
+        };
+        follow.setOnCheckedChangeListener((box, checked) -> {
+            preferences.edit().putBoolean("brightnessSystem", checked).apply(); refresh.run();
+        });
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar bar) { }
+            public void onStopTrackingTouch(SeekBar bar) { }
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (fromUser) { preferences.edit().putInt("readerBrightness", progress).apply(); refresh.run(); }
+            }
+        });
+        refresh.run();
+    }
+    private void applyReaderBrightness() {
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        attributes.screenBrightness = preferences.getBoolean("brightnessSystem", true)
+                ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : preferences.getInt("readerBrightness", 50) / 100f;
+        getWindow().setAttributes(attributes);
     }
     private void applyOrientation() {
         setRequestedOrientation(orientationMode == 1 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE :
@@ -926,10 +992,10 @@ public final class MainActivity extends Activity {
     }
     private void showAnnotations() {
         if (state == null) return;
-        AnnotationDialogs.list(this, ui, new ArrayList<>(annotations), page -> { jumpToPage(page); setControlsVisible(false); },
+        new NotesListDialog(this, ui, documentName, new ArrayList<>(annotations), page -> { jumpToPage(page); setControlsVisible(false); },
                 note -> AnnotationDialogs.edit(this, ui, note.text, note.comment, true,
                         comment -> { annotationStore.comment(note.id, comment); refreshAnnotations(); },
-                        () -> { annotationStore.delete(note.id); refreshAnnotations(); }, this::showAnnotations), this::exportAnnotations);
+                        () -> { annotationStore.delete(note.id); refreshAnnotations(); }, this::showAnnotations)).show(this::exportAnnotations);
     }
     private void exportAnnotations(List<AnnotationStore.Mark> chosen) {
         if (chosen.isEmpty()) return;
@@ -1080,6 +1146,7 @@ public final class MainActivity extends Activity {
         title.setText(uri == null ? "翻书示例" : "正在打开书籍"); updateControls();
         final int token = generation.incrementAndGet();
         final String key = uri == null ? "demo" : uri.toString();
+        requestedSource = key;
         worker.execute(() -> {
             if (generation.get() != token) return;
             File staged = null;
@@ -1128,7 +1195,7 @@ public final class MainActivity extends Activity {
                     else if (restore && key.equals(preferences.getString("source", ""))) initial = preferences.getInt("page", initial);
                     state.jumpTo(initial);
                     if (uri != null && !format.reflowable()) library.opened(key, label, state.focusedPage(), count, System.currentTimeMillis());
-                    book.setState(state); title.setText(label); renderCurrent();
+                    book.setState(state); title.setText(label); title.setContentDescription(label + "，切换最近阅读"); renderCurrent();
                     if (format == DocumentFormat.EPUB) Toast.makeText(this, "EPUB 文字试读：插图、复杂样式和固定版式暂不支持", Toast.LENGTH_LONG).show();
                 });
             } catch (Exception | OutOfMemoryError error) {
@@ -1436,7 +1503,7 @@ public final class MainActivity extends Activity {
         readingProgress.setMax(state.pageCount - 1); readingProgress.setKeyProgressIncrement(1);
         if (pageScrub.active()) showScrubTarget(readingProgress.getProgress());
         else {
-            position.setText(range + " / " + state.pageCount); position.setContentDescription("第 " + range + " 页，共 " + state.pageCount + " 页，点击跳页");
+            position.setText(range + " / " + state.pageCount); position.setContentDescription("第 " + range + " 页，共 " + state.pageCount + " 页，点击跳页或管理书签");
             readingProgress.setProgress(state.focusedPage()); updateSeekDescription(state.focusedPage());
         }
         book.setContentDescription(documentName + "，第 " + range + " 页。双击显示或收起工具栏，也可向前或向后翻页。");
@@ -1608,19 +1675,52 @@ public final class MainActivity extends Activity {
         pauseJumpExpiry();
         book.interrupt();
         LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(24), dp(8), dp(24), dp(8));
-        TextView hint = ui.text("输入页码，范围 1–" + state.pageCount, 14, false); hint.setPadding(0, 0, 0, dp(12)); content.addView(hint);
-        EditText input = new EditText(this); ui.field(input); input.setInputType(InputType.TYPE_CLASS_NUMBER); input.setContentDescription("目标页码"); input.setHint("页码"); content.addView(input);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("跳转页码").setView(content).setNegativeButton("取消", null).setPositiveButton("前往", null).create();
+        ReaderUi.Choices unit = settingsUi.choices(new String[] {"页码", "百分比"}, 0);
+        content.addView(unit);
+        TextView hint = ui.text("", 14, false); hint.setPadding(0, dp(8), 0, dp(8)); content.addView(hint);
+        EditText input = new EditText(this); ui.field(input); input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER); content.addView(input);
+        Runnable describe = () -> {
+            boolean percent = unit.selected() == 1;
+            int current = state.focusedPage();
+            long progress = state.pageCount == 1 ? 100 : Math.round(current * 100.0 / (state.pageCount - 1));
+            hint.setText(percent ? "当前位置 " + progress + "% · 可输入 0–100" :
+                    "当前第 " + (current + 1) + " 页 · 共 " + state.pageCount + " 页");
+            input.setHint(percent ? "百分比（%）" : "页码");
+            input.setContentDescription(percent ? "目标百分比" : "目标页码");
+        };
+        unit.setOnCheckedChangeListener((group, id) -> { input.setText(""); input.setError(null); describe.run(); });
+        describe.run();
+        ScrollView scroll = new ScrollView(this); scroll.addView(content);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("跳转位置").setView(scroll)
+                .setNegativeButton("取消", null).setNeutralButton("本书书签", (unused, which) -> showBookmarks())
+                .setPositiveButton("前往", null).create();
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 420);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            Runnable go = () -> {
+                boolean percent = unit.selected() == 1;
+                int min = percent ? 0 : 1, max = percent ? 100 : state.pageCount;
                 try {
-                    int page = Integer.parseInt(input.getText().toString());
-                    if (page < 1 || page > state.pageCount) throw new NumberFormatException();
-                    jumpToPage(page - 1); dialog.dismiss(); setControlsVisible(false);
-                } catch (NumberFormatException invalid) { input.setError("请输入 1–" + state.pageCount + " 之间的页码"); }
+                    int value = Integer.parseInt(input.getText().toString().trim());
+                    if (value < min || value > max) throw new NumberFormatException();
+                    int page = percent ? (int)Math.round((state.pageCount - 1) * (value / 100.0)) : value - 1;
+                    jumpToPage(page); dialog.dismiss(); setControlsVisible(false);
+                } catch (NumberFormatException invalid) {
+                    input.setError("请输入 " + min + "–" + max + " 之间的整数");
+                }
+            };
+            input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+            input.setOnEditorActionListener((view, action, event) -> {
+                if (action != android.view.inputmethod.EditorInfo.IME_ACTION_GO) return false;
+                go.run(); return true;
             });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> go.run());
         }); dialog.setOnDismissListener(ignored -> armJumpExpiry()); pageDialog = dialog; dialog.show();
+    }
+    private void showBookmarks() {
+        if (state == null || (documentFormat.reflowable() && reflowOffsets == null)) return;
+        BookBookmarks bookmarks = new BookBookmarks(preferences, sourceKey, reflowOffsets);
+        bookmarks.show(this, ui, state, page -> { jumpToPage(page); setControlsVisible(false); }, dialog -> pageDialog = dialog);
     }
     private static String reflowKey(String source) { return "reflow." + source.length() + ":" + source + ".offset"; }
     private void noteReflowFocus() {
@@ -1649,6 +1749,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() { if (feedback != null) feedback.pause(); clearJumpHistory(); hidePagePreview(); closeMagnifier(); cancelPageScrub(); if (book != null) book.onReaderPause(); savePosition(); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle bundle) {
         savePosition();
+        if (requestedSource != null) bundle.putString("readerDocument", requestedSource);
         if (pendingExport != null) {
             long[] ids = new long[pendingExport.size()];
             for (int i = 0; i < ids.length; i++) ids[i] = pendingExport.get(i).id;
@@ -1662,12 +1763,16 @@ public final class MainActivity extends Activity {
         if (book == null) return; // The launcher may be finishing after opening the library.
         cancelPageScrub(); book.interrupt(); applyImmersiveMode(); book.requestApplyInsets(); book.post(this::renderCurrent);
     }
-    @Override public boolean onKeyDown(int key, KeyEvent event) {
-        if (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP) {
-            if (event.getRepeatCount() == 0 && state != null) book.turn(key == KeyEvent.KEYCODE_VOLUME_DOWN ? 1 : -1);
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int key = event.getKeyCode();
+        int mode = preferences == null ? 0 : preferences.getInt("volumeKeyMode", 1);
+        if (mode != 0 && state != null && !controlsVisible &&
+                (key == KeyEvent.KEYCODE_VOLUME_DOWN || key == KeyEvent.KEYCODE_VOLUME_UP)) {
+            boolean forward = (key == KeyEvent.KEYCODE_VOLUME_DOWN) == (mode == 1);
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) book.turn(forward ? 1 : -1);
             return true;
         }
-        return super.onKeyDown(key, event);
+        return super.dispatchKeyEvent(event);
     }
     @Override protected void onDestroy() {
         if (feedback != null) feedback.close();

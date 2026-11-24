@@ -78,7 +78,8 @@ public final class LibraryActivity extends Activity {
     private LibraryFiles files;
     private EditText search;
     private TextView empty, count, importStatus;
-    private Button filterButton, sortButton, folderBack;
+    private Button filterButton, formatButton, sortButton, folderBack;
+    private DocumentFormat formatFilter;
     private ReaderUi.Choices tabs;
     private ListView list;
     private BookAdapter adapter;
@@ -114,6 +115,10 @@ public final class LibraryActivity extends Activity {
         tabs.setOnCheckedChangeListener((group, id) -> { tab = tabs.selected(); folderKey = null; folderTitle = null; refresh(); });
         LinearLayout tools = row(); LinearLayout.LayoutParams toolParams = new LinearLayout.LayoutParams(-1, -2); toolParams.topMargin = dp(6); root.addView(tools, toolParams);
         filterButton = ui.button("全部", false); filterButton.setOnClickListener(this::filterMenu); tools.addView(filterButton);
+        formatButton = ui.button("所有格式", false);
+        formatButton.setOnClickListener(this::formatMenu);
+        LinearLayout.LayoutParams formatParams = new LinearLayout.LayoutParams(-2, -2);
+        formatParams.leftMargin = dp(6); tools.addView(formatButton, formatParams);
         folderBack = ui.button("返回文件夹", false); folderBack.setOnClickListener(view -> { folderKey = null; folderTitle = null; refresh(); }); tools.addView(folderBack);
         count = ui.text("", 13, false); count.setGravity(Gravity.END | Gravity.CENTER_VERTICAL); tools.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
         count.setSingleLine(true); count.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -182,6 +187,18 @@ public final class LibraryActivity extends Activity {
             return true;
         }); menu.show();
     }
+    private void formatMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        DocumentFormat[] formats = {null, DocumentFormat.PDF, DocumentFormat.EPUB, DocumentFormat.MARKDOWN, DocumentFormat.TEXT};
+        for (int i = 0; i < formats.length; i++) {
+            String label = formats[i] == null ? "所有格式" : formats[i].label();
+            menu.getMenu().add(1, i, i, label).setCheckable(true).setChecked(formats[i] == formatFilter);
+        }
+        menu.setOnMenuItemClickListener(item -> {
+            formatFilter = formats[item.getItemId()]; formatButton.setText(item.getTitle()); refresh(); return true;
+        });
+        menu.show();
+    }
     private void filterMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
         String[] labels = {"全部", "收藏", "想读", "在读", "搁置", "已读", "弃读"};
@@ -207,14 +224,18 @@ public final class LibraryActivity extends Activity {
         } else {
             LibraryCatalog.Filter selected = tab == 0 ? LibraryCatalog.Filter.RECENT : tab == 1 ? filter : LibraryCatalog.Filter.ALL;
             List<LibraryStore.Book> selectedBooks = LibraryCatalog.select(books, selected, query, byName, tab == 2 ? folderKey : null);
-            for (LibraryStore.Book book : selectedBooks) rows.add(new Row(book));
+            for (LibraryStore.Book book : selectedBooks) {
+                if (tab == 1 && formatFilter != null && store.format(book.uri) != formatFilter) continue;
+                rows.add(new Row(book));
+            }
         }
         filterButton.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
+        formatButton.setVisibility(filterButton.getVisibility());
         folderBack.setVisibility(tab == 2 && folderKey != null ? View.VISIBLE : View.GONE);
         folderBack.setText("返回文件夹");
         sortButton.setText(byName ? "按书名" : "按最近"); sortButton.setContentDescription(byName ? "按书名排序，点击切换" : "按最近打开排序，点击切换");
         count.setText((tab == 2 && folderKey != null && folderTitle != null ? folderTitle + " · " : "") + rows.size() + (tab == 2 && folderKey == null ? " 个文件夹" : " 本"));
-        boolean noMatches = !query.trim().isEmpty() || (tab == 1 && filter != LibraryCatalog.Filter.ALL);
+        boolean noMatches = !query.trim().isEmpty() || (tab == 1 && (filter != LibraryCatalog.Filter.ALL || formatFilter != null));
         empty.setText(noMatches ? "没有找到符合条件的书。" : tab == 0 ? "还没有最近阅读。\n点击右上角添加书籍。" : tab == 2 && folderKey != null ? "此文件夹暂无书籍。" : tab == 2 ? "还没有文件夹。\n可以从右上角添加。" : "书库还是空的。\n点击右上角添加书籍文件或文件夹。");
         empty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE); list.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
         adapter.notifyDataSetChanged();

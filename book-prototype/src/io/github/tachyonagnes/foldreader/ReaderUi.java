@@ -222,6 +222,8 @@ public final class ReaderUi {
                 if (symbol.equals("plus")) { path.moveTo(12, 5); path.lineTo(12, 19); }
             } else if (symbol.equals("close")) {
                 path.moveTo(6, 6); path.lineTo(18, 18); path.moveTo(18, 6); path.lineTo(6, 18);
+            } else if (symbol.equals("dropDown")) {
+                path.moveTo(6, 9); path.lineTo(12, 15); path.lineTo(18, 9);
             } else if (symbol.equals("more")) {
                 paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 5, 1.4f, paint); canvas.drawCircle(12, 12, 1.4f, paint); canvas.drawCircle(12, 19, 1.4f, paint); paint.setStyle(Paint.Style.STROKE);
             } else if (symbol.equals("magnify")) {
