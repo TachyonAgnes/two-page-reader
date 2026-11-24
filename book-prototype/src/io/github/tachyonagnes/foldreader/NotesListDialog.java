@@ -16,10 +16,8 @@ import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -54,12 +52,14 @@ final class NotesListDialog extends BaseAdapter {
         this.edit = edit;
     }
 
-    void show(Consumer<List<AnnotationStore.Mark>> export) {
+    void show(Consumer<List<AnnotationStore.Mark>> export, Runnable startMarking) {
         if (all.isEmpty()) {
-            AlertDialog emptyDialog = new AlertDialog.Builder(activity).setTitle("本书笔记")
-                    .setMessage("打开放大镜，点标记按钮后拖动框选文字，就能保存第一条笔记。")
-                    .setNegativeButton("关闭", null).show();
-            ui.styleDialog(emptyDialog, 500);
+            AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle("本书笔记")
+                    .setMessage(startMarking == null ? "这本 PDF 还没有笔记。PDF 选字需要 Android 15 或更新版本。" :
+                            "还没有笔记。开始划线后，在书页或放大区拖动选中文字，即可保存摘录和批注。")
+                    .setNegativeButton("关闭", null);
+            if (startMarking != null) builder.setPositiveButton("开始划线", (dialog, which) -> startMarking.run());
+            ui.styleDialog(builder.show(), 500);
             return;
         }
         LinearLayout content = new LinearLayout(activity);
@@ -120,15 +120,26 @@ final class NotesListDialog extends BaseAdapter {
         final CheckBox check = new CheckBox(activity);
         final LinearLayout passage = new LinearLayout(activity);
         final TextView page = ui.text("", 12, false), quote = ui.text("", 14, true), comment = ui.text("", 13, false);
-        final ImageButton more = ui.icon("more", "笔记操作");
+        final Button copy = action("复制"), share = action("分享"), change = action("编辑");
         Row() {
             super(activity);
-            setGravity(Gravity.CENTER_VERTICAL); setPadding(0, ui.dp(6), 0, ui.dp(6));
-            addView(check); passage.setOrientation(VERTICAL); passage.setMinimumHeight(ui.dp(48));
+            setOrientation(VERTICAL); setPadding(0, ui.dp(6), 0, ui.dp(6));
+            LinearLayout body = new LinearLayout(activity); body.setGravity(Gravity.TOP);
+            body.addView(check); passage.setOrientation(VERTICAL); passage.setMinimumHeight(ui.dp(48));
             passage.setGravity(Gravity.CENTER_VERTICAL);
             passage.addView(page); passage.addView(quote); passage.addView(comment);
             quote.setMaxLines(4); comment.setMaxLines(3);
-            addView(passage, new LinearLayout.LayoutParams(0, -2, 1)); addView(more);
+            body.addView(passage, new LinearLayout.LayoutParams(0, -2, 1)); addView(body);
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setGravity(Gravity.END);
+            actions.addView(copy); actions.addView(share); actions.addView(change);
+            addView(actions);
+        }
+        private Button action(String label) {
+            Button button = ui.button(label, false);
+            button.setBackground(ui.toggleBackground(false)); button.setMinWidth(ui.dp(48));
+            button.setTextSize(13); button.setPadding(ui.dp(8), 0, ui.dp(8), 0);
+            return button;
         }
     }
     @Override public View getView(int position, View convertView, ViewGroup parent) {
@@ -145,27 +156,23 @@ final class NotesListDialog extends BaseAdapter {
             if (checked) unchecked.remove(mark.id); else unchecked.add(mark.id);
             updateCount();
         });
-        row.more.setOnClickListener(v -> actions(v, mark)); return row;
+        row.copy.setContentDescription("复制原文，" + page);
+        row.copy.setOnClickListener(v -> copy(mark));
+        row.share.setContentDescription((mark.comment.isEmpty() ? "分享摘录，" : "分享摘录与批注，") + page);
+        row.share.setOnClickListener(v -> share(mark));
+        row.change.setContentDescription("编辑笔记，" + page);
+        row.change.setOnClickListener(v -> { dialog.dismiss(); edit.accept(mark); });
+        return row;
     }
-
-    private void actions(View anchor, AnnotationStore.Mark mark) {
-        PopupMenu menu = new PopupMenu(activity, anchor);
-        menu.getMenu().add("编辑笔记").setOnMenuItemClickListener(item -> {
-            dialog.dismiss(); edit.accept(mark); return true;
-        });
-        menu.getMenu().add("复制原文").setOnMenuItemClickListener(item -> {
-            ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
-            clipboard.setPrimaryClip(ClipData.newPlainText("原文", mark.text));
-            if (Build.VERSION.SDK_INT < 33) Toast.makeText(activity, "已复制原文", Toast.LENGTH_SHORT).show();
-            return true;
-        });
-        menu.getMenu().add(mark.comment.isEmpty() ? "分享摘录" : "分享摘录与批注").setOnMenuItemClickListener(item -> {
-            String text = mark.text + "\n——《" + title + "》，第 " + (mark.page + 1) + " 页";
-            if (!mark.comment.isEmpty()) text += "\n\n批注：" + mark.comment;
-            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
-            activity.startActivity(Intent.createChooser(send, "分享摘录"));
-            return true;
-        });
-        menu.show();
+    private void copy(AnnotationStore.Mark mark) {
+        ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+        clipboard.setPrimaryClip(ClipData.newPlainText("原文", mark.text));
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(activity, "已复制原文", Toast.LENGTH_SHORT).show();
+    }
+    private void share(AnnotationStore.Mark mark) {
+        String text = mark.text + "\n——《" + title + "》，第 " + (mark.page + 1) + " 页";
+        if (!mark.comment.isEmpty()) text += "\n\n批注：" + mark.comment;
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+        activity.startActivity(Intent.createChooser(send, "分享摘录"));
     }
 }

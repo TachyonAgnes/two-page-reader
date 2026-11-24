@@ -106,7 +106,8 @@ public final class MainActivity extends Activity {
     private TextView settingsHeaderTitle;
     private LinearLayout pdfOptions;
     private TextSettingsView textOptions;
-    private ImageButton settingsToggle;
+    private LinearLayout destinations;
+    private Button bookmarksButton, notesButton, firstToolsButton;
     private Button positionGripButton;
     private ImageButton magnifierButton;
     private ReaderMagnifier magnifier;
@@ -232,21 +233,34 @@ public final class MainActivity extends Activity {
         LinearLayout top = row(); controlsTop = top;
         top.setPadding(dp(20), dp(12), dp(20), 0);
         title = settingsUi.text("折页", 17, true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
-        settingsUi.setButtonIcon(title, "dropDown");
+
         title.setGravity(Gravity.CENTER_VERTICAL); title.setMinHeight(dp(48));
         title.setTooltipText("切换最近阅读"); title.setOnClickListener(view -> showRecentBooks());
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageButton notes = settingsUi.icon("notes", "查看本书笔记"); notes.setOnClickListener(view -> showAnnotations()); addIcon(top, notes, true);
-        ImageButton open = settingsUi.icon("open", "返回书库"); open.setOnClickListener(view -> {
+        Button recent = toolbarButton("换书", "切换最近阅读", this::showRecentBooks);
+        top.addView(recent);
+        Button open = toolbarButton("书库", "返回书库", () -> {
             Intent request = new Intent(this, LibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(request); finish();
-        }); addIcon(top, open, true);
+        }); top.addView(open);
         ImageButton close = settingsUi.icon("close", "收起阅读工具"); close.setOnClickListener(view -> setControlsVisible(false)); addIcon(top, close, true); controls.addView(top);
         controlsScroll = new ScrollView(this); controlsScroll.setVerticalScrollBarEnabled(false);
         controls.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), 0, dp(20), dp(12)); panel.setClickable(true);
         controlsScroll.addView(panel, new ScrollView.LayoutParams(-1, -2));
+        destinations = row();
+        bookmarksButton = toolbarButton("书签", "本书书签", this::showBookmarks);
+        notesButton = toolbarButton("笔记", "查看本书笔记", this::showAnnotations);
+        Button settings = toolbarButton("全局设置", "打开全局设置", () -> setSettingsExpanded(true));
+        settingsUi.setInlineIcon(bookmarksButton, "bookmark", 15);
+        settingsUi.setInlineIcon(notesButton, "notes", 15);
+        settingsUi.setInlineIcon(settings, "settings", 15);
+        for (Button action : new Button[] {bookmarksButton, notesButton, settings}) {
+            action.setBackground(settingsUi.toggleBackground(true));
+            addQuickButton(destinations, action, destinations.getChildCount() > 0);
+        }
+        panel.addView(destinations);
         readingProgress = new SeekBar(this);
         readingProgress.setProgressTintList(ColorStateList.valueOf(ui.primary)); readingProgress.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
         readingProgress.setThumbTintList(ColorStateList.valueOf(ui.primary)); readingProgress.setSplitTrack(false); readingProgress.setKeyProgressIncrement(1);
@@ -279,10 +293,11 @@ public final class MainActivity extends Activity {
         navigation = row();
         previous = ui.icon("previous", "上一页"); previous.setOnClickListener(view -> book.turn(-1)); navigation.addView(previous);
         position = button("—"); position.setOnClickListener(view -> jumpDialog()); position.setFontFeatureSettings("tnum");
+        position.setPadding(dp(4), dp(4), dp(4), dp(4)); position.setTextSize(14);
         position.setSingleLine(true); position.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams positionParams = new LinearLayout.LayoutParams(0, -2, 1); positionParams.leftMargin = dp(8); navigation.addView(position, positionParams);
         next = ui.icon("next", "下一页"); next.setOnClickListener(view -> book.turn(1)); addIcon(navigation, next, true);
-        settingsToggle = ui.icon("settings", "展开阅读设置");
+
         ImageButton rotate = ui.icon("rotate", "屏幕方向");
         rotate.setOnClickListener(view -> {
             PopupMenu menu = new PopupMenu(this, view);
@@ -294,7 +309,7 @@ public final class MainActivity extends Activity {
             });
             menu.show();
         }); addIcon(navigation, rotate, true);
-        settingsToggle.setOnClickListener(view -> setSettingsExpanded(true)); addIcon(navigation, settingsToggle, true); panel.addView(navigation);
+        panel.addView(navigation);
         quickModes = new LinearLayout(this); quickModes.setOrientation(LinearLayout.VERTICAL);
         quickFirst = row(); quickSecond = row(); quickFirst.setGravity(Gravity.TOP); quickSecond.setGravity(Gravity.TOP);
         quickLayout = quickSwitch(); quickGrip = quickSwitch(); quickPairing = quickSwitch();
@@ -371,6 +386,12 @@ public final class MainActivity extends Activity {
         jumpReturnButton.setOnClickListener(view -> returnToJumpOrigin());
         jumpReturnButton.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> positionJumpReturn());
         root.addView(jumpReturnButton, new FrameLayout.LayoutParams(-2, dp(48), Gravity.TOP | Gravity.LEFT));
+        if (!preferences.getBoolean("toolsDiscovered", false)) {
+            firstToolsButton = settingsUi.button("阅读工具", false);
+            firstToolsButton.setElevation(dp(2)); firstToolsButton.setVisibility(View.GONE);
+            firstToolsButton.setOnClickListener(view -> setControlsVisible(true));
+            root.addView(firstToolsButton, new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.BOTTOM));
+        }
         pagePreview = new LinearLayout(this); pagePreview.setOrientation(LinearLayout.VERTICAL); pagePreview.setPadding(dp(6), dp(6), dp(6), dp(6));
         pagePreview.setBackground(ui.shape(ui.surface, 12)); pagePreview.setElevation(dp(16)); pagePreview.setVisibility(View.GONE);
         pagePreview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -401,6 +422,7 @@ public final class MainActivity extends Activity {
         globalGrip = new LinearLayout(this); globalGrip.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalGrip);
         globalPdf = new LinearLayout(this); globalPdf.setOrientation(LinearLayout.VERTICAL); globalSettings.addView(globalPdf);
         globalCategory.setOnCheckedChangeListener((group, id) -> updateSettingsCategories());
+        addReadingComfortControls();
         settingsUi.section(globalReading, "页面布局");
         layoutAuto = settingsSwitch("根据窗口宽度自动选择单双页"); globalReading.addView(layoutAuto);
         layoutSpread = settingsSwitch("使用双页阅读布局"); globalReading.addView(layoutSpread);
@@ -512,7 +534,6 @@ public final class MainActivity extends Activity {
         TextView positionHint = settingsUi.text("开启固定放大区后，可拖动手柄到顺手的位置。", 13, false);
         positionHint.setPadding(0, dp(8), 0, 0); globalGrip.addView(positionHint);
         globalReading.addView(turnOptions);
-        addReadingComfortControls();
         settingsUi.section(globalReading, "声音与触感");
         Switch pageSound = new Switch(this); pageSound.setText("翻页音效"); pageSound.setTextSize(13); pageSound.setTextColor(settingsUi.ink);
         pageSound.setMinHeight(dp(48)); pageSound.setChecked(FeedbackPreferences.pageSound(preferences));
@@ -654,6 +675,11 @@ public final class MainActivity extends Activity {
         controls.animate().cancel(); controls.setAlpha(1); controls.setTranslationY(0);
         controls.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible) {
+            if (firstToolsButton != null && state != null) {
+                readerRoot.removeView(firstToolsButton); firstToolsButton = null;
+                preferences.edit().putBoolean("toolsDiscovered", true).apply();
+                Toast.makeText(this, "下次轻点屏幕中央即可打开阅读工具", Toast.LENGTH_SHORT).show();
+            }
             updateQuickModes();
             positionGripButton.setEnabled(magnifier != null && magnifier.usesScreenWidth());
             if (!pageScrub.active()) seekTouching = false;
@@ -675,7 +701,8 @@ public final class MainActivity extends Activity {
         controlsPage = page;
         boolean quick = page == 0;
         controlsTop.setVisibility(quick ? View.VISIBLE : View.GONE);
-        settingsPanel.setVisibility(page == 1 ? View.VISIBLE : View.GONE); settingsToggle.setSelected(page == 1);
+        settingsPanel.setVisibility(page == 1 ? View.VISIBLE : View.GONE);
+        destinations.setVisibility(quick ? View.VISIBLE : View.GONE);
         pdfOptions.setVisibility(page == 2 ? View.VISIBLE : View.GONE);
         settingsHeader.setVisibility(quick ? View.GONE : View.VISIBLE);
         settingsHeaderTitle.setText(page == 2 ? "本书 PDF 设置" : "全局设置");
@@ -683,9 +710,7 @@ public final class MainActivity extends Activity {
         navigation.setVisibility(quick ? View.VISIBLE : View.GONE);
         quickModes.setVisibility(quick ? View.VISIBLE : View.GONE);
         controlsScroll.smoothScrollTo(0, 0);
-        settingsToggle.setBackground(ui.toggleBackground(page == 1));
-        settingsToggle.setContentDescription(page == 1 ? "返回阅读工具" : "打开全局设置");
-        settingsToggle.setTooltipText(settingsToggle.getContentDescription());
+
     }
     private void updateSettingsCategories() {
         if (globalCategory == null || globalPdf == null || globalFilter == null) return;
@@ -807,6 +832,13 @@ public final class MainActivity extends Activity {
         FrameLayout.LayoutParams bookParams = (FrameLayout.LayoutParams)book.getLayoutParams();
         int readerTop = Math.max(safeTop, bookParams.topMargin), readerBottom = Math.max(safeBottom, bookParams.bottomMargin);
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) controls.getLayoutParams();
+        if (firstToolsButton != null) {
+            FrameLayout.LayoutParams hint = (FrameLayout.LayoutParams) firstToolsButton.getLayoutParams();
+            int left = safeLeft + dp(12), bottom = readerBottom + dp(12);
+            if (hint.leftMargin != left || hint.bottomMargin != bottom) {
+                hint.setMargins(left, 0, 0, bottom); firstToolsButton.setLayoutParams(hint);
+            }
+        }
         int width = Math.min(dp(560), Math.max(1, readerRoot.getWidth() - safeLeft - safeRight - dp(24)));
         if (params.width != width || params.bottomMargin != readerBottom + dp(12) || params.topMargin != readerTop + dp(12) ||
                 params.leftMargin != safeLeft || params.rightMargin != safeRight) {
@@ -859,6 +891,8 @@ public final class MainActivity extends Activity {
     private void updateMagnifierButton() {
         if (magnifierButton == null || book == null) return;
         boolean visible = state != null && !controlsVisible && (magnifier == null || pullingMagnifier);
+        if (firstToolsButton != null) firstToolsButton.setVisibility(
+                visible && !pullingMagnifier && !book.isBusy() && book.isFrameReady() ? View.VISIBLE : View.GONE);
         magnifierButton.setVisibility(visible ? View.VISIBLE : View.GONE);
         magnifierButton.setEnabled(visible && (pullingMagnifier || (!book.isBusy() && book.isFrameReady())));
     }
@@ -995,7 +1029,12 @@ public final class MainActivity extends Activity {
         new NotesListDialog(this, ui, documentName, new ArrayList<>(annotations), page -> { jumpToPage(page); setControlsVisible(false); },
                 note -> AnnotationDialogs.edit(this, ui, note.text, note.comment, true,
                         comment -> { annotationStore.comment(note.id, comment); refreshAnnotations(); },
-                        () -> { annotationStore.delete(note.id); refreshAnnotations(); }, this::showAnnotations)).show(this::exportAnnotations);
+                        () -> { annotationStore.delete(note.id); refreshAnnotations(); }, this::showAnnotations))
+                .show(this::exportAnnotations, (documentFormat != DocumentFormat.PDF || Build.VERSION.SDK_INT >= 35) ? () -> {
+                    setControlsVisible(false);
+                    if (magnifier == null) openMagnifier();
+                    if (magnifier != null && !annotationLayer.marking()) toggleAnnotationMode();
+                } : null);
     }
     private void exportAnnotations(List<AnnotationStore.Mark> chosen) {
         if (chosen.isEmpty()) return;
@@ -1082,6 +1121,14 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout row() {
         LinearLayout view = new LinearLayout(this); view.setOrientation(LinearLayout.HORIZONTAL); view.setGravity(Gravity.CENTER_VERTICAL); return view;
+    }
+    private Button toolbarButton(String label, String description, Runnable action) {
+        Button button = settingsUi.button(label, false);
+        button.setBackground(settingsUi.toggleBackground(false));
+        button.setPadding(dp(6), dp(4), dp(6), dp(4));
+        button.setMinWidth(dp(48)); button.setContentDescription(description);
+        button.setOnClickListener(view -> action.run());
+        return button;
     }
     private void addIcon(LinearLayout row, View icon, boolean gap) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
@@ -1491,6 +1538,8 @@ public final class MainActivity extends Activity {
     }
     private void updateControls() {
         if (previous == null) return;
+        bookmarksButton.setEnabled(state != null && (!documentFormat.reflowable() || reflowOffsets != null));
+        notesButton.setEnabled(state != null);
         boolean ready = state != null && !book.isBusy() && !pageScrub.active();
         updateMagnifierButton();
         updateQuickModes();
@@ -1503,7 +1552,7 @@ public final class MainActivity extends Activity {
         readingProgress.setMax(state.pageCount - 1); readingProgress.setKeyProgressIncrement(1);
         if (pageScrub.active()) showScrubTarget(readingProgress.getProgress());
         else {
-            position.setText(range + " / " + state.pageCount); position.setContentDescription("第 " + range + " 页，共 " + state.pageCount + " 页，点击跳页或管理书签");
+            position.setText("跳页  " + range + " / " + state.pageCount); position.setContentDescription("第 " + range + " 页，共 " + state.pageCount + " 页，点击跳页或管理书签");
             readingProgress.setProgress(state.focusedPage()); updateSeekDescription(state.focusedPage());
         }
         book.setContentDescription(documentName + "，第 " + range + " 页。双击显示或收起工具栏，也可向前或向后翻页。");

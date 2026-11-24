@@ -113,6 +113,13 @@ public final class ReaderUi {
         button.setCompoundDrawablesRelative(icon, null, null, null); button.setCompoundDrawablePadding(dp(4));
         button.setCompoundDrawableTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
     }
+    void setInlineIcon(TextView button, String symbol, int sizeDp) {
+        Drawable icon = new LineIcon(symbol, primary);
+        icon.setBounds(0, 0, dp(sizeDp), dp(sizeDp));
+        SpannableString label = new SpannableString("\ufffc\u2002" + button.getText());
+        label.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        button.setText(label);
+    }
     public void section(LinearLayout parent, String label) {
         TextView title = text(label, 14, true); title.setPadding(0, dp(compact ? 16 : 20), 0, dp(compact ? 6 : 8)); parent.addView(title);
     }
@@ -167,11 +174,7 @@ public final class ReaderUi {
         group.setBackground(shape(ground, 14));
         for (int i = 0; i < labels.length; i++) {
             RadioButton option = (RadioButton) group.getChildAt(i);
-            Drawable icon = new LineIcon(symbols[i], primary);
-            icon.setBounds(0, 0, dp(compact ? 16 : 18), dp(compact ? 16 : 18));
-            SpannableString text = new SpannableString("\ufffc\u2002" + labels[i]);
-            text.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            option.setText(text); option.setContentDescription(labels[i]);
+            setInlineIcon(option, symbols[i], compact ? 16 : 18); option.setContentDescription(labels[i]);
             StateListDrawable states = new StateListDrawable();
             GradientDrawable focused = shape(tonal, 10); focused.setStroke(dp(2), primary);
             states.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_focused}, focused);
@@ -186,11 +189,7 @@ public final class ReaderUi {
         Choices group = choices(labels, selected);
         for (int i = 0; i < labels.length; i++) {
             RadioButton option = (RadioButton) group.getChildAt(i);
-            Drawable icon = new LineIcon(symbols[i], primary);
-            icon.setBounds(0, 0, dp(17), dp(17));
-            SpannableString text = new SpannableString("\ufffc\u2002" + labels[i]);
-            text.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            option.setText(text);
+            setInlineIcon(option, symbols[i], 17);
         }
         return group;
     }
@@ -231,6 +230,9 @@ public final class ReaderUi {
             } else if (symbol.equals("mark")) {
                 path.moveTo(4, 17); path.lineTo(15, 6); path.lineTo(19, 10); path.lineTo(8, 21); path.lineTo(4, 21); path.close();
                 path.moveTo(13, 8); path.lineTo(17, 12); path.moveTo(3, 23); path.lineTo(21, 23);
+            } else if (symbol.equals("bookmark")) {
+                path.moveTo(6, 3.5f); path.lineTo(18, 3.5f); path.lineTo(18, 21);
+                path.lineTo(12, 17); path.lineTo(6, 21); path.close();
             } else if (symbol.equals("notes")) {
                 canvas.drawRoundRect(5, 3, 19, 21, 2, 2, paint);
                 path.moveTo(8, 8); path.lineTo(16, 8); path.moveTo(8, 12); path.lineTo(16, 12); path.moveTo(8, 16); path.lineTo(14, 16);
