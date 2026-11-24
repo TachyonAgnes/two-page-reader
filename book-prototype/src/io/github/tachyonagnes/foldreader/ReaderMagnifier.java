@@ -37,6 +37,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private final FixedSplitControls splitControls;
     private final ImageButton dismiss;
     private final ImageButton markButton;
+    private final android.widget.Button excerpts;
     private final AnnotationLayer annotations;
     private final MagnifierHandle floatingHandle, cornerHandle;
     private PageSnapshot<Map<Integer, Bitmap>> snapshot;
@@ -69,7 +70,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                     int safeLeft, int safeTop, int safeRight, int safeBottom, int bookCutoutTop, int bookCutoutBottom,
                     float targetX, float targetY, Runnable onClose, Runnable onSplitChanged, ReaderFeedback feedback, BookView book,
                     java.util.function.DoubleSupplier contentRatio, int rootWidth, int rootHeight, MagnifierTiles.Loader<Bitmap> loader,
-                    AnnotationLayer annotations, Runnable toggleMarking) {
+                    AnnotationLayer annotations, Runnable toggleMarking, Runnable openExcerpts) {
         super(context); ui = new ReaderUi(context); this.preferences = preferences; this.snapshot = snapshot; this.onSplitChanged = onSplitChanged;
         this.feedback = feedback;
         this.book = book; this.contentRatio = contentRatio; this.annotations = annotations;
@@ -105,7 +106,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         dismiss.setOnClickListener(view -> onClose.run());
         for (View control : new View[] {floatingHandle, cornerHandle, dismiss})
             addView(control, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
-        splitControls = new FixedSplitControls(ui, this, preferences, onClose);
+        excerpts = ui.lensExcerpts(openExcerpts);
+        addView(excerpts, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
+        splitControls = new FixedSplitControls(ui, this, preferences, onClose, openExcerpts);
         addView(splitControls, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         markButton = ui.lensIcon("mark", "标记文字", MagnifierHandle.HEIGHT_DP, 16);
         markButton.setOnClickListener(view -> { toggleMarking.run(); markingChanged(); });
@@ -531,6 +534,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         splitControls.setVisibility(fixed ? VISIBLE : GONE);
         floatingHandle.setVisibility(fixed ? GONE : VISIBLE); dismiss.setVisibility(fixed ? GONE : VISIBLE);
         cornerHandle.setVisibility(fixed ? GONE : VISIBLE);
+        excerpts.setVisibility(fixed ? GONE : VISIBLE);
         if (fixed) {
             int divider = ui.dp(FixedSplitControls.DIVIDER_DP);
             if (side) splitControls.setSideDivider(bookLeft - divider, safeLeft, safeTop, safeRight, safeBottom);
@@ -559,7 +563,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 if (cornerY - hit >= safeTop) closeY = cornerY - hit;
                 else if (cornerY + hit <= maxY) closeY = cornerY + hit;
             }
-            dismiss.setX(rightX); dismiss.setY(closeY);
+            float barLeft = Math.max(safeLeft, Math.min(maxX - 2 * hit, rightX - 2 * hit));
+            markButton.setX(barLeft); markButton.setY(closeY);
+            excerpts.setX(barLeft + hit); excerpts.setY(closeY);
+            dismiss.setX(barLeft + 2 * hit); dismiss.setY(closeY);
         }
         targetArea.setVisibility(fixed ? VISIBLE : GONE);
         if (fixed) {

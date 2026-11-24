@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import io.github.tachyonagnes.foldreader.prototype.R;
 
 /** An edge-mounted divider grip and an independently positioned reading trackball. */
@@ -22,7 +23,7 @@ final class FixedSplitControls extends FrameLayout {
     private final SharedPreferences preferences;
     private final MagnifierHandle divider;
     private final Grip navigator;
-    private final ImageButton closeButton;
+    private final LinearLayout toolbar;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private float seamTop, gripX, gripY;
     private boolean sideDivider;
@@ -33,13 +34,16 @@ final class FixedSplitControls extends FrameLayout {
     private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path edge = new Path(), corners = new Path();
 
-    FixedSplitControls(ReaderUi ui, ReaderMagnifier reader, SharedPreferences preferences, Runnable close) {
+    FixedSplitControls(ReaderUi ui, ReaderMagnifier reader, SharedPreferences preferences, Runnable close, Runnable openExcerpts) {
         super(ui.context); this.ui = ui; this.reader = reader; this.preferences = preferences;
         setWillNotDraw(false); setClickable(false);
         divider = new MagnifierHandle(ui, reader, false); navigator = new Grip();
-        closeButton = ui.lensIcon("close", "关闭放大区", MagnifierHandle.HEIGHT_DP, 12);
+        ImageButton closeButton = ui.lensIcon("close", "关闭放大区", MagnifierHandle.HEIGHT_DP, 12);
         closeButton.setOnClickListener(view -> close.run());
-        addView(divider); addView(closeButton); addView(navigator);
+        toolbar = new LinearLayout(ui.context);
+        for (View control : new View[] {ui.lensExcerpts(openExcerpts), divider, closeButton})
+            toolbar.addView(control, new LinearLayout.LayoutParams(0, -1, 1));
+        addView(toolbar); addView(navigator);
         navigator.setContentDescription("阅读圆柄，按住轻推持续移动，向外拨动并松手翻页，双页模式向内拨动并松手切换书页，双击后拖动可移位");
     }
     void setPaper(int left, int right) { leftPaper = left; rightPaper = right; invalidate(); }
@@ -64,15 +68,15 @@ final class FixedSplitControls extends FrameLayout {
         int hit = Math.max(1, Math.min(ui.dp(Math.max(48, LensSizePreferences.trackballSize(preferences) + 8)), Math.min(width, height)));
         int spec = MeasureSpec.makeMeasureSpec(hit, MeasureSpec.EXACTLY);
         navigator.measure(spec, spec);
-        int closeHit = Math.max(1, Math.min(ui.dp(48), Math.min(width, height)));
-        int closeSpec = MeasureSpec.makeMeasureSpec(closeHit, MeasureSpec.EXACTLY);
-        divider.measure(closeSpec, closeSpec); closeButton.measure(closeSpec, closeSpec);
+        int cell = Math.min(ui.dp(48), Math.min(width / 3, height));
+        toolbar.measure(MeasureSpec.makeMeasureSpec(3 * cell, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(cell, MeasureSpec.EXACTLY));
         setMeasuredDimension(width, height);
     }
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int hit = divider.getMeasuredWidth();
-        divider.layout(0, 0, hit, hit); navigator.layout(0, 0, navigator.getMeasuredWidth(), navigator.getMeasuredHeight());
-        closeButton.layout(0, 0, closeButton.getMeasuredWidth(), closeButton.getMeasuredHeight()); positionGrips();
+        toolbar.layout(0, 0, toolbar.getMeasuredWidth(), toolbar.getMeasuredHeight());
+        navigator.layout(0, 0, navigator.getMeasuredWidth(), navigator.getMeasuredHeight());
+        positionGrips();
     }
     private void positionGrips() {
         if (getWidth() < 1 || navigator.getWidth() < 1) return;
@@ -93,31 +97,22 @@ final class FixedSplitControls extends FrameLayout {
         positionDivider();
     }
     private void positionDivider() {
-        int hit = divider.getWidth(), closeHit = closeButton.getWidth(), gap = ui.dp(4);
-        if (sideDivider) {
-            float left = Math.max(safeLeft, Math.min(seamTop - (hit - ui.dp(DIVIDER_DP)) / 2f, getWidth() - safeRight - hit));
-            float top = (getHeight() - hit) / 2f;
-            float ballY = navigator.getTranslationY(), ballX = navigator.getTranslationX();
-            if (left < ballX + navigator.getWidth() && left + hit > ballX &&
-                    top < ballY + navigator.getHeight() && top + hit + gap + closeHit > ballY)
-                top = ballY - hit - gap - closeHit >= safeTop ? ballY - hit - gap - closeHit : ballY + navigator.getHeight() + gap;
-            top = Math.max(safeTop, Math.min(top, getHeight() - safeBottom - hit - gap - closeHit));
-            divider.setTranslationX(left); divider.setTranslationY(top);
-            closeButton.setTranslationX(left); closeButton.setTranslationY(top + hit + gap);
-            return;
+        float width = toolbar.getWidth(), height = toolbar.getHeight();
+        float seam = seamTop + ui.dp(DIVIDER_DP) / 2f;
+        float left = (sideDivider ? seam : getWidth() / 2f) - width / 2;
+        float top = (sideDivider ? getHeight() / 2f : seam) - height / 2;
+        float maxX = Math.max(safeLeft, getWidth() - safeRight - width);
+        float maxY = Math.max(safeTop, getHeight() - safeBottom - height);
+        left = Math.max(safeLeft, Math.min(maxX, left));
+        top = Math.max(safeTop, Math.min(maxY, top));
+        float ballX = navigator.getTranslationX(), ballY = navigator.getTranslationY();
+        float gap = ui.dp(4);
+        if (left < ballX + navigator.getWidth() && left + width > ballX &&
+                top < ballY + navigator.getHeight() && top + height > ballY) {
+            if (sideDivider) top = ballY - height - gap >= safeTop ? ballY - height - gap : Math.min(maxY, ballY + navigator.getHeight() + gap);
+            else left = ballX - width - gap >= safeLeft ? ballX - width - gap : Math.min(maxX, ballX + navigator.getWidth() + gap);
         }
-        float left = (getWidth() - hit) / 2f, top = seamTop - (hit - ui.dp(DIVIDER_DP)) / 2f;
-        float ball = navigator.getTranslationX(), pairWidth = hit + gap + closeHit;
-        float maxLeft = Math.max(safeLeft, getWidth() - safeRight - pairWidth);
-        left = Math.max(safeLeft, Math.min(left, maxLeft));
-        if (top < navigator.getTranslationY() + navigator.getHeight() && top + hit > navigator.getTranslationY() && left < ball + navigator.getWidth() && left + pairWidth > ball) {
-            float before = ball - pairWidth - gap, after = ball + navigator.getWidth() + gap;
-            left = before >= safeLeft ? before : Math.min(maxLeft, after);
-        }
-        divider.setTranslationX(left);
-        divider.setTranslationY(top);
-        closeButton.setTranslationX(Math.min(getWidth() - safeRight - closeHit, left + hit + gap));
-        closeButton.setTranslationY(Math.max(safeTop, Math.min(top + (hit - closeHit) / 2f, getHeight() - safeBottom - closeHit)));
+        toolbar.setTranslationX(left); toolbar.setTranslationY(top);
     }
     void saveGrip() {
         if (rangeX() > 0) gripX = (navigator.getTranslationX() - safeLeft) / rangeX();

@@ -68,14 +68,18 @@ final class MagnifierHandle extends View {
             paint.setColor(ui.primary); paint.setStrokeWidth(isPressed() || isFocused() ? 4 : 2.8f);
             canvas.drawPath(cornerStroke, paint); canvas.restore(); return;
         }
-        if (side) canvas.rotate(90);
+
         float h = HEIGHT_DP / 2f, w = 14;
+        if (side) { w = HEIGHT_DP / 2f; h = 14; }
         if (isPressed() || isFocused()) {
             paint.setColor((ui.primary & 0x00ffffff) | 0x40000000);
             canvas.drawRoundRect(-w - 3, -h - 3, w + 3, h + 3, 5, 5, paint);
         }
         paint.setColor(ui.primary);
         canvas.drawRoundRect(-w, -h, w, h, 3, 3, paint);
+        paint.setColor(ui.onPrimary); paint.setStrokeWidth(1.5f); paint.setStrokeCap(Paint.Cap.ROUND);
+        float line = side ? 4.5f : 7;
+        for (int y = -3; y <= 3; y += 3) canvas.drawLine(-line, y, line, y, paint);
         canvas.restore();
     }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {

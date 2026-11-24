@@ -92,6 +92,15 @@ public final class ReaderUi {
         int pad = dp((48 - glyphDp) / 2f);
         button.setPadding(pad, pad, pad, pad); return button;
     }
+    Button lensExcerpts(Runnable open) {
+        Button button = button("摘录", false);
+        int inset = dp((48 - MagnifierHandle.HEIGHT_DP) / 2f);
+        button.setBackground(new InsetDrawable(toggleBackground(true), dp(6), inset, dp(6), inset));
+        button.setTextSize(11); button.setIncludeFontPadding(false);
+        button.setPadding(0, 0, 0, 0); button.setSingleLine(true);
+        button.setContentDescription("查看本书摘录"); button.setOnClickListener(v -> open.run());
+        return button;
+    }
     PopupMenu magnifierModes(View anchor, int current, java.util.function.IntConsumer choose) {
         PopupMenu popup = new PopupMenu(context, anchor, Gravity.CENTER_HORIZONTAL);
         String[] modes = {"悬浮", "顶部固定", "底部固定"};
@@ -113,6 +122,12 @@ public final class ReaderUi {
         button.setCompoundDrawablesRelative(icon, null, null, null); button.setCompoundDrawablePadding(dp(4));
         button.setCompoundDrawableTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
     }
+    void setMenuIndicator(Button button) {
+        Drawable arrow = new LineIcon("dropDown", primary);
+        arrow.setBounds(0, 0, dp(13), dp(13));
+        button.setCompoundDrawablesRelative(null, null, arrow, null);
+        button.setCompoundDrawablePadding(dp(2));
+    }
     void setInlineIcon(TextView button, String symbol, int sizeDp) {
         Drawable icon = new LineIcon(symbol, primary);
         icon.setBounds(0, 0, dp(sizeDp), dp(sizeDp));
@@ -123,8 +138,45 @@ public final class ReaderUi {
     public void section(LinearLayout parent, String label) {
         TextView title = text(label, 14, true); title.setPadding(0, dp(compact ? 16 : 20), 0, dp(compact ? 6 : 8)); parent.addView(title);
     }
+    LinearLayout settingsGroup(LinearLayout parent, String label) {
+        section(parent, label);
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12), dp(2), dp(4), dp(6));
+        parent.addView(body);
+        return body;
+    }
     public static final class Choices extends RadioGroup {
+        private int tabRowWidth, tabGap;
         public Choices(Context context) { super(context); }
+        private void fitTabRow(int gap) {
+            tabGap = gap;
+            int widest = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                RadioButton tab = (RadioButton)getChildAt(i);
+                int width = (int)Math.ceil(tab.getPaint().measureText(tab.getText().toString()));
+                widest = Math.max(widest, width + tab.getPaddingLeft() + tab.getPaddingRight());
+            }
+            tabRowWidth = widest * getChildCount() + gap * (getChildCount() - 1)
+                    + getPaddingLeft() + getPaddingRight();
+        }
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            if (tabRowWidth > 0 && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+                boolean vertical = MeasureSpec.getSize(widthSpec) < tabRowWidth;
+                int orientation = vertical ? VERTICAL : HORIZONTAL;
+                if (orientation != getOrientation()) {
+                    setOrientation(orientation);
+                    for (int i = 0; i < getChildCount(); i++) {
+                        LinearLayout.LayoutParams cell = (LinearLayout.LayoutParams)getChildAt(i).getLayoutParams();
+                        cell.width = vertical ? -1 : 0;
+                        cell.weight = vertical ? 0 : 1;
+                        cell.topMargin = vertical && i > 0 ? tabGap : 0;
+                        cell.leftMargin = !vertical && i > 0 ? tabGap : 0;
+                    }
+                }
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
         public int selected() { for (int i = 0; i < getChildCount(); i++) if (((RadioButton) getChildAt(i)).isChecked()) return i; return 0; }
         public void select(int index) { check(getChildAt(index).getId()); }
     }
@@ -163,6 +215,7 @@ public final class ReaderUi {
             states.addState(new int[] {}, interactive(Color.TRANSPARENT, 8));
             option.setBackground(states);
         }
+        group.fitTabRow(dp(compact ? 4 : 8));
         return group;
     }
     /** A distinct, labeled switch for the scope controlling the settings below it. */

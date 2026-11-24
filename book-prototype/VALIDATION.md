@@ -1,5 +1,14 @@
 # Validation record
 
+## v0.1.66 bookmarks, excerpts and grip modes (2026-11-24)
+
+Android 15 emulator, existing app data, update installed over the previous APK.
+
+- On the sample PDF, saved page 2 in the bookmark dialog, turned to page 3 with the volume key, tapped **书签 → 回到第 2 页**, and checked the page number on the reading surface. With two pages visible, saved the right-hand page 3, turned to pages 4–5 and returned to pages 2–3 using its bookmark. [Bookmark dialog](evidence/v0.1.66-bookmarks.png)
+- Selected the sentence ending in “共享一道中缝” on the PDF, added the comment `return-proof`, and saved it. Opened **摘录** on the floating lens and searched for the comment. The result contained the selected sentence. Opened the same saved item list from the bottom and top fixed toolbars and from the reading panel. The excerpt and close hit targets had matching vertical bounds in each magnifier placement. Dragging the bottom grip by 90 px moved the magnified area’s top by 90 px. [Floating lens](evidence/v0.1.66-floating-controls.png) · [Fixed toolbar](evidence/v0.1.66-fixed-toolbar.png) · [Search result](evidence/v0.1.66-excerpts.png)
+- Changed only the single-screen landscape cell to free movement. Its value persisted across activity restarts while the other three stayed on automatic. Checked the active profile against four window sizes. In expanded landscape at 130% font size, all four category tabs fit on one row. [Phone matrix](evidence/v0.1.66-grip-matrix.png) · [Expanded matrix](evidence/v0.1.66-expanded-matrix.png) · [Reading tools](evidence/v0.1.66-reading-tools.png)
+- The host suites passed 413 gesture checks, 163 library checks, 15 reflow-session checks and 88,044 curl-pose checks. Device testing used an emulator. Physical Find N5 ergonomics have not been measured.
+
 ## v0.1.61 floating lens at the edges (2026-11-22)
 
 On a 1240 × 1124 Android 15 emulator, a 420 × 270 floating lens could be dragged to all four screen edges. Its visible portion reached half of the lens width or height, putting the optical center at the corresponding edge. The mode menu and close button remained usable at each edge. At the left edge, the corner handle resized the lens and the saved size was restored after reopening.

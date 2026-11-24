@@ -34,7 +34,7 @@ final class TextSettingsView extends LinearLayout {
 
     TextSettingsView(Activity activity, ReaderUi ui, TextReadingStyle initial, Listener listener) {
         super(activity); this.activity = activity; this.ui = ui; this.listener = listener; style = initial;
-        setOrientation(VERTICAL); ui.section(this, "文字排版 · 文字书共用");
+        setOrientation(VERTICAL);
         sample = ui.text("", 18, false);
         sample.setText(Html.fromHtml("<b>阅读的节奏</b><br>留一点空间，让文字慢下来。<br>Quiet reading · Aa 123", Html.FROM_HTML_MODE_COMPACT));
         sample.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12)); addView(sample, new LayoutParams(-1, -2));

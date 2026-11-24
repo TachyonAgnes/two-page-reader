@@ -54,9 +54,9 @@ final class NotesListDialog extends BaseAdapter {
 
     void show(Consumer<List<AnnotationStore.Mark>> export, Runnable startMarking) {
         if (all.isEmpty()) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle("本书笔记")
-                    .setMessage(startMarking == null ? "这本 PDF 还没有笔记。PDF 选字需要 Android 15 或更新版本。" :
-                            "还没有笔记。开始划线后，在书页或放大区拖动选中文字，即可保存摘录和批注。")
+            AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle("本书摘录")
+                    .setMessage(startMarking == null ? "这本 PDF 还没有摘录。PDF 选字需要 Android 15 或更新版本。" :
+                            "还没有摘录。开始划线后，在书页或放大区拖动选中文字，即可保存摘录和批注。")
                     .setNegativeButton("关闭", null);
             if (startMarking != null) builder.setPositiveButton("开始划线", (dialog, which) -> startMarking.run());
             ui.styleDialog(builder.show(), 500);
@@ -70,11 +70,11 @@ final class NotesListDialog extends BaseAdapter {
         search.setHint("搜索原文或批注"); content.addView(search);
         comments = new CheckBox(activity); comments.setText("只看有批注的划线");
         comments.setMinHeight(ui.dp(48)); content.addView(comments);
-        empty = ui.text("没有匹配的笔记", 14, false); empty.setGravity(Gravity.CENTER);
+        empty = ui.text("没有匹配的摘录", 14, false); empty.setGravity(Gravity.CENTER);
         content.addView(empty);
         ListView list = new ListView(activity); list.setAdapter(this);
         content.addView(list, new LinearLayout.LayoutParams(-1, -2, 1));
-        dialog = new AlertDialog.Builder(activity).setTitle("本书笔记").setView(content)
+        dialog = new AlertDialog.Builder(activity).setTitle("本书摘录").setView(content)
                 .setNegativeButton("关闭", null).setPositiveButton("导出已选", (ignored, which) -> {
                     List<AnnotationStore.Mark> chosen = new ArrayList<>();
                     for (AnnotationStore.Mark mark : visible) if (!unchecked.contains(mark.id)) chosen.add(mark);
