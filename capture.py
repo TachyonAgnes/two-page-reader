@@ -1,37 +1,239 @@
-import subprocess,time,xml.etree.ElementTree as ET,re,pathlib,traceback,sys
+import subprocess,time,xml.etree.ElementTree as ET,re,pathlib,traceback,sys,zipfile,os
 out=pathlib.Path('results'); out.mkdir(exist_ok=True)
-def adb(*args,timeout=30):
-    return subprocess.check_output(['adb',*map(str,args)],timeout=timeout)
+pkg='io.github.tachyonagnes.foldreader.prototype'
+activity=pkg+'/io.github.tachyonagnes.foldreader.MainActivity'
+def adb(*args,timeout=35):
+    return subprocess.check_output(['adb',*map(str,args)],timeout=timeout,stderr=subprocess.STDOUT)
 def tree():
-    adb('shell','uiautomator','dump','/sdcard/window.xml',timeout=40)
+    adb('shell','uiautomator','dump','/sdcard/window.xml',timeout=45)
     return list(ET.fromstring(adb('exec-out','cat','/sdcard/window.xml')).iter('node'))
 def label(n): return (n.get('text') or '').lstrip('\ufffc\u2002')
+def matching(nodes,value,partial=False):
+    for attr in ('text','content-desc'):
+        for n in nodes:
+            s=label(n) if attr=='text' else n.get(attr,'')
+            if (value in s if partial else value==s):
+                bounds=n.get('bounds','')
+                nums=list(map(int,re.findall(r'-?\d+',bounds)))
+                if len(nums)==4 and nums[2]>nums[0] and nums[3]>nums[1]: return n
+    return None
 def find(value,partial=False):
+    nodes=tree(); found=matching(nodes,value,partial)
+    if found is None:
+        raise AssertionError('Missing '+value+'; available '+repr([(label(n),n.get('content-desc'),n.get('bounds')) for n in nodes if label(n) or n.get('content-desc')]))
+    return found
+def tap_node(n):
+    l,t,r,b=map(int,re.findall(r'-?\d+',n.get('bounds')))
+    adb('shell','input','tap',(l+r)//2,(t+b)//2);time.sleep(.65)
+def tap(value,partial=False): tap_node(find(value,partial))
+def exists(value,partial=False): return matching(tree(),value,partial) is not None
+def swipe(x1,y1,x2,y2,ms=650): adb('shell','input','swipe',x1,y1,x2,y2,ms);time.sleep(.8)
+def center(): adb('shell','input','tap',620,562);time.sleep(.7)
+def back(): adb('shell','input','keyevent','BACK');time.sleep(.6)
+def wait_ready():
+    for _ in range(20):
+        nodes=tree()
+        loading=any('正在准备书页' in label(n) or '正在打开书籍' in label(n) for n in nodes)
+        book=matching(nodes,'双击显示或收起工具栏',True)
+        if not loading and book is not None: return
+        time.sleep(1)
+    raise AssertionError('Reader did not finish loading')
+def fresh():
+    adb('shell','am','force-stop',pkg)
+    adb('shell','pm','clear',pkg)
+    adb('shell','am','start','-n',activity,'--ez','open_demo','true')
+    time.sleep(4);wait_ready()
+def menu():
+    if not exists('书签'): center()
+    find('书签')
+def close_menu():
+    if exists('收起阅读工具'): tap('收起阅读工具')
+def show_pdf():
+    menu();tap('PDF 设置');find('裁边与页面比例')
+def open_lens():
+    tap('拖出放大镜',True);time.sleep(1)
+    if not exists('浮动放大镜',True):
+        tap('放大镜模式',True);tap('悬浮');time.sleep(.7)
+def fixed_lens():
+    open_lens();tap('放大镜模式',True);tap('底部固定');time.sleep(.7)
+def seek(index=0,fraction=.7):
+    items=[n for n in tree() if n.get('class')=='android.widget.SeekBar' and n.get('enabled')=='true']
+    if len(items)<=index: raise AssertionError('Missing slider '+str(index))
+    l,t,r,b=map(int,re.findall(r'-?\d+',items[index].get('bounds')))
+    y=(t+b)//2;swipe(int(l+(r-l)*.35),y,int(l+(r-l)*fraction),y,600)
+def record(name,prepare,action):
+    print('START',name,flush=True)
+    proc=None;ok=False
+    try:
+        prepare()
+        remote='/sdcard/'+name+'.mp4'
+        proc=subprocess.Popen(['adb','shell','screenrecord','--size','620x562','--bit-rate','1800000','--time-limit','120',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        time.sleep(1)
+        action();time.sleep(1.2);ok=True
+    except BaseException:
+        (out/(name+'-failure.txt')).write_text(traceback.format_exc(),encoding='utf8')
+        try:(out/(name+'-failure.png')).write_bytes(adb('exec-out','screencap','-p'))
+        except Exception:pass
+        traceback.print_exc()
+    finally:
+        if proc:
+            subprocess.run(['adb','shell','killall','-2','screenrecord'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            try:proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:proc.kill()
+            local=out/(name+'.mp4')
+            subprocess.run(['adb','pull',remote,str(local)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            if ok and local.exists() and local.stat().st_size>5000:
+                gif=out/(name+'.gif')
+                fx='[0:v]setpts=0.75*PTS,fps=6,scale=560:-2:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=5'
+                result=subprocess.run(['ffmpeg','-loglevel','error','-y','-i',str(local),'-filter_complex',fx,'-loop','0',str(gif)])
+                if result.returncode or not gif.exists(): ok=False
+                local.unlink(missing_ok=True)
+            else:
+                local.unlink(missing_ok=True);ok=False
+            subprocess.run(['adb','shell','rm','-f',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    print(('PASS ' if ok else 'FAIL ')+name,flush=True)
+    return ok
+
+def language_scene():
+    menu();tap('全局设置');tap('English');time.sleep(4)
+    center();tap('Global settings');find('Language',True)
+    tap('中文');time.sleep(4);wait_ready();menu();find('全局设置')
+def turn_scene():
+    swipe(1110,590,260,590,1100);time.sleep(1.2)
+    swipe(180,590,980,590,1100);time.sleep(1.2)
+def layout_scene():
+    menu();tap('双页阅读布局');time.sleep(1.5)
+    tap('双页阅读布局');time.sleep(1.5)
+    tap('首页放在右侧');time.sleep(.8);tap('首页放在右侧')
+def orientation_scene():
+    menu();tap('屏幕方向');tap('横屏');time.sleep(1.5)
+    tap('屏幕方向');tap('跟随系统')
+def jump_scene():
+    menu();seek(0,.78);time.sleep(1.5)
+    if exists('回到第 ',True):tap('回到第 ',True);time.sleep(1)
+    menu()
+    item=next(n for n in tree() if label(n).startswith('跳页'))
+    tap_node(item);tap('百分比');tap('目标百分比')
+    adb('shell','input','text','75');tap('前往');time.sleep(1.5)
+def bookmarks_scene():
+    menu();tap('书签')
+    add=next((n for n in tree() if label(n).startswith('保存第 ')),None)
+    if add is None: raise AssertionError('Missing save bookmark')
+    number=re.search(r'第 (\d+) 页',label(add)).group(1)
+    tap_node(add);find('回到第 '+number+' 页');tap('关闭');close_menu()
+    swipe(1100,590,260,590,900);time.sleep(1.2)
+    menu();tap('书签');tap('回到第 '+number+' 页');time.sleep(1.2)
+def floating_scene():
+    open_lens()
+    lens=find('浮动放大镜',True);l,t,r,b=map(int,re.findall(r'-?\d+',lens.get('bounds')))
+    swipe((l+r)//2,(t+b)//2,(l+r)//2+90,(t+b)//2-90,900)
+    tap('放大镜模式',True);tap('悬浮')
+    corner=find('拖动右下角',True);l,t,r,b=map(int,re.findall(r'-?\d+',corner.get('bounds')))
+    swipe((l+r)//2,(t+b)//2,(l+r)//2+60,(t+b)//2+35,700)
+def fixed_scene():
+    fixed_lens()
+    handle=find('放大镜模式',True);l,t,r,b=map(int,re.findall(r'-?\d+',handle.get('bounds')))
+    swipe((l+r)//2,(t+b)//2,(l+r)//2,(t+b)//2-100,700)
+    tap('放大镜模式',True);tap('顶部固定');time.sleep(1)
+def controller_scene():
+    fixed_lens()
+    controller=find('阅读圆柄',True);l,t,r,b=map(int,re.findall(r'-?\d+',controller.get('bounds')))
+    x=(l+r)//2;y=(t+b)//2
+    swipe(x,y,x,y-75,1400);swipe(x,y,x-90,y,650);swipe(x,y,x+90,y,650)
+def controller_settings_scene():
+    menu();tap('全局设置');tap('控制手柄')
+    tap('单屏 · 横屏',True);tap('自由移动')
+    seek(0,.55)
+def comfort_scene():
+    menu();tap('全局设置')
+    tap('加键下一页')
+    if exists('跟随系统亮度'):tap('跟随系统亮度')
+    seek(0,.35)
+    swipe(1020,900,1020,400,650)
+    if exists('翻页音效'):tap('翻页音效')
+def crop_scene():
+    show_pdf();tap('裁边与页面比例');tap('手动裁边')
+    if exists('奇偶页左右裁边镜像'):tap('奇偶页左右裁边镜像')
+    seek(0,.65);tap('应用');time.sleep(1)
+def scan_scene():
+    show_pdf();tap('扫描内容比例修正');seek(0,.28);tap('应用');time.sleep(1)
+def header_scene():
+    show_pdf();tap('页眉与页脚');tap('启用页眉页脚分离');seek(0,.3);tap('应用');time.sleep(1)
+def filter_scene():
+    show_pdf();tap('扫描滤镜');tap('彩色增强');seek(0,.65);tap('灰度增强');time.sleep(1)
+    tap('应用');time.sleep(1)
+def annotation_scene():
+    open_lens();tap('标记文字')
+    for y in (310,280,340,230):
+        swipe(35,y-22,500,y+22,600);time.sleep(1)
+        if exists('保存划线'):break
+    find('保存划线');tap('写下批注（可留空）');adb('shell','input','text','interesting');tap('保存')
+    tap('查看本书摘录');find('本书摘录');tap('搜索原文或批注')
+    adb('shell','input','text','interesting');back();find('interesting');time.sleep(.7)
+def global_filters_scene():
+    menu();tap('全局设置');tap('PDF 文档');tap('扫描滤镜预设');tap('灰度增强');seek(0,.65);tap('保存预设')
+
+def pinch_scene():
+    open_lens()
+    adb('push','pinch.jar','/data/local/tmp/foldreader-pinch-tests.jar')
+    result=adb('shell','uiautomator','runtest','/system/framework/android.test.base.jar','/system/framework/android.test.runner.jar','foldreader-pinch-tests.jar','-c','io.github.tachyonagnes.foldreader.test.FloatingLensPinchDevice',timeout=120).decode(errors='replace')
+    print(result,flush=True)
+    if 'OK (1 test)' not in result: raise AssertionError('Pinch test did not pass')
+def create_samples():
+    p=pathlib.Path('sample-reading.md')
+    p.write_text('# A quiet morning\n\nA reader turns a page.\n\n- First idea\n- Second idea\n\n    print("hello")\n',encoding='utf8')
+    q=pathlib.Path('sample-book.epub')
+    with zipfile.ZipFile(q,'w') as z:
+        z.writestr('mimetype','application/epub+zip',compress_type=zipfile.ZIP_STORED)
+        z.writestr('META-INF/container.xml','<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr('OEBPS/content.opf','<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">sample</dc:identifier><dc:title>Sample Book</dc:title><dc:language>en</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>')
+        z.writestr('OEBPS/chapter.xhtml','<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Sample Book</h1><p>A short chapter for trying the text reader.</p><p>Reading should feel quiet and comfortable.</p></body></html>')
+    for path in (p,q):
+        adb('push',path,'/sdcard/Download/'+path.name)
+        adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+path.name)
+def system_import(name):
+    menu();tap('书库');tap('添加');tap('选择书籍文件');time.sleep(2)
     nodes=tree()
-    for n in nodes:
-        fields=[label(n),n.get('content-desc','')]
-        if any((value in s if partial else value==s) for s in fields): return n
-    raise AssertionError('Missing '+value+'; available '+repr([(label(n),n.get('content-desc')) for n in nodes if label(n) or n.get('content-desc')]))
-def tap(value,partial=False):
-    n=find(value,partial); l,t,r,b=map(int,re.findall(r'-?\d+',n.get('bounds')))
-    adb('shell','input','tap',(l+r)//2,(t+b)//2);time.sleep(.7)
-def shot(name): (out/(name+'.png')).write_bytes(adb('exec-out','screencap','-p'))
-try:
+    for desc in ('Show roots','Show navigation drawer','Browse files in other apps'):
+        n=matching(nodes,desc,True)
+        if n is not None:tap_node(n);break
+    if exists('Downloads'):tap('Downloads')
+    elif exists('下载'):tap('下载')
+    time.sleep(1);tap(name,True);time.sleep(4)
+def library_scene():
+    system_import('sample-reading.md')
+    tap('书库');tap('文档格式');tap('MD');time.sleep(1)
+    more=find('更多操作',True);tap_node(more);tap('加入收藏')
+def markdown_scene():
+    system_import('sample-reading.md');tap('sample-reading.md',True);time.sleep(2)
+    menu();tap('全局设置');tap('文字文档');time.sleep(1)
+    tap('应用静雅排版预设');time.sleep(1);seek(0,.7)
+def epub_scene():
+    system_import('sample-book.epub');tap('sample-book.epub',True);time.sleep(2)
+    swipe(1100,590,260,590,1000);time.sleep(1);menu();tap('全局设置');tap('文字文档')
+def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
+    adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
-    adb('shell','am','start','-n','io.github.tachyonagnes.foldreader.prototype/io.github.tachyonagnes.foldreader.MainActivity','--ez','open_demo','true')
-    time.sleep(8)
-    shot('initial')
-    print('INITIAL',[(label(n),n.get('content-desc')) for n in tree() if label(n) or n.get('content-desc')],flush=True)
-    adb('shell','input','tap','620','562');time.sleep(1)
-    tap('全局设置'); tap('English');time.sleep(4); shot('english-reader')
-    adb('shell','input','tap','620','562');time.sleep(1)
-    print('ENGLISH',[(label(n),n.get('content-desc')) for n in tree() if label(n) or n.get('content-desc')],flush=True)
-    tap('Global settings');find('Language',True);shot('english-settings')
-    print('PASS bilingual switch in reader',flush=True)
-except BaseException:
-    shot('failure')
-    (out/'failure.txt').write_text(traceback.format_exc(),encoding='utf8')
-    traceback.print_exc();sys.exit(1)
+    create_samples()
+    scenes=[
+      ('language',fresh,language_scene),('turn',fresh,turn_scene),
+      ('layout',fresh,layout_scene),('orientation',fresh,orientation_scene),
+      ('jump',fresh,jump_scene),('bookmarks',fresh,bookmarks_scene),
+      ('floating-lens',fresh,floating_scene),('pinch-zoom',fresh,pinch_scene),
+      ('fixed-lens',fresh,fixed_scene),('controller',fresh,controller_scene),
+      ('controller-settings',fresh,controller_settings_scene),('comfort',fresh,comfort_scene),
+      ('crop',fresh,crop_scene),('scan-ratio',fresh,scan_scene),
+      ('header-footer',fresh,header_scene),('scan-filter',fresh,filter_scene),
+      ('filter-presets',fresh,global_filters_scene),('annotations',fresh,annotation_scene),
+      ('library',fresh,library_scene),('markdown',fresh,markdown_scene),('epub',fresh,epub_scene)]
+    selected=set(sys.argv[1:])
+    results={}
+    for name,prepare,action in scenes:
+        if selected and name not in selected:continue
+        results[name]=record(name,prepare,action)
+    (out/'results.txt').write_text('\n'.join(name+' '+('PASS' if ok else 'FAIL') for name,ok in results.items())+'\n',encoding='utf8')
+    print('RESULTS',results,flush=True)
+if __name__=='__main__':run()
