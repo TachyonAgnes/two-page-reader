@@ -82,14 +82,9 @@ def record(name,prepare,action):
             except subprocess.TimeoutExpired:proc.kill()
             local=out/(name+'.mp4')
             subprocess.run(['adb','pull',remote,str(local)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            if ok and local.exists() and local.stat().st_size>5000:
-                gif=out/(name+'.gif')
-                fx='[0:v]setpts=0.75*PTS,fps=6,scale=560:-2:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=5'
-                result=subprocess.run(['ffmpeg','-loglevel','error','-y','-i',str(local),'-filter_complex',fx,'-loop','0',str(gif)])
-                if result.returncode or not gif.exists(): ok=False
+            if not ok or not local.exists() or local.stat().st_size <= 5000:
                 local.unlink(missing_ok=True)
-            else:
-                local.unlink(missing_ok=True);ok=False
+                ok=False
             subprocess.run(['adb','shell','rm','-f',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     print(('PASS ' if ok else 'FAIL ')+name,flush=True)
     return ok

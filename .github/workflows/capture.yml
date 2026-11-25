@@ -8,6 +8,18 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: navigation
+            scenes: language turn layout orientation jump bookmarks
+          - name: magnifier
+            scenes: floating-lens pinch-zoom fixed-lens controller controller-settings comfort
+          - name: pdf
+            scenes: crop scan-ratio header-footer scan-filter filter-presets
+          - name: library
+            scenes: annotations library markdown epub
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -25,11 +37,11 @@ jobs:
           disable-animations: false
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 capture.py
+          script: python3 capture.py ${{ matrix.scenes }}
       - name: Upload result
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: reader-captures
+          name: reader-captures-${{ matrix.name }}
           path: results/
           if-no-files-found: warn
