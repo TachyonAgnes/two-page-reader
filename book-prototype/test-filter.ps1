@@ -11,10 +11,13 @@ $appSources = @('PdfImageFilter.java','PdfFilterPainter.java','PdfPageSections.j
 & (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -cp $platformJar -d $classBuild @appSources
 if ($LASTEXITCODE -ne 0) { throw 'PDF filter compilation failed' }
 $stubSources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tests/sections-platform'),(Join-Path $PSScriptRoot 'tests/pdfsession-platform') -Recurse -Filter '*.java' | Select-Object -ExpandProperty FullName)
-$testSources = @('PdfFilterTests.java','PdfSessionFilterTests.java') | ForEach-Object { Join-Path $PSScriptRoot ('tests/' + $_) }
+$stubSources += Join-Path $PSScriptRoot 'tests/magnifier-platform/android/graphics/RectF.java'
+$testSources = @('PdfFilterTests.java','PdfSessionFilterTests.java','PdfTextSelectionTests.java') | ForEach-Object { Join-Path $PSScriptRoot ('tests/' + $_) }
 & (Join-Path $JavaHome 'bin/javac.exe') -encoding UTF-8 -cp ($classBuild + ';' + $platformJar) -d $stubBuild @stubSources @testSources
 if ($LASTEXITCODE -ne 0) { throw 'PDF filter test compilation failed' }
 & (Join-Path $JavaHome 'bin/java.exe') -ea -cp ($stubBuild + ';' + $classBuild + ';' + $platformJar) io.github.tachyonagnes.foldreader.PdfFilterTests
 if ($LASTEXITCODE -ne 0) { throw 'PDF filter tests failed' }
 & (Join-Path $JavaHome 'bin/java.exe') -ea -cp ($stubBuild + ';' + $classBuild + ';' + $platformJar) io.github.tachyonagnes.foldreader.PdfSessionFilterTests
 if ($LASTEXITCODE -ne 0) { throw 'PDF session filter tests failed' }
+& (Join-Path $JavaHome 'bin/java.exe') -ea -cp ($stubBuild + ';' + $classBuild + ';' + $platformJar) io.github.tachyonagnes.foldreader.PdfTextSelectionTests
+if ($LASTEXITCODE -ne 0) { throw 'PDF text selection tests failed' }

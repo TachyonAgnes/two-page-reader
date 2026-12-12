@@ -15,6 +15,8 @@ import java.util.function.BooleanSupplier;
 
 /** Extract individual character boxes, then select spatially rather than by PDF text-stream order. */
 final class PdfTextSelection {
+    private static final float LATIN_WORD_GAP_RATIO = .30f;
+
     static final class Glyph {
         final String text; final RectF box;
         Glyph(String text, RectF box) { this.text = text; this.box = box; }
@@ -77,19 +79,42 @@ final class PdfTextSelection {
         StringBuilder text = new StringBuilder(); ArrayList<RectF> lines = new ArrayList<>();
         for (Row row : rows) {
             row.glyphs.sort(Comparator.comparingDouble(glyph -> glyph.box.left));
-            StringBuilder line = new StringBuilder(); RectF segment = null; float previousRight = 0;
+            StringBuilder line = new StringBuilder();
+            RectF segment = null;
+            Glyph previous = null;
             for (Glyph glyph : row.glyphs) {
-                if (segment != null && glyph.box.left - previousRight > row.height * 1.5f) {
-                    lines.add(segment); segment = null;
-                    if (line.length() > 0 && !Character.isWhitespace(line.charAt(line.length() - 1))) line.append(' ');
+                if (previous != null) {
+                    float gap = glyph.box.left - previous.box.right;
+                    boolean newSegment = gap > row.height * 1.5f;
+                    if (newSegment) {
+                        lines.add(segment);
+                        segment = null;
+                    }
+                    int before = previous.text.codePointBefore(previous.text.length());
+                    int after = glyph.text.codePointAt(0);
+                    // Some PDFs position words with offsets and supply no whitespace glyph.
+                    float glyphHeight = Math.max(previous.box.height(), glyph.box.height());
+                    boolean wordGap = gap >= glyphHeight * LATIN_WORD_GAP_RATIO
+                            && isLatinWordCharacter(before) && isLatinWordCharacter(after);
+                    if ((newSegment || wordGap) && !isSpace(before) && !isSpace(after)) line.append(' ');
                 }
                 if (segment == null) segment = new RectF(glyph.box); else segment.union(glyph.box);
-                previousRight = glyph.box.right; line.append(glyph.text);
+                previous = glyph;
+                line.append(glyph.text);
             }
             if (segment != null) lines.add(segment);
             String value = line.toString().trim();
             if (!value.isEmpty()) { if (text.length() > 0) text.append('\n'); text.append(value); }
         }
         return new Result(text.toString(), lines);
+    }
+
+    private static boolean isLatinWordCharacter(int codePoint) {
+        return codePoint >= '0' && codePoint <= '9'
+                || Character.isLetter(codePoint) && Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN;
+    }
+
+    private static boolean isSpace(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint);
     }
 }
