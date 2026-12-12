@@ -900,14 +900,128 @@ def spread_lens_opening_check():
     print('PASS fixed magnifier opening, restored focus, manual crossing and side dock',flush=True)
 
 
+
+def reflow_location_check():
+    name='reflow-location.txt'
+    compact,expanded='780x1460','1240x1320'
+    saved_page=4
+    fixture=pathlib.Path(name)
+    fixture.write_text(''.join(f'Reading line {line:03d} | Alder\n' for line in range(1,721)),encoding='utf-8')
+    adb('push',fixture,'/sdcard/Download/'+name)
+    adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+name)
+    evidence=[]
+
+    def pages(target=None, single=False):
+        seen=[]
+        for attempt in range(12):
+            nodes=tree()
+            loading=any(any(message in label(n) for message in ('正在准备书页','正在打开书籍','正在跳转')) for n in nodes)
+            for n in nodes:
+                match=re.match(r'第 (\d+)(?:–(\d+))? 页。双击',n.get('content-desc',''))
+                if match:
+                    shown=tuple(int(value) for value in match.groups() if value)
+                    seen.append(shown)
+                    if not loading and (not single or len(shown)==1) and (target is None or target in shown):
+                        time.sleep(.5)
+                        return shown
+            time.sleep(.5)
+        raise AssertionError(f'Page {target} did not become ready, saw {seen!r}')
+
+    def resize(size):
+        adb('shell','wm','size',size)
+        time.sleep(2)
+        return pages(single=size==compact)
+
+    def jump(page):
+        menu();tap('跳页',True);tap('目标页码')
+        adb('shell','input','text',str(page));tap('前往')
+        return pages(target=page)
+
+    def save_mark():
+        open_lens();tap('标记文字')
+        for y in (61,88,111,145,208):
+            swipe(36,y-13,500,y+17,650)
+            if exists('保存划线'): break
+        find('保存划线')
+        tap('保存');tap('关闭放大镜')
+
+    def move_to_anchor(kind):
+        menu()
+        if kind=='bookmark':
+            tap('书签')
+            rows=[node for node in tree() if re.fullmatch(r'回到第 \d+ 页',label(node))]
+            if len(rows)!=1:
+                raise AssertionError(f'Expected the saved bookmark, got {[label(row) for row in rows]}')
+            row=rows[0]
+            source=label(row)
+        else:
+            tap('摘录')
+            row=find('定位到第 ',True)
+            source=row.get('content-desc')
+        target=int(re.search(r'第 (\d+) 页',source).group(1))
+        tap_node(row)
+        shown=pages(target=target)
+        return target,shown
+
+    def follow_anchor(kind, version):
+        resize(expanded);jump(1)
+        target,shown=move_to_anchor(kind)
+        snap(f'{version}-{kind}-expanded')
+        at=resize(compact)[0]
+        snap(f'{version}-{kind}-compact')
+        evidence.append(f'{version} {kind}: chosen page {target}, shown {shown}, compact page {at}')
+        print(evidence[-1],flush=True)
+        return at
+
+    fresh(compact)
+    system_import(name);tap('打开')
+    pages(target=1,single=True)
+    jump(saved_page)
+    menu();tap('书签');tap(f'保存第 {saved_page} 页');tap('关闭');close_menu()
+    save_mark()
+    snap('original-compact')
+    old_bookmark=follow_anchor('bookmark','baseline')
+    old_excerpt=follow_anchor('excerpt','baseline')
+    if old_bookmark==saved_page:
+        raise AssertionError('The baseline bookmark did not reproduce the reading-position drift')
+
+    adb('install','-r','reader.apk')
+    adb('shell','am','start','-S','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
+    stop_emulator_home()
+    tap(name,True);pages(single=True)
+    def show_bookmark():
+        candidate_bookmark=follow_anchor('bookmark','candidate')
+        if candidate_bookmark!=saved_page:
+            raise AssertionError(f'Bookmark returned to page {candidate_bookmark}, expected {saved_page}')
+    if not record('reflow-bookmark',lambda:None,show_bookmark):
+        raise AssertionError('Reflow bookmark comparison failed')
+    candidate_excerpt=follow_anchor('excerpt','candidate')
+    if candidate_excerpt!=saved_page:
+        raise AssertionError(f'Excerpt returned to page {candidate_excerpt}, expected {saved_page}')
+    menu();tap('书库');tap('添加');tap('打开翻书示例')
+    pages(target=2,single=True)
+    menu();tap('书库');tap(name,True);pages(target=saved_page,single=True)
+    snap('candidate-reopened-from-library')
+    evidence.append(f'PASS bookmark and excerpt both resumed on compact page {saved_page} after reflow; library reopen agreed.')
+    (out/'reflow-location.txt').write_text('\n'.join(evidence)+'\n',encoding='utf-8')
+    print(evidence[-1],flush=True)
+
+
 def run():
-    apk = 'baseline.apk' if sys.argv[1:]==['spread-lens-opening-check'] else 'reader.apk'
+    apk = 'baseline.apk' if sys.argv[1:] in (['spread-lens-opening-check'], ['reflow-location-check']) else 'reader.apk'
     print(adb('install','-r',apk).decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['reflow-location-check']:
+        try:reflow_location_check()
+        except BaseException:
+            (out/'reflow-location-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('reflow-location-failure')
+            raise
+        return
     if sys.argv[1:]==['spread-lens-opening-check']:
         try:spread_lens_opening_check()
         except BaseException:

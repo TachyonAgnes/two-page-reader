@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: spread-lens-opening
-            scenes: spread-lens-opening-check
-          - name: fold-paper
-            scenes: fold-paper-check
+          - name: reflow-location
+            scenes: reflow-location-check
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
