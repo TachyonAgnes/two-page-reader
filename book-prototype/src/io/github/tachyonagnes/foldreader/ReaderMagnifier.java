@@ -612,8 +612,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             if (sampleWidth != width || sampleHeight != height) { sampleWidth = width; sampleHeight = height; invalidate(); }
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
-            if (annotations.marking()) return annotations.input(event, getX() + event.getX(), getY() + event.getY(),
-                    new RectF(bookLeft, bookTop, bookLeft + bookWidth, bookTop + bookHeight), ui.dp(5));
+            if (annotations.marking()) {
+                if (source == null) return false;
+                RectF scope = new RectF(source.left, source.top, source.left + source.width, source.top + source.height);
+                boolean handled = annotations.input(event, getX() + event.getX(), getY() + event.getY(), scope, ui.dp(5));
+                if (handled) invalidateImage();
+                return handled;
+            }
             return positionMode != LensGeometry.FLOATING && touch.touch(event);
         }
         @Override public boolean performClick() { super.performClick(); return true; }
