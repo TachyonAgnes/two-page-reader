@@ -1,3 +1,4 @@
+import subprocess
 import time
 import traceback
 
@@ -151,6 +152,8 @@ def run():
     adb('shell', 'wm', 'size', '780x1460')
     adb('shell', 'wm', 'density', '260')
     stop_emulator_home()
+    adb('shell', 'mkdir', '-p', '/sdcard/Download')
+    print(adb('shell', 'ls', '-ld', '/sdcard/Download').decode(), flush=True)
     create_samples()
     adb('push', DISPLAY_PDF, '/sdcard/Download/'+DISPLAY_PDF)
     adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
@@ -238,8 +241,12 @@ def run():
 if __name__ == '__main__':
     try:
         run()
-    except BaseException:
-        (out/'external-open-check-failure.txt').write_text(traceback.format_exc(), encoding='utf8')
+    except BaseException as error:
+        detail = traceback.format_exc()
+        if isinstance(error, subprocess.CalledProcessError) and error.output:
+            detail += "\n" + error.output.decode("utf8", errors="replace")
+        (out/'external-open-check-failure.txt').write_text(detail, encoding='utf8')
+        print(detail, flush=True)
         try:
             snap('external-open-check-failure')
             (out/'window-on-failure.txt').write_text(str([n.attrib for n in tree()]), encoding='utf8')
