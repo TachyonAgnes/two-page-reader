@@ -118,7 +118,7 @@ def open_in_files(filename, file=None):
         nodes = tree()
         if matching(nodes, filename+'，第 ', True) is not None:
             return
-        candidate = matching(nodes, '双页阅读') or matching(nodes, 'Two Page Reader')
+        candidate = (matching(nodes, '双页阅读') or matching(nodes, 'Two-Page Reader') or matching(nodes, 'Two Page Reader'))
         if candidate is not None and candidate.get('package') != pkg:
             tap_node(candidate)
             nodes = tree()

@@ -19,7 +19,7 @@ def launch(fixture=None):
 def pick_app():
     for _ in range(10):
         nodes = tree()
-        choice = matching(nodes, '双页阅读') or matching(nodes, 'Two Page Reader')
+        choice = (matching(nodes, '双页阅读') or matching(nodes, 'Two-Page Reader') or matching(nodes, 'Two Page Reader'))
         if choice is not None:
             from capture import tap_node
             tap_node(choice)
