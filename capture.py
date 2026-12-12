@@ -61,8 +61,17 @@ def toggle_field(value,pattern):
     find(pattern,True)
 
 def back(): adb('shell','input','keyevent','BACK');time.sleep(.6)
+def stop_emulator_home():
+    resolved=adb('shell','cmd','package','resolve-activity','--brief','-a','android.intent.action.MAIN','-c','android.intent.category.HOME').decode(errors='replace')
+    package=resolved.strip().splitlines()[-1].split('/')[0] if resolved.strip() else ''
+    for home in {'com.google.android.apps.nexuslauncher','com.android.launcher3',package}:
+        if home in ('com.google.android.apps.nexuslauncher','com.android.launcher3'):
+            adb('shell','am','force-stop',home)
 def wait_ready():
-    for _ in range(20):
+    for attempt in range(20):
+        if attempt in (4,10):
+            # Recover emulator-only home ANRs whose dialog is absent from a stale UI dump.
+            stop_emulator_home()
         nodes=tree()
         # A cold CI emulator can show a launcher ANR on top of a healthy reader.
         if matching(nodes, "Pixel Launcher isn't responding"):
@@ -80,8 +89,9 @@ def fresh(size='1240x1124'):
     adb('shell','wm','size',size)
     adb('shell','wm','density','260')
     adb('shell','pm','clear',pkg)
-    adb('shell','am','start','-n',activity,'--ez','open_demo','true')
-    time.sleep(4);wait_ready()
+    adb('shell','am','start','-W','-n',activity,'--ez','open_demo','true')
+    stop_emulator_home()
+    time.sleep(3);wait_ready()
 def menu():
     if not exists('书签'): center()
     find('书签')
