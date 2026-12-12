@@ -735,6 +735,62 @@ def fold_resume_check():
     (out/'fold-resume.txt').write_text('PASS old right-to-page-2 regression, upgrade and right-to-page-3, persisted reopening, backward turn focus, and left-to-page-2',encoding='utf-8')
     print('PASS folding and reopening the focused page',flush=True)
 
+
+def fold_paper_check():
+    narrow,wide='780x1460','1240x1320'
+    adb('shell','wm','size',narrow)
+    adb('shell','pm','clear',pkg)
+    open_demo_from_library('2')
+    evidence=[]
+
+    def verify_target(label, top_dock=False):
+        for _ in range(5):
+            nodes=tree()
+            marker=matching(nodes,'放大区域，按住',True)
+            display=matching(nodes,'固定放大区，显示书页',True)
+            if not marker or not display:
+                time.sleep(.5)
+                continue
+            l,t,r,b=bounds(marker)
+            display_bounds=bounds(display)
+            dl,dt,dr,db=display_bounds
+            # On this fixture, compact page 3 occupies about x=200–581.
+            # Allow a few pixels for render rounding and the marker's touch area.
+            contained=0 <= t < b <= dt+3 if not top_dock else db-3 <= t < b <= 1460
+            if 190 <= l < r <= 590 and r-l >= 340 and contained and dl==0 and dr==780:
+                evidence.append(f'{label}: page=3 marker={(l,t,r,b)} display={display_bounds}')
+                snap(label)
+                return display_bounds
+            time.sleep(.5)
+        raise AssertionError(f'{label}: expected full-width display and target within page 3, marker {(l,t,r,b)}, display {display_bounds}')
+
+    def show_fold():
+        resize_for_reading(wide,'2–3')
+        fixed_reading_lens();aim_at_leaf(False)
+        nudge_reading_ball(True);await_marker_side(True)
+        resize_for_reading(narrow,'3')
+        verify_target('fold-paper-bottom')
+    if not record('fold-resume',lambda:None,show_fold):
+        raise AssertionError('Folded magnifier containment check failed')
+
+    l,t,r,b=bounds(find('固定放大区，显示书页',True))
+    x,y=(l+r)//2,(t+b)//2
+    swipe(x,y,x+280,y,700)
+    await_book_pages('3')
+    verify_target('fold-paper-dragged')
+    l,t,r,b=bounds(find('阅读圆柄',True))
+    x,y=(l+r)//2,(t+b)//2
+    dy=95 if y+100<1460 else -95
+    swipe(x,y,x-50,y+dy,1000)
+    await_book_pages('3')
+    verify_target('fold-paper-controller')
+    tap('放大镜模式',True);tap('顶部固定')
+    await_book_pages('3')
+    verify_target('fold-paper-top',top_dock=True)
+    (out/'fold-paper.txt').write_text('\n'.join(evidence)+'\n',encoding='utf-8')
+    print('PASS compact reading target after folding, direct drag, controller movement and changing the dock',flush=True)
+
+
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
@@ -742,6 +798,13 @@ def run():
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['fold-paper-check']:
+        try:fold_paper_check()
+        except BaseException:
+            (out/'fold-paper-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('fold-paper-failure')
+            raise
+        return
     if sys.argv[1:]==['fold-resume-check']:
         try:fold_resume_check()
         except BaseException:

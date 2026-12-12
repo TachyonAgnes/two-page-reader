@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: fold-resume
-            scenes: fold-resume-check
+          - name: fold-paper
+            scenes: fold-paper-check
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
