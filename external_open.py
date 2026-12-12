@@ -1,0 +1,209 @@
+import time
+import traceback
+from pathlib import Path
+
+from capture import (activity, adb, await_book_pages, back, bounds, center, create_samples,
+                     find, label, matching, out, pick_file, pkg, record, screen_size,
+                     snap, stop_emulator_home, swipe, tap, tap_node, tree, wait_ready)
+
+VIEW = 'android.intent.action.VIEW'
+DEFAULT = 'android.intent.category.DEFAULT'
+DISPLAY_PDF = 'tinted-scan.pdf'
+DISPLAY_EPUB = 'sample-book.epub'
+CONTENT = 'content://com.android.providers.downloads.documents/document/reader-fixture'
+TYPES = ('application/pdf', 'application/epub+zip', 'application/x-epub+zip', 'text/plain',
+         'text/markdown', 'text/x-markdown', 'text/x-web-markdown', 'application/x-markdown')
+
+
+def has_handler(mime, data=CONTENT):
+    result = adb('shell', 'cmd', 'package', 'query-activities', '--brief', '-p', pkg,
+                 '-a', VIEW, '-c', DEFAULT, '-d', data, '-t', mime).decode()
+    return '/io.github.tachyonagnes.foldreader.OpenBook' in result
+
+
+def await_item(text, partial=False, attempts=10):
+    for _ in range(attempts):
+        nodes = tree()
+        node = matching(nodes, text, partial)
+        if node is not None:
+            return node
+        time.sleep(.5)
+    raise AssertionError(f'Missing {text}: '+repr([(label(n), n.get('content-desc')) for n in nodes if label(n) or n.get('content-desc')]))
+
+
+def show_shelf():
+    stop_emulator_home()
+    adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c',
+        'android.intent.category.LAUNCHER', '-n', activity)
+    await_item('添加')
+
+
+def launch_files():
+    result = adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW_DOWNLOADS').decode()
+    if 'Error:' in result or 'unable to resolve' in result:
+        print(result, flush=True)
+        result = adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN',
+                     '-c', 'android.intent.category.APP_FILES').decode()
+    if 'Error:' in result or 'unable to resolve' in result:
+        for component in ('com.google.android.documentsui/com.android.documentsui.files.FilesActivity',
+                          'com.google.android.documentsui/.files.FilesActivity',
+                          'com.android.documentsui/.files.FilesActivity'):
+            result = adb('shell', 'am', 'start', '-W', '-n', component).decode()
+            if 'Error:' not in result and 'Exception' not in result:
+                break
+    print(result, flush=True)
+    time.sleep(1)
+
+
+def pick_in_files(filename):
+    launch_files()
+    for _ in range(6):
+        nodes = tree()
+        file = matching(nodes, filename, True)
+        if file is not None:
+            return file
+        # Recent files and Downloads can both appear in Files. Use Downloads for stable source URIs.
+        drawer = next((n for value in ('Show roots', 'Show navigation drawer', 'Open navigation drawer')
+                       if (n := matching(nodes, value, True)) is not None), None)
+        downloads = matching(nodes, 'Downloads')
+        if downloads is not None and ('roots' in downloads.get('resource-id', '') or drawer is None):
+            tap_node(downloads)
+        elif drawer is not None:
+            tap_node(drawer)
+            nodes = tree()
+            downloads = matching(nodes, 'Downloads')
+            if downloads is not None:
+                tap_node(downloads)
+        time.sleep(1)
+    return await_item(filename, True)
+
+
+def open_in_files(filename, file=None):
+    tap_node(file if file is not None else pick_in_files(filename))
+    for _ in range(12):
+        nodes = tree()
+        if matching(nodes, filename+'，第 ', True) is not None:
+            return
+        candidate = matching(nodes, '双页阅读') or matching(nodes, 'Two Page Reader')
+        if candidate is not None and candidate.get('package') != pkg:
+            tap_node(candidate)
+            nodes = tree()
+            just_once = next((n for value in ('Just once', 'JUST ONCE', '仅此一次')
+                              if (n := matching(nodes, value)) is not None), None)
+            if just_once is not None:
+                tap_node(just_once)
+        if matching(nodes, '本未能添加', True) is not None:
+            raise AssertionError('Files did not grant access to '+filename)
+        time.sleep(.5)
+    await_item(filename+'，第 ', True)
+
+
+def assert_book(filename, pages):
+    await_book_pages(pages)
+    find(f'{filename}，第 {pages} 页。', True)
+
+
+def first_turn():
+    w, h = screen_size()
+    swipe(int(w*.81), h//2, int(w*.15), h//2, 620)
+
+
+def shelf_count(title, expected):
+    nodes = tree()
+    actual = len([n for n in nodes if label(n) == title and n.get('package') == pkg])
+    assert actual == expected, f'Expected {expected} result for {title}, got {actual}'
+
+
+def run():
+    adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0')
+    adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
+    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+    adb('shell', 'settings', 'put', 'system', 'show_touches', '1')
+    adb('shell', 'wm', 'size', '780x1460')
+    adb('shell', 'wm', 'density', '260')
+    stop_emulator_home()
+    create_samples()
+    adb('push', DISPLAY_PDF, '/sdcard/Download/'+DISPLAY_PDF)
+    adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
+        '-d', 'file:///sdcard/Download/'+DISPLAY_PDF)
+    digest_before = adb('shell', 'sha256sum', '/sdcard/Download/'+DISPLAY_PDF)
+
+    print(adb('install', '-r', 'baseline.apk').decode(), flush=True)
+    assert not has_handler('application/pdf'), 'Baseline already resolves a PDF open'
+    print('Baseline has no external PDF handler. Saving page 2 using the in-app picker.', flush=True)
+    show_shelf()
+    pick_file(DISPLAY_PDF)
+    tap(DISPLAY_PDF)
+    assert_book(DISPLAY_PDF, '1')
+    first_turn()
+    assert_book(DISPLAY_PDF, '2')
+    snap('previous-version-page-2')
+    back()
+    await_item('添加')
+    print(adb('install', '-r', 'candidate.apk').decode(), flush=True)
+    for mime in TYPES:
+        assert has_handler(mime), f'Android cannot resolve {mime}'
+    assert not has_handler('image/png'), 'Unrelated MIME type is registered'
+    assert not has_handler('application/pdf', 'file:///sdcard/Download/tinted-scan.pdf'), 'File URLs must not be advertised'
+
+    file_to_open = []
+    def prepare_recording():
+        file_to_open.append(pick_in_files(DISPLAY_PDF))
+    def resume_pdf():
+        open_in_files(DISPLAY_PDF, file_to_open[0])
+        assert_book(DISPLAY_PDF, '2')
+        snap('system-open-resume')
+        first_turn()
+        assert_book(DISPLAY_PDF, '3')
+        # Show the real title and page number at the end of the recording.
+        center()
+        find('书签')
+        snap('system-open-progress')
+
+    if not record('external-open', prepare_recording, resume_pdf, size='390x730'):
+        raise AssertionError('Files did not open the saved PDF directly on page 2')
+    back()  # Close tools.
+    back()  # Return to the shelf.
+    await_item('添加')
+    shelf_count(DISPLAY_PDF, 1)
+    adb('shell', 'am', 'force-stop', pkg)
+    open_in_files(DISPLAY_PDF)
+    assert_book(DISPLAY_PDF, '3')
+    back()
+    await_item('添加')
+    shelf_count(DISPLAY_PDF, 1)
+    adb('shell', 'wm', 'size', '1240x1320')
+    open_in_files(DISPLAY_EPUB)
+    wait_ready()
+    find(DISPLAY_EPUB+'，第 ', True)
+    snap('expanded-epub-view')
+    back()
+    await_item('添加')
+    shelf_count(DISPLAY_PDF, 1)
+    shelf_count(DISPLAY_EPUB, 1)
+    adb('shell', 'am', 'force-stop', pkg)
+    show_shelf()
+    tap(DISPLAY_EPUB)
+    wait_ready()
+    find(DISPLAY_EPUB+'，第 ', True)
+    snap('epub-reopen-from-shelf')
+    assert digest_before == adb('shell', 'sha256sum', '/sdcard/Download/'+DISPLAY_PDF), 'Source PDF changed'
+    result = ('PASS all supported VIEW MIME types; unrelated types and file: URLs excluded.\\n'
+              'PASS Android Files opened the PDF at page 2 after upgrading, then page 3 after force stop. No duplicates.\\n'
+              'PASS Android Files opened an EPUB in the expanded window. The shelf reopened it after force stop.\\n'
+              'PASS source PDF digest remained unchanged.\\n')
+    (out/'external-open-check.txt').write_text(result, encoding='utf8')
+    print(result, flush=True)
+
+
+if __name__ == '__main__':
+    try:
+        run()
+    except BaseException:
+        (out/'external-open-check-failure.txt').write_text(traceback.format_exc(), encoding='utf8')
+        try:
+            snap('external-open-check-failure')
+            (out/'window-on-failure.txt').write_text(str([n.attrib for n in tree()]), encoding='utf8')
+        except Exception:
+            pass
+        raise

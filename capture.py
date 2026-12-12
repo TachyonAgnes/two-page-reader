@@ -112,13 +112,13 @@ def seek(index=0,fraction=.7):
     if len(items)<=index: raise AssertionError('Missing slider '+str(index))
     l,t,r,b=map(int,re.findall(r'-?\d+',items[index].get('bounds')))
     y=(t+b)//2;swipe(int(l+(r-l)*.35),y,int(l+(r-l)*fraction),y,600)
-def record(name,prepare,action):
+def record(name,prepare,action,size='620x562'):
     print('START',name,flush=True)
     proc=None;ok=False
     try:
         prepare()
         remote='/sdcard/'+name+'.mp4'
-        proc=subprocess.Popen(['adb','shell','screenrecord','--size','620x562','--bit-rate','1800000','--time-limit','180',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        proc=subprocess.Popen(['adb','shell','screenrecord','--size',size,'--bit-rate','1800000','--time-limit','180',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         time.sleep(1)
         action();time.sleep(1.2);ok=True
     except BaseException:

@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: excerpt-target
-            scenes: excerpt-target-check
+          - name: external-open
+            scenes: external_open.py
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -31,7 +31,7 @@ jobs:
           disable-animations: false
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 capture.py ${{ matrix.scenes }}
+          script: python3 ${{ matrix.scenes }}
       - name: Upload result
         if: always()
         uses: actions/upload-artifact@v4
