@@ -12,12 +12,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: top
-            scenes: readme.py top
-          - name: bottom
-            scenes: readme.py bottom
-          - name: extras
-            scenes: readme.py extras
+          - name: reading
+            scenes: readme.py reading
+          - name: type
+            scenes: readme.py type
+          - name: pdf
+            scenes: readme.py pdf
+          - name: filters
+            scenes: readme.py filters
+          - name: shelf
+            scenes: readme.py shelf
+          - name: notes
+            scenes: readme.py notes
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
