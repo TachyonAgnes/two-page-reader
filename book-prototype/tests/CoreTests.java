@@ -571,9 +571,23 @@ public final class CoreTests {
         pixels[100 * w + 1] = 0xfffafafa; // Faint edge annotation.
         PageLayout.Bounds notes = PageLayout.detect(pixels, w, h);
         near(0, notes.left); near(.995f, notes.bottom);
-        java.util.Arrays.fill(pixels, 0xfff4eedc); // Yellow/scanned paper: conservative full-page fallback.
+        java.util.Arrays.fill(pixels, 0xfff4eedc); // A blank tinted page keeps its original bounds.
         PageLayout.Bounds tinted = PageLayout.detect(pixels, w, h);
         near(0, tinted.top); near(1, tinted.right);
+        for (int paper : new int[] {0xffc8c6c2, 0xffe0d1ad}) {
+            java.util.Arrays.fill(pixels, paper);
+            pixels[1] = paper + 2; // Small in-range variation in the paper sample.
+            for (int y = 40; y < 160; y++) for (int x = 20; x < 80; x++) pixels[y * w + x] = 0xff202020;
+            PageLayout.Bounds cropped = PageLayout.detect(pixels, w, h);
+            near(text.left, cropped.left); near(text.top, cropped.top); near(text.right, cropped.right); near(text.bottom, cropped.bottom);
+            pixels[195 * w + 50] = paper - 5; // A faint darker footnote still counts.
+            pixels[100 * w + 1] = paper + 5; // A lighter mark can also be content on a scan.
+            PageLayout.Bounds marked = PageLayout.detect(pixels, w, h);
+            near(0, marked.left); near(.995f, marked.bottom);
+            pixels[0] = 0xff665a42; // Inconsistent corners keep the conservative fallback.
+            PageLayout.Bounds varying = PageLayout.detect(pixels, w, h);
+            near(0, varying.top); near(1, varying.right);
+        }
         java.util.Arrays.fill(pixels, 0xffffffff); pixels[100 * w + 50] = 0xff222222;
         PageLayout.Bounds sparse = PageLayout.detect(pixels, w, h);
         near(.3f, sparse.left); near(.7f, sparse.right); // Do not enlarge a tiny mark to fill the screen.
@@ -634,6 +648,11 @@ public final class CoreTests {
         pixels[0] = 0xff111111; pixels[pixels.length - 1] = 0xffeeeeee;
         PageLayout.Bounds edge = PageLayout.detect(pixels, w, h);
         near(0, edge.left); near(0, edge.top); near(1, edge.right); near(1, edge.bottom);
+        java.util.Arrays.fill(pixels, 0xffffffff);
+        pixels[0] = 0xfffafafa; // A faint mark in a white corner must not be learned as paper color.
+        pixels[100 * w + 50] = 0xff202020;
+        PageLayout.Bounds faintCorner = PageLayout.detect(pixels, w, h);
+        near(0, faintCorner.left); near(0, faintCorner.top);
         // The selected content must fit both screen orientations and extreme custom aspect ratios.
         for (int[] viewport : new int[][] {{900, 2400}, {1200, 1800}, {1200, 300}, {300, 1800}}) {
             float[] fit = PageLayout.fit(1000, 1400, cut, viewport[0], viewport[1]);

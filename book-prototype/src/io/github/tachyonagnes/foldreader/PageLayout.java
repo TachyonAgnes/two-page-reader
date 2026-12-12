@@ -52,11 +52,14 @@ public final class PageLayout {
     public static String orientationKey(int width, int height) { return width > height ? "landscape" : "portrait"; }
     public static Bounds detect(int[] pixels, int width, int height) {
         if (width < 1 || height < 1 || pixels.length != width * height) throw new IllegalArgumentException("Invalid image");
+        PaperRange paper = uniformPaper(pixels, width, height);
         int l = width, t = height, r = -1, b = -1;
         for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
             int color = pixels[y * width + x];
+            int red = (color >>> 16) & 255, green = (color >>> 8) & 255, blue = color & 255;
             // Do not discard isolated marks: they may be punctuation, annotations or a page number.
-            if (((color >> 16) & 255) < 252 || ((color >> 8) & 255) < 252 || (color & 255) < 252) {
+            boolean background = paper == null ? red >= 252 && green >= 252 && blue >= 252 : paper.contains(red, green, blue);
+            if (!background) {
                 l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
             }
         }
@@ -67,6 +70,40 @@ public final class PageLayout {
                 Math.min(.3f, Math.max(0, t / (float) height - py)),
                 Math.max(.7f, Math.min(1, (r + 1f) / width + px)),
                 Math.max(.7f, Math.min(1, (b + 1f) / height + py)));
+    }
+    /** Use a colored paper range only when light samples from all four corners agree. */
+    private static PaperRange uniformPaper(int[] pixels, int width, int height) {
+        PaperRange paper = new PaperRange();
+        for (int corner = 0; corner < 4; corner++) for (int y = 0; y < 5; y++) for (int x = 0; x < 5; x++) {
+            int offsetX = (int)((long)(width - 1) * x / 100), offsetY = (int)((long)(height - 1) * y / 100);
+            int px = (corner & 1) == 0 ? offsetX : width - 1 - offsetX;
+            int py = (corner & 2) == 0 ? offsetY : height - 1 - offsetY;
+            paper.sample(pixels[py * width + px]);
+        }
+        return paper.isLightAndUniformTint() ? paper : null;
+    }
+    private static final class PaperRange {
+        private final int[] low = {255, 255, 255}, high = {0, 0, 0};
+        void sample(int color) {
+            for (int channel = 0; channel < 3; channel++) {
+                int value = (color >>> (16 - 8 * channel)) & 255;
+                low[channel] = Math.min(low[channel], value);
+                high[channel] = Math.max(high[channel], value);
+            }
+        }
+        boolean isLightAndUniformTint() {
+            boolean tinted = false;
+            for (int channel = 0; channel < 3; channel++) {
+                if (low[channel] < 144 || high[channel] - low[channel] > 6) return false;
+                tinted |= high[channel] < 252;
+            }
+            return tinted;
+        }
+        boolean contains(int red, int green, int blue) {
+            // Allow one level of raster rounding in either direction. Lighter marks also count as content.
+            return red >= low[0] - 1 && red <= high[0] + 1 && green >= low[1] - 1 && green <= high[1] + 1 &&
+                    blue >= low[2] - 1 && blue <= high[2] + 1;
+        }
     }
     public static float[] leaf(float viewportWidth, float viewportHeight, boolean single, float customRatio) {
         float maxWidth = Math.max(1, viewportWidth) / (single ? 1 : 2), maxHeight = Math.max(1, viewportHeight);
