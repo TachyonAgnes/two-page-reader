@@ -12,16 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: crop
-            scenes: crop page-ratio
-          - name: lens
-            scenes: pinch-zoom side-dock
-          - name: settings
-            scenes: single-turn exact-jump reading-settings
-          - name: documents
-            scenes: library-actions text-and-progress folder-import
-          - name: export
-            scenes: excerpts-export
+          - name: documentation
+            scenes: crop scrub-return
+          - name: upgrade
+            scenes: upgrade-smoke
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

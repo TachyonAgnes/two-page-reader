@@ -172,24 +172,23 @@ def comfort_scene():
     seek(0,.35)
     swipe(1020,900,1020,400,650)
     if exists('翻页音效'):tap('翻页音效')
-def crop_scene():
+def open_crop():
     show_pdf()
-    for _ in range(3):
-        tap('裁边与页面比例')
-        if exists('手动裁边'):break
-    find('裁边与比例')
-    tap('保留原页')
-    tap('自动裁边')
-    tap('手动裁边')
+    for _ in range(8):
+        nodes=tree()
+        if matching(nodes,'手动裁边') is not None: return
+        trigger=matching(nodes,'裁边与页面比例')
+        if trigger is not None:tap_node(trigger)
+        time.sleep(.65)
+    find('手动裁边')
+def crop_scene():
+    open_crop(); tap('保留原页'); tap('自动裁边'); tap('手动裁边')
     tap('奇偶页左右裁边镜像');tap('奇偶页左右裁边镜像')
-    seek(0,.22)
+    find('偶数页（镜像）',True);seek(0,.22)
     tap('应用');wait_ready()
 def crop_ratio_scene():
-    show_pdf()
-    for _ in range(3):
-        tap('裁边与页面比例')
-        if exists('手动裁边'):break
-    n=reveal('跟随屏幕比例');tap_node(n)
+    open_crop()
+    tap_node(reveal('跟随屏幕比例'))
     n=reveal('自定义 · 宽')
     for e in tree():
         if e.get('class')=='android.widget.EditText' and e.get('content-desc')=='自定义 · 宽':
@@ -199,8 +198,19 @@ def crop_ratio_scene():
     adb('shell','input','keyevent','KEYCODE_MOVE_END')
     for _ in range(9): adb('shell','input','keyevent','KEYCODE_DEL')
     adb('shell','input','text','0.7')
-    back()
-    tap('应用'); wait_ready()
+    back();tap('应用');wait_ready()
+def scrub_return_scene():
+    menu()
+    slider=find('拖动选择页码',True)
+    l,t,r,b=bounds(slider); y=(t+b)//2
+    start=round(l+(r-l)*.16); target=round(l+(r-l)*.83)
+    # Keep the target held long enough for the Android PDF preview to render.
+    adb('shell',f'input motionevent DOWN {start} {y}; input motionevent MOVE {target} {y}; sleep 2; input motionevent UP {target} {y}')
+    nodes=tree()
+    button=matching(nodes,'回到本次连续跳转前的第 2 页')
+    if button is None:button=matching(nodes,'回到第 2 页')
+    if button is None:raise AssertionError('Return to page 2 missing after scrub')
+    tap_node(button);wait_ready();find('第 2–3 页。双击',True)
 def scan_scene():
     show_pdf();tap('扫描内容比例修正');seek(0,.28);tap('应用');time.sleep(1)
 def header_scene():
@@ -325,12 +335,43 @@ def folder_scene():
     tap('Reader samples');tap('Use this folder',True)
     tap('Allow',True)
     find('Reader samples',True)
+def upgrade_smoke():
+    fresh()
+    before=find('第 2–3 页。双击',True)
+    menu();tap('书签');tap('保存第 3 页');tap('关闭');close_menu()
+    adb('install','-r','candidate.apk')
+    adb('shell','am','start','-n',activity,'--ez','open_demo','true')
+    time.sleep(3);wait_ready()
+    find('第 2–3 页。双击',True)
+    swipe(1110,590,260,590,1000);wait_ready()
+    find('第 4–5 页。双击',True)
+    swipe(180,590,980,590,950);wait_ready()
+    find('第 2–3 页。双击',True)
+    show_pdf();tap('扫描滤镜');tap('灰度增强');seek(0,.75);tap('应用');wait_ready()
+    adb('shell','wm','size','780x1460');wait_ready()
+    find('第 2 页。双击',True)
+    adb('shell','wm','size','1240x1124');wait_ready()
+    find('第 2–3 页。双击',True)
+    menu();tap('书签');tap('回到第 3 页');wait_ready()
+    find('第 2–3 页。双击',True)
+    open_lens()
+    find('浮动放大镜',True)
+    (out/'reuse-smoke.png').write_bytes(adb('exec-out','screencap','-p'))
+    (out/'reuse-smoke.txt').write_text('PASS in-place upgrade, forward/back, scan filter, fold-size changes, bookmark, and magnifier',encoding='utf8')
+    print('PASS reused reader flow',flush=True)
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['upgrade-smoke']:
+        try:upgrade_smoke()
+        except BaseException:
+            (out/'upgrade-failure.txt').write_text(traceback.format_exc(),encoding='utf8')
+            (out/'upgrade-failure.png').write_bytes(adb('exec-out','screencap','-p'))
+            raise
+        return
     create_samples()
     scenes=[
       ('language',fresh,language_scene),('turn',fresh,turn_scene),
@@ -343,7 +384,7 @@ def run():
       ('header-footer',fresh,header_scene),('scan-filter',fresh,filter_scene),
       ('filter-presets',fresh,global_filters_scene),('annotations',fresh,annotation_scene),
       ('library',fresh,library_scene),('markdown',fresh,markdown_scene),('epub',fresh,epub_scene),
-      ('page-ratio',fresh,crop_ratio_scene),('single-turn',fresh,single_turn_scene),
+      ('scrub-return',fresh,scrub_return_scene),('page-ratio',fresh,crop_ratio_scene),('single-turn',fresh,single_turn_scene),
       ('exact-jump',fresh,exact_jump_scene),('reading-settings',fresh,extra_comfort_scene),
       ('side-dock',fresh,side_dock_scene),('library-actions',fresh,book_actions_scene),
       ('excerpts-export',fresh,notes_export_scene),('text-and-progress',fresh,extra_reader_scene),
