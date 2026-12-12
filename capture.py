@@ -611,9 +611,9 @@ def column_check():
         tap('查看本书摘录');find('本书摘录');find('Column-check')
         stored='\n'.join(saved_quotes())
         (out/'column-updated.txt').write_text(repr(marker)+'\n'+stored,encoding='utf-8')
-        if selected not in stored or other in stored:
-            raise AssertionError('Stored excerpt escaped the marked source: '+repr(stored))
         snap('column-excerpts')
+        if other in stored or (selected+' '+selected) not in stored or (selected+selected) in stored:
+            raise AssertionError('Expected separated words from the selected column: '+repr(stored))
     if not record('column-scope',lambda:None,save_selection):
         raise AssertionError('Saving the clipped excerpt failed')
     tap('关闭')
@@ -629,9 +629,9 @@ def column_check():
     tap('保存');tap('查看本书摘录');find('本书摘录')
     quotes=saved_quotes()
     (out/'column-outside.txt').write_text('\n\n'.join(quotes),encoding='utf-8')
-    if len(quotes)!=2 or not any(other in q and selected not in q for q in quotes):
+    if len(quotes)!=2 or not any((other+' '+other) in q and selected not in q for q in quotes):
         raise AssertionError('Direct book selection did not save the other column: '+repr(quotes))
-    (out/'column-check.txt').write_text('PASS frame-clipped selection, saved quotation, book underlines and direct page selection outside the frame',encoding='utf-8')
+    (out/'column-check.txt').write_text('PASS saved word spacing, frame clipping, and direct book selection',encoding='utf-8')
     print('PASS scoped column annotation',flush=True)
 
 def run():
