@@ -52,8 +52,17 @@ def prepare():
     time.sleep(3)
     wait_ready()
     if sys.argv[1]=='columns':return
-    if not exists('第 2–3 页。双击',True):
+    for _ in range(3):
+        if exists('第 2–3 页。双击',True):break
         first_turn()
+        time.sleep(1.25)
+    if not exists('第 2–3 页。双击',True):
+        menu()
+        tap('跳页',True)
+        tap('目标页码')
+        adb('shell','input','text','2')
+        tap('前往')
+        time.sleep(6)
     await_book_pages('2–3')
     snap('spread')
 
@@ -85,10 +94,6 @@ def paper():
 
 def fold():
     paper()
-    shot('paper-turn',lambda:swipe(1070,934,110,860,1960))
-    await_book_pages('4–5')
-    swipe(93,772,1090,760,840)
-    await_book_pages('2–3')
     dock(True)
     setup_grip()
     def follow():
@@ -102,6 +107,10 @@ def fold():
         resize_for_reading('1200x1296','2–3')
         snap('reopen')
     shot('unfold',unfold)
+    if exists('关闭放大区'):tap('关闭放大区')
+    wait_ready()
+    shot('paper-turn',lambda:swipe(1070,934,110,860,1960))
+    await_book_pages('4–5')
 
 def columns():
     global grip
