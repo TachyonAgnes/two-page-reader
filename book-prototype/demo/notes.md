@@ -40,6 +40,10 @@ Open the magnifier and tap the pen. Drag over text in the enlarged view or on th
 
 <img src="copy-note.gif" width="476" alt="复制摘录 / Copy an excerpt">
 
+### 点「分享」，打开系统分享菜单 / Tap Share to open the Android share sheet
+
+<img src="share-chooser.gif" width="476" alt="点「分享」，打开系统分享菜单 / Tap Share to open the Android share sheet">
+
 ### 勾选要保留的摘录，导出 Markdown / Export selected excerpts and comments as Markdown
 
 <img src="export-notes.gif" width="476" alt="勾选要保留的摘录，导出 Markdown / Export selected excerpts and comments as Markdown">

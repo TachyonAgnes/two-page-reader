@@ -60,6 +60,10 @@ Tap the center of the screen for reading tools. Use the temporary return button 
 
 <img src="bookmark-return.gif" width="476" alt="在「书签」里点「回到第 N 页」 / Open Bookmarks and tap the saved page to return">
 
+### 在「移除书签」里选要移除的页码 / Remove a bookmark by page number
+
+<img src="bookmark-remove.gif" width="476" alt="在「移除书签」里选要移除的页码 / Remove a bookmark by page number">
+
 ### 文字书换了屏幕大小，也能用书签找回原文 / Revisit a bookmarked passage after the text reflows
 
 <img src="reflow-bookmark.gif" width="476" alt="文字书换了屏幕大小，也能用书签找回原文 / Revisit a bookmarked passage after the text reflows">
