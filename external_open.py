@@ -1,8 +1,10 @@
+from pathlib import Path
+from zipfile import ZipFile
 import subprocess
 import time
 import traceback
 
-from capture import (activity, adb, await_book_pages, back, bounds, center, create_samples,
+from capture import (activity, adb, await_book_pages, back, bounds, center,
                      find, label, matching, out, pkg, record, screen_size,
                      snap, stop_emulator_home, swipe, tap, tap_node, tree, wait_ready)
 
@@ -118,7 +120,8 @@ def open_in_files(filename, file=None):
         nodes = tree()
         if matching(nodes, filename+'，第 ', True) is not None:
             return
-        candidate = (matching(nodes, '双页阅读') or matching(nodes, 'Two-Page Reader') or matching(nodes, 'Two Page Reader'))
+        candidate = next((node for name in ('双页阅读', 'Two-Page Reader', 'Two Page Reader')
+                          if (node := matching(nodes, name)) is not None), None)
         if candidate is not None and candidate.get('package') != pkg:
             tap_node(candidate)
             nodes = tree()
@@ -148,6 +151,27 @@ def shelf_count(title, expected):
     assert actual == expected, f'Expected {expected} result for {title}, got {actual}'
 
 
+def stage_documents():
+    with ZipFile('fixture.apk') as fixture:
+        Path(DISPLAY_EPUB).write_bytes(fixture.read('assets/Sample book.epub'))
+    for filename in (DISPLAY_PDF, DISPLAY_EPUB):
+        download = '/sdcard/Download/'+filename
+        staged = '/data/local/tmp/'+filename
+        adb('push', filename, staged)
+        for attempt in range(8):
+            adb('shell', 'mkdir', '-p', '/sdcard/Download')
+            try:
+                adb('shell', 'cp', staged, download)
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 7:
+                    raise
+                time.sleep(2)
+        adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
+            '-d', 'file://'+download)
+    return adb('shell', 'sha256sum', '/sdcard/Download/'+DISPLAY_PDF)
+
+
 def run():
     adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0')
     adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
@@ -156,14 +180,6 @@ def run():
     adb('shell', 'wm', 'size', '780x1460')
     adb('shell', 'wm', 'density', '260')
     stop_emulator_home()
-    adb('shell', 'mkdir', '-p', '/sdcard/Download')
-    print(adb('shell', 'ls', '-ld', '/sdcard/Download').decode(), flush=True)
-    create_samples()
-    adb('push', DISPLAY_PDF, '/sdcard/Download/'+DISPLAY_PDF)
-    adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
-        '-d', 'file:///sdcard/Download/'+DISPLAY_PDF)
-    digest_before = adb('shell', 'sha256sum', '/sdcard/Download/'+DISPLAY_PDF)
-
     print(adb('install', '-r', 'baseline.apk').decode(), flush=True)
     assert not has_handler('application/pdf'), 'Baseline already resolves a PDF open'
     print('Baseline has no external PDF handler. Saving page 3 of the existing sample before upgrade.', flush=True)
@@ -183,6 +199,7 @@ def run():
     assert not has_handler('image/png'), 'Unrelated MIME type is registered'
     assert not has_handler('application/pdf', 'file:///sdcard/Download/tinted-scan.pdf'), 'File URLs must not be advertised'
 
+    digest_before = stage_documents()
     print('Opening the downloaded PDF for the first time from Files.', flush=True)
     open_in_files(DISPLAY_PDF)
     assert_book(DISPLAY_PDF, '1')
