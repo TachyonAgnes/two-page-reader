@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.76 resuming at the source text after a bookmark or excerpt (2026-12-12)
+
+On an Android 15 emulator, imported a plain-text fixture with numbered lines, saved a bookmark and an excerpt from page 4 in a 780 × 1460 window, and followed each target in a 1240 × 1320 window. Both targets mapped to page 4 in the expanded spread. Returning to the compact window on v0.1.75 resumed page 3 at line 061 for both targets. The in-place upgrade resumed page 4 at line 091. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48925382224) · [Demonstration](demo/reflow-bookmark.gif)
+
+Opened the sample PDF from the library and then reopened the text book. It resumed on page 4. Host checks passed for page navigation and jump history, text pagination, Markdown and EPUB parsing, reflow sessions, preview layout and library persistence.
+
 ## v0.1.75 opening the fixed magnifier on the current page (2026-12-12)
 
 On an Android 15 emulator at 1240 × 1320, opened the sample PDF on pages 2–3 and switched from the untouched floating magnifier to the bottom dock. In v0.1.74 the marker spanned x=310–930 across the spine at x=620. After upgrading in place, it opened on page 2 at x=0–620 from both the saved mode and the floating magnifier. Resizing kept the source on page 2. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48923334742) · [Demonstration](demo/fixed-lens.gif)

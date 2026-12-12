@@ -6,7 +6,7 @@
 
 A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
 
-[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.75-prototype/fold-reader-v0.1.75-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.75-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
+[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.76-prototype/fold-reader-v0.1.76-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.76-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
 
 仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
 
@@ -30,7 +30,7 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 | 跟随系统或锁定横竖屏 | Follow system orientation or lock it | [GIF](book-prototype/demo/orientation.gif) |
 | 拖动进度条、看预览并返回原页 | Scrub with page previews and return to the starting page | [GIF](book-prototype/demo/scrub-return.gif) |
 | 按页码或百分比跳转 | Jump to a page number or percentage | [页码 / Page](book-prototype/demo/exact-jump.gif) · [百分比 / Percent](book-prototype/demo/jump.gif) |
-| 保存书签并回到该页 | Save and return to a bookmark | [GIF](book-prototype/demo/bookmarks.gif) |
+| 保存书签并回到原文 | Save and return to a bookmark | [PDF](book-prototype/demo/bookmarks.gif) · [文字书折叠续读 / Text across fold](book-prototype/demo/reflow-bookmark.gif) |
 | 音量键翻页和阅读亮度 | Use volume keys to turn pages and set reading brightness | [GIF](book-prototype/demo/comfort.gif) |
 | 翻页灵敏度、音效和震动频率 | Adjust turn sensitivity, sound and haptic frequency | [GIF](book-prototype/demo/reading-settings.gif) |
 | 拖动和调整悬浮放大镜 | Move and resize the floating magnifier | [GIF](book-prototype/demo/floating-lens.gif) |
