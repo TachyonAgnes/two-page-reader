@@ -917,7 +917,7 @@ def reflow_location_check():
             nodes=tree()
             loading=any(any(message in label(n) for message in ('正在准备书页','正在打开书籍','正在跳转')) for n in nodes)
             for n in nodes:
-                match=re.match(r'第 (\d+)(?:–(\d+))? 页。双击',n.get('content-desc',''))
+                match=re.search(r'第 (\d+)(?:–(\d+))? 页。双击',n.get('content-desc',''))
                 if match:
                     shown=tuple(int(value) for value in match.groups() if value)
                     seen.append(shown)
@@ -925,7 +925,8 @@ def reflow_location_check():
                         time.sleep(.5)
                         return shown
             time.sleep(.5)
-        raise AssertionError(f'Page {target} did not become ready, saw {seen!r}')
+        labels=[(label(n),n.get('content-desc')) for n in nodes if label(n) or n.get('content-desc')]
+        raise AssertionError(f'Page {target} did not become ready, saw {seen!r}, nodes={labels!r}')
 
     def resize(size):
         adb('shell','wm','size',size)
