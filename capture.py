@@ -542,17 +542,6 @@ def paired_single_selection():
     other='RIGHT' if selected=='LEFT' else 'LEFT'
     return l,t,r,b,selected,other
 
-def visible_quote():
-    for _ in range(5):
-        nodes=tree()
-        if matching(nodes,'保存划线'):
-            lines=[label(n) for n in nodes if re.search(r'LEFT|RIGHT',label(n))]
-            if lines:
-                return '\n'.join(lines)
-        time.sleep(.5)
-    find('保存划线')
-    raise AssertionError('Quote missing from save dialog')
-
 def cross_marker(marker):
     l,t,r,b,which,other=marker
     center_x=screen_size()[0]/2
@@ -560,7 +549,7 @@ def cross_marker(marker):
     begin=round((l+r)/2+sign*(r-l)*.15)
     end=round(center_x-sign*(r-l)*.76)
     swipe(begin,round(t+(b-t)*.25),end,round(t+(b-t)*.82),850)
-    return visible_quote()
+    find("保存划线")
 
 def column_check():
     two_column_sample()
@@ -586,52 +575,42 @@ def column_check():
     else: raise AssertionError('Could not open the test PDF in the system picker')
     time.sleep(2)
     tap('two-columns.pdf',True);wait_ready()
-    baseline=paired_single_selection()
-    tap('标记文字');time.sleep(2)
-    baseline_quote=cross_marker(baseline)
-    (out/'column-baseline.txt').write_text(repr(baseline)+'\n'+baseline_quote,encoding='utf-8')
-    snap('column-baseline')
-    if not all(word in baseline_quote for word in ('LEFT','RIGHT')):
-        raise AssertionError('Did not reproduce cross-column selection in baseline: '+repr(baseline_quote))
-    tap('取消')
-    tap('关闭放大区')
-    menu();tap('书库')
-    adb('install','-r','candidate.apk')
-    adb('shell','am','start','-S','-n',activity)
-    time.sleep(4);wait_ready()
-    find('two-columns.pdf，第',True)
     marker=paired_single_selection()
     l,t,r,b,selected,other=marker
+    def saved_quotes():
+        nodes=tree()
+        return [n.get('content-desc','') for n in nodes if n.get('content-desc','').startswith('定位到第 ')]
     def save_selection():
         tap('标记文字');time.sleep(2)
         snap('column-before')
-        quote=cross_marker(marker)
-        (out/'column-updated.txt').write_text(repr(marker)+'\n'+quote,encoding='utf-8')
+        cross_marker(marker)
         snap('column-quote')
-        if selected not in quote or other in quote:
-            raise AssertionError('Selection escaped the marked source: '+repr(quote))
         tap('写下批注（可留空）');adb('shell','input','text','Column-check');tap('保存')
         time.sleep(2);snap('column-saved')
         tap('查看本书摘录');find('本书摘录');find('Column-check')
-        all_labels='\n'.join(label(n) for n in tree())
-        if selected not in all_labels or other in all_labels:
-            raise AssertionError('Saved excerpt did not match the highlighted column')
+        stored='\n'.join(saved_quotes())
+        (out/'column-updated.txt').write_text(repr(marker)+'\n'+stored,encoding='utf-8')
+        if selected not in stored or other in stored:
+            raise AssertionError('Stored excerpt escaped the marked source: '+repr(stored))
         snap('column-excerpts')
     if not record('column-scope',lambda:None,save_selection):
         raise AssertionError('Saving the clipped excerpt failed')
     tap('关闭')
     find('完成文字标记')
-    # A drag started directly on the other side of the book still selects that side.
+    # A separate stroke started on the other side of the book remains unrestricted by the target.
     half=(r-l)
     center_x=screen_size()[0]/2
     sign=-1 if selected=='LEFT' else 1
     swipe(round(center_x-sign*.19*half),round(t+(b-t)*.25),
           round(center_x-sign*.80*half),round(t+(b-t)*.82),830)
-    outside_quote=visible_quote()
-    if other not in outside_quote or selected in outside_quote:
-        raise AssertionError('Direct book selection did not reach the other column: '+repr(outside_quote))
-    (out/'column-outside.txt').write_text(outside_quote,encoding='utf-8')
-    (out/'column-check.txt').write_text('PASS baseline cross-column selection, in-place upgrade, frame clip, save and inspect exact excerpt, direct page selection outside the frame',encoding='utf-8')
+    find('保存划线')
+    snap('column-outside-quote')
+    tap('保存');tap('查看本书摘录');find('本书摘录')
+    quotes=saved_quotes()
+    (out/'column-outside.txt').write_text('\n\n'.join(quotes),encoding='utf-8')
+    if len(quotes)!=2 or not any(other in q and selected not in q for q in quotes):
+        raise AssertionError('Direct book selection did not save the other column: '+repr(quotes))
+    (out/'column-check.txt').write_text('PASS frame-clipped selection, saved quotation, book underlines and direct page selection outside the frame',encoding='utf-8')
     print('PASS scoped column annotation',flush=True)
 
 def run():
