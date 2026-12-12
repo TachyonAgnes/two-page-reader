@@ -736,55 +736,91 @@ def fold_resume_check():
     print('PASS folding and reopening the focused page',flush=True)
 
 
+def fold_paper_frame(raw,top_dock=False):
+    from struct import unpack_from
+    width,height,pixel_format=unpack_from('<III',raw)
+    header=len(raw)-width*height*4
+    if (width,height)!=(780,1460) or header not in (12,16) or pixel_format not in (1,2):
+        raise AssertionError(f'Unexpected compact screenshot format: {width}x{height}, pixel format {pixel_format}, header {header}')
+    pixels=memoryview(raw)[header:]
+    def pixel(x,y):
+        index=(y*width+x)*4
+        return bytes(pixels[index:index+3])
+    seam_rows=[y for y in range(height) if pixel(100,y)==pixel(725,y)==bytes((174,182,175))]
+    if not seam_rows:
+        raise AssertionError('Fixed divider not visible')
+    seam=seam_rows[len(seam_rows)//2]
+    if (top_dock and seam<height//2) or (not top_dock and seam>height//2):
+        raise AssertionError(f'Unexpected placement of fixed divider at y={seam}')
+    paper=range(seam+6,height) if top_dock else range(0,seam-4)
+    display=range(30,seam-30) if top_dock else range(seam+30,height-30)
+    accent=bytes((51,94,73))
+    def marker_edge(xs):
+        matches={x:[y for y in paper if pixel(x,y)==accent] for x in xs}
+        edge=max(matches,key=lambda x:len(matches[x]))
+        ys=matches[edge]
+        if len(ys)<22 or ys[-1]-ys[0]<170:
+            raise AssertionError(f'Expected a source marker within page 3, x={edge}, y={ys}')
+        return edge,ys[0],ys[-1]
+    left,l_top,l_bottom=marker_edge(range(190,208))
+    right,r_top,r_bottom=marker_edge(range(574,591))
+    if abs(l_top-r_top)>3 or abs(l_bottom-r_bottom)>3:
+        raise AssertionError(f'Marker sides do not align: {(left,l_top,l_bottom)}, {(right,r_top,r_bottom)}')
+    green=bytes((219,227,211))
+    green_row=max(bytes(pixels[y*width*4:(y+1)*width*4]).count(green) for y in display)
+    if green_row<730:
+        raise AssertionError(f'Expected page artwork across almost the whole display, found {green_row}px')
+    return (left,min(l_top,r_top),right,max(l_bottom,r_bottom)),seam,green_row
+
 def fold_paper_check():
     narrow,wide='780x1460','1240x1320'
     adb('shell','wm','size',narrow)
     adb('shell','pm','clear',pkg)
     open_demo_from_library('2')
     evidence=[]
-
     def verify_target(label, top_dock=False):
-        for _ in range(5):
-            nodes=tree()
-            marker=matching(nodes,'放大区域，按住',True)
-            display=matching(nodes,'固定放大区，显示书页',True)
-            if not marker or not display:
-                time.sleep(.5)
-                continue
-            l,t,r,b=bounds(marker)
-            display_bounds=bounds(display)
-            dl,dt,dr,db=display_bounds
-            # On this fixture, compact page 3 occupies about x=200–581.
-            # Allow a few pixels for render rounding and the marker's touch area.
-            contained=0 <= t < b <= dt+3 if not top_dock else db-3 <= t < b <= 1460
-            if 190 <= l < r <= 590 and r-l >= 340 and contained and dl==0 and dr==780:
-                evidence.append(f'{label}: page=3 marker={(l,t,r,b)} display={display_bounds}')
+        for attempt in range(5):
+            try:
+                marker,seam,fill=fold_paper_frame(adb('exec-out','screencap'),top_dock)
+                evidence.append(f'{label}: page=3 marker={marker} divider_y={seam} green_row={fill}/780')
                 snap(label)
-                return display_bounds
-            time.sleep(.5)
-        raise AssertionError(f'{label}: expected full-width display and target within page 3, marker {(l,t,r,b)}, display {display_bounds}')
+                return marker,seam
+            except AssertionError:
+                if attempt==4:
+                    print([(node.get('content-desc'),node.get('bounds')) for node in tree() if node.get('content-desc')],flush=True)
+                    raise
+                time.sleep(.6)
 
     def show_fold():
         resize_for_reading(wide,'2–3')
         fixed_reading_lens();aim_at_leaf(False)
         nudge_reading_ball(True);await_marker_side(True)
         resize_for_reading(narrow,'3')
-        verify_target('fold-paper-bottom')
+        marker,seam=verify_target('fold-paper-bottom')
+        y=(seam+1460)//2
+        swipe(390,y,650,y+120,700)
+        await_book_pages('3')
+        dragged,_=verify_target('fold-paper-dragged')
+        if dragged[1]<=marker[1]+30:
+            raise AssertionError(f'Expected drag to move the marker down, got {marker} to {dragged}')
+        nodes=tree()
+        handle=matching(nodes,'阅读圆柄',True)
+        if handle is not None:
+            l,t,r,b=bounds(handle);x,y=(l+r)//2,(t+b)//2
+        else:
+            x,y=642,1239
+        swipe(x,y,x-50,y-95,1000)
+        await_book_pages('3')
+        controller,_=verify_target('fold-paper-controller')
+        if controller[1]>=dragged[1]-30:
+            raise AssertionError(f'Expected the controller to move the marker up, got {dragged} to {controller}')
     if not record('fold-resume',lambda:None,show_fold):
         raise AssertionError('Folded magnifier containment check failed')
 
-    l,t,r,b=bounds(find('固定放大区，显示书页',True))
-    x,y=(l+r)//2,(t+b)//2
-    swipe(x,y,x+280,y,700)
-    await_book_pages('3')
-    verify_target('fold-paper-dragged')
-    l,t,r,b=bounds(find('阅读圆柄',True))
-    x,y=(l+r)//2,(t+b)//2
-    dy=95 if y+100<1460 else -95
-    swipe(x,y,x-50,y+dy,1000)
-    await_book_pages('3')
-    verify_target('fold-paper-controller')
-    tap('放大镜模式',True);tap('顶部固定')
+    handle=matching(tree(),'放大镜模式',True)
+    if handle is not None: tap_node(handle)
+    else: tap_xy(390,580)
+    tap('顶部固定')
     await_book_pages('3')
     verify_target('fold-paper-top',top_dock=True)
     (out/'fold-paper.txt').write_text('\n'.join(evidence)+'\n',encoding='utf-8')
