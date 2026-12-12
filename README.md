@@ -6,7 +6,7 @@
 
 A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
 
-[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.70-prototype/fold-reader-v0.1.70-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.70-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
+[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.71-prototype/fold-reader-v0.1.71-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.71-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
 
 仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
 
@@ -45,7 +45,7 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 | 切分页眉页脚，分别调整留白 | Separate PDF headers and footers and tune the margins | [GIF](book-prototype/demo/header-footer.gif) |
 | 预览并调整彩色或灰度滤镜 | Preview and tune color or grayscale filters | [GIF](book-prototype/demo/scan-filter.gif) |
 | 保存全局彩色与灰度滤镜预设 | Set global color and grayscale filter presets | [GIF](book-prototype/demo/filter-presets.gif) |
-| 框选、划线、写批注并查找摘录 | Select text, highlight, add notes and search excerpts | [GIF](book-prototype/demo/annotations.gif) |
+| 框选、划线、写批注并查找摘录 | Select text, highlight, add notes and search excerpts | [保存摘录 / Save an excerpt](book-prototype/demo/annotations.gif) · [双栏取景框 / Two-column frame](book-prototype/demo/column-scope.gif) |
 | 筛选、编辑、复制和导出摘录 | Filter, edit, copy and export excerpts | [GIF](book-prototype/demo/excerpts-export.gif) |
 | 打开 TXT 并更改纸色 | Open TXT and change the paper color | [GIF](book-prototype/demo/text-and-progress.gif) |
 | Markdown 排版、字号、行距、字体和颜色 | Read Markdown and adjust text size, spacing, font and colors | [排版 / Typography](book-prototype/demo/markdown.gif) · [颜色 / Color](book-prototype/demo/text-and-progress.gif) |

@@ -1,5 +1,13 @@
 # Validation record
 
+## v0.1.71 selection inside a fixed magnifier target (2026-12-12)
+
+On an Android 15 emulator at 1240 × 1124, set a two-column PDF to single-page layout with paired magnifier controls. The fixed view showed the right column. On v0.1.70, dragging from inside the source marker into the left column included text from both columns in the save dialog. The comparison screenshot was captured when the harness could not read that dialog's text from the UI hierarchy. [Baseline screenshot artifact](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48914234894)
+
+On v0.1.71, the same cross-column drag saved only right-column text. Comparing the book screenshots before and after saving found 674 new amber underline pixels on the right and zero on the left. A separate drag started outside the marker saved the left-column text. The fixture also showed that gaps between some separately positioned words can be omitted from the stored quote. [Emulator check](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48916212400) · [Demonstration](demo/column-scope.gif)
+
+Host page, gesture, magnifier pixel, PDF filter and rendering lifecycle checks passed.
+
 ## v0.1.70 opening imported books (2026-12-12)
 
 On Android 15, v0.1.69 successfully imported an EPUB while the library was filtering for PDF and a different title. The current results were empty. After an in-place upgrade, imported the same EPUB with both filters enabled and opened it using the import result. Verified that selecting an unsupported file afterward removed the action for the preceding result. The harness stopped later while trying to relaunch the sample reader from that library screen. [Import comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48911182251)
