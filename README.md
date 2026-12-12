@@ -6,7 +6,7 @@
 
 A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
 
-[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.73-prototype/fold-reader-v0.1.73-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.73-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
+[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.74-prototype/fold-reader-v0.1.74-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.74-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
 
 仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
 

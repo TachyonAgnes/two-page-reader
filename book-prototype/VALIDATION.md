@@ -1,10 +1,16 @@
 # Validation record
 
+## v0.1.74 keeping the fixed magnifier on the page (2026-12-12)
+
+On the Android 15 emulator, opened the sample PDF at page 2, expanded the window to 1240 × 1320, aimed the fixed magnifier at page 3, and narrowed it to 780 × 1460. In the previous version's compact capture, the green illustration occupied 381 of the display's 780 pixels on its widest row. With the fix, it occupied 762, and the marker stayed within the visible paper. [Previous version](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48919654300) · [Emulator check](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48922066337) · [Demonstration](demo/fold-resume.gif)
+
+Dragging the fixed display moved the marker down, and pushing the reading controller moved it back up. The marker held its left and right boundaries through both actions and when switching from bottom to top. All four screenshots showed page 3. Host checks covered the minimum zoom for the visible paper, a retained raster during resize, separately positioned headers and footers, magnifier rendering, gestures, PDF filters and reflow.
+
 ## v0.1.73 resuming the magnified page across viewport changes (2026-12-12)
 
 An Android 15 emulator switched between 780 × 1460 and 1240 × 1320 windows. On the sample PDF, opened page 2, expanded to pages 2–3 and used the reading control to aim the fixed magnifier at page 3. After narrowing the window, v0.1.72 displayed page 2. After an in-place upgrade, repeating the sequence displayed page 3.
 
-Reopened the sample and verified page 3 was restored. Expanded again, turned to pages 4–5 and back, and verified that the magnifier's automatic right-side target resumed on page 3. Selecting the left side before narrowing resumed on page 2. The recorded compact view also shows a separate issue where the fixed magnifier samples side padding after the viewport changes. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48919654300) · [Demonstration](demo/fold-resume.gif)
+Reopened the sample and verified page 3 was restored. Expanded again, turned to pages 4–5 and back, and verified that the magnifier's automatic right-side target resumed on page 3. Selecting the left side before narrowing resumed on page 2. The recorded compact view also shows a separate issue where the fixed magnifier samples side padding after the viewport changes. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48919654300)
 
 Host checks covered focus changes within the visible spread, blank-page rejection, the turn in progress, subsequent single-page selection, and the reader gesture, magnifier and reflow suites.
 
