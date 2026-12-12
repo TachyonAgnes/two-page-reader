@@ -6,7 +6,7 @@
 
 A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
 
-[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.77-prototype/fold-reader-v0.1.77-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.77-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
+[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.78-prototype/fold-reader-v0.1.78-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.78-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
 
 仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
 
@@ -39,7 +39,7 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 | 长条屏横屏使用左侧放大区 | Dock the magnifier on the left of a wide landscape screen | [GIF](book-prototype/demo/side-dock.gif) |
 | 用圆形手柄移动取景、切换左右页和翻页 | Move the magnifier target, switch sides and turn pages with the controller | [GIF](book-prototype/demo/controller.gif) |
 | 为四种屏幕状态选择手柄模式，调整死区、速度、大小和位置 | Choose controls by screen state and tune controller movement, size and placement | [模式 / Modes](book-prototype/demo/controller-settings.gif) · [调节 / Tuning](book-prototype/demo/grip-tuning.gif) |
-| 原页、自动裁边、手动裁边与奇偶页镜像 | Original page, automatic crop, manual crop and mirrored margins | [手动裁边 / Manual](book-prototype/demo/crop.gif) · [有底色扫描件 / Tinted scans](book-prototype/demo/tinted-crop.gif) |
+| 原页、自动裁边、手动裁边与奇偶页镜像 | Original page, automatic crop, manual crop and mirrored margins | [手动裁边 / Manual](book-prototype/demo/crop.gif) · [裁边与纸色 / Crop and paper](book-prototype/demo/tinted-crop.gif) |
 | 自动计算或手动指定书页宽高比 | Fit to the screen or enter a custom page ratio | [GIF](book-prototype/demo/page-ratio.gif) |
 | 修正扫描内容的横向比例 | Correct scan proportions | [GIF](book-prototype/demo/scan-ratio.gif) |
 | 切分页眉页脚，分别调整留白 | Separate PDF headers and footers and tune the margins | [GIF](book-prototype/demo/header-footer.gif) |

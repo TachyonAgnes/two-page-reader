@@ -1,8 +1,14 @@
 # Validation record
 
+## v0.1.78 matching added PDF padding to the paper (2026-12-12)
+
+On an Android 15 emulator, compared v0.1.77 with an in-place upgrade on the same raster scan fixture. In the 780 × 1460 window, the older build filled the added space with RGB (255, 255, 255). The new build measured RGB (197, 198, 196) in the added area of the reading view, the crop preview and the floating magnifier, matching the sampled gray paper. Selecting Original page and Automatic crop both kept the padding matched to the page. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48929508273) · [Demonstration](demo/tinted-crop.gif)
+
+In the 1240 × 1320 spread, the two pages used their own gray and warm colors. Enabling grayscale enhancement matched the added strip to the filtered gray paper. Host rendering checks verified padding and the original ink pixels in the page and a separately rendered magnifier tile. The crop, PDF filter, section painter and preview layout suites passed.
+
 ## v0.1.77 automatic crop on gray and tinted paper (2026-12-12)
 
-On an Android 15 emulator, imported a synthetic three-page raster PDF with even gray paper, even warm paper, uneven shading and a numbered mark near the edge of each page. Upgraded in place from v0.1.76. In a 780 × 1460 window the blue body stripe on the gray page grew from 472 to 614 pixels. In a 1240 × 1320 spread, the warm page's stripe grew from 376 to 489 pixels and the uneven page's stripe measured 376 pixels in both builds. The edge page numbers remained visible. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48927324560) · [Demonstration](demo/tinted-crop.gif)
+On an Android 15 emulator, imported a synthetic three-page raster PDF with even gray paper, even warm paper, uneven shading and a numbered mark near the edge of each page. Upgraded in place from v0.1.76. In a 780 × 1460 window the blue body stripe on the gray page grew from 472 to 614 pixels. In a 1240 × 1320 spread, the warm page's stripe grew from 376 to 489 pixels and the uneven page's stripe measured 376 pixels in both builds. The edge page numbers remained visible. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48927324560)
 
 Compared the editor's retained area with the reading view. Selecting Original page restored the gray page stripe to 472 pixels. Selecting Automatic crop again restored its 614-pixel width. Host checks covered blank pages, uniform tinted paper, lighter and darker isolated marks, a faint mark on a white corner, uneven corners, the section painter, PDF filters and the preview layout.
 
