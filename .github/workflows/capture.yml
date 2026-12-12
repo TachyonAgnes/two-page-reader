@@ -12,16 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: reading
-            scenes: readme.py reading
-          - name: type
-            scenes: readme.py type
-          - name: pdf
-            scenes: readme.py pdf
-          - name: filters
-            scenes: readme.py filters
-          - name: shelf
-            scenes: readme.py shelf
+          - name: profiles
+            scenes: readme.py profiles
+          - name: extra
+            scenes: readme.py extra
           - name: notes
             scenes: readme.py notes
     steps:
