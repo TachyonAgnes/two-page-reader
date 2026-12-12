@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.pdf.PdfRenderer;
 import java.io.File;
 import java.nio.file.Files;
+import java.util.Map;
 import java.util.concurrent.CancellationException;
 
 /** Real PdfSession control flow with a synthetic PDF renderer and host bitmap primitives. */
@@ -93,10 +94,57 @@ public final class PdfSessionFilterTests {
                 yes(previewCancelled && Bitmap.lastCreated.recycled);
             }
             documentTiles(session, full, normal);
+            reuseRenderedSpread(session, full, normal, enhanced);
             yes(cache.exists()); // The preview never owns or deletes the active document.
         }
         yes(!cache.exists());
         System.out.println("PASS " + checks + " PDF page, document-detail, filter and section checks");
+    }
+    private static void reuseRenderedSpread(PdfSession session, PageLayout.Settings crop,
+                                            PdfPageSections.Settings sections, PdfImageFilter.Settings enhanced) {
+        PdfRenderer.fixturePageCount = 8;
+        try {
+            int opened = PdfRenderer.opened;
+            PdfImageFilter.Settings original = PdfImageFilter.defaults();
+            PdfSession.RenderedSpread first = session.renderSpread(0, 5, 0, 10, 20, crop, sections, original, () -> true);
+            yes(PdfRenderer.opened == opened + 6);
+            SharedResource<Map<Integer, Bitmap>> frame = first.images.retain();
+            Bitmap outgoing = frame.value().get(0);
+            Bitmap shared = frame.value().get(2);
+            first.close();
+
+            try (PdfSession.RenderedSpread second = session.renderSpread(2, 7, 2, 10, 20, crop, sections, original, () -> true)) {
+                yes(PdfRenderer.opened == opened + 8);
+                yes(second.images.value().get(2) == shared);
+                yes(!outgoing.recycled && !shared.recycled);
+                frame.close();
+                yes(outgoing.recycled && !shared.recycled);
+
+                try (PdfSession.RenderedSpread backward = session.renderSpread(0, 5, 0, 10, 20, crop, sections, original, () -> true)) {
+                    yes(PdfRenderer.opened == opened + 10);
+                    yes(backward.images.value().get(2) == shared);
+                }
+                boolean cancelled = false;
+                int[] checks = {0};
+                try {
+                    session.renderSpread(0, 5, 0, 10, 20, crop, sections, original, () -> checks[0]++ < 4).close();
+                } catch (CancellationException expected) {
+                    cancelled = true;
+                }
+                yes(cancelled && !shared.recycled && PdfRenderer.opened == opened + 10);
+                try (PdfSession.RenderedSpread filtered = session.renderSpread(0, 5, 0, 10, 20, crop, sections, enhanced, () -> true)) {
+                    yes(PdfRenderer.opened == opened + 16);
+                    yes(filtered.images.value().get(2) != shared && !shared.recycled);
+                }
+                try (PdfSession.RenderedSpread resized = session.renderSpread(0, 5, 0, 20, 10, crop, sections, enhanced, () -> true)) {
+                    yes(PdfRenderer.opened == opened + 22);
+                    yes(resized.images.value().get(2).getWidth() == 20);
+                }
+            }
+            yes(shared.recycled);
+        } finally {
+            PdfRenderer.fixturePageCount = 0;
+        }
     }
     private static void documentTiles(PdfSession session, PageLayout.Settings full, PdfPageSections.Settings normal) {
         // A 4:1 reduction samples only dark stripes. The white ones must survive in the lens.

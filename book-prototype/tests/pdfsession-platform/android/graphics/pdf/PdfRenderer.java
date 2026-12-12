@@ -8,13 +8,13 @@ import java.io.IOException;
 public class PdfRenderer implements java.io.Closeable {
     public static Bitmap fixture, secondFixture;
     public int open;
-    public static int opened;
+    public static int opened, fixturePageCount;
     public PdfRenderer(ParcelFileDescriptor descriptor) throws IOException { }
-    public int getPageCount() { return secondFixture == null ? 1 : 2; }
+    public int getPageCount() { return fixturePageCount > 0 ? fixturePageCount : secondFixture == null ? 1 : 2; }
     public Page openPage(int index) {
         if (open != 0 || index < 0 || index >= getPageCount()) throw new IllegalArgumentException();
         open++; opened++;
-        return new Page(index == 0 ? fixture : secondFixture);
+        return new Page(index == 1 && secondFixture != null ? secondFixture : fixture);
     }
     public void close() { if (open != 0) throw new IllegalStateException("A page is still open"); }
     public class Page implements java.io.Closeable {

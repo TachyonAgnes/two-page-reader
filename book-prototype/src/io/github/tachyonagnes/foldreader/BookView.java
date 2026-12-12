@@ -70,8 +70,12 @@ public final class BookView extends FrameLayout {
         setPages(value, Collections.emptyMap());
     }
     void setPages(Map<Integer, Bitmap> value, Map<Integer, PageBody> bodies) {
+        setPages(ownedPages(value), bodies);
+    }
+    /** Takes ownership of a retained batch, which may share bitmaps with the preceding spread. */
+    void setPages(SharedResource<Map<Integer, Bitmap>> value, Map<Integer, PageBody> bodies) {
         SharedResource<Map<Integer, Bitmap>> old = images;
-        images = ownedPages(value); pages = images.value();
+        images = value; pages = images.value();
         retainedPageRatio = retainedPageWidth = 0;
         pageBodies = Collections.unmodifiableMap(new HashMap<>(bodies)); old.close(); redraw();
     }

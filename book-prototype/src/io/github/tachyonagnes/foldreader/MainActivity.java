@@ -1255,48 +1255,45 @@ public final class MainActivity extends Activity {
         showLoading(jumping ? Language.text("正在跳转…") : Language.text("正在准备书页…")); updateControls(); savePosition();
         worker.execute(() -> {
             if (generation.get() != token || session == null) return;
-            Map<Integer, Bitmap> result = new HashMap<>();
-            Map<Integer, PageBody> bodies = new HashMap<>();
-            Map<Integer, PdfDetail> details = new HashMap<>();
             try {
-                float measuredAspect = 0;
-                for (int page = first; page <= last; page++) {
-                    if (generation.get() != token) { recycle(result); return; }
-                    PdfSession.RenderedPage rendered = session.renderPage(page, width, height, pageSettings, sections, filter, () -> generation.get() == token);
-                    if (page == aspectPage) measuredAspect = SplitViewport.pageRatio(pageSettings.ratio, sections.enabled, rendered.contentRatio);
-                    result.put(page, rendered.image); bodies.put(page, rendered.body); details.put(page, rendered.detail);
-                }
-                final float resultAspect = measuredAspect;
+                PdfSession.RenderedSpread result = session.renderSpread(first, last, aspectPage, width, height,
+                        pageSettings, sections, filter, () -> generation.get() == token);
+                float resultAspect = result.contentRatio > 0
+                        ? SplitViewport.pageRatio(pageSettings.ratio, sections.enabled, result.contentRatio) : 0;
                 runOnUiThread(() -> {
-                    if (generation.get() != token || isDestroyed()) { recycle(result); return; }
-                    boolean activeSide = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
-                    if (resultAspect > 0 && Float.compare(resultAspect, sidePageRatio) != 0) {
-                        sidePageRatio = resultAspect;
-                        if (magnifier != null && magnifier.usesScreenWidth() && !activeSide) {
-                            if (!magnifier.currentFixedFits(readerRoot.getWidth(), readerRoot.getHeight())) {
-                                closeMagnifier();
-                                Toast.makeText(this, Language.text("裁边后空间不足以保持书页宽度，已关闭固定放大区"), Toast.LENGTH_LONG).show();
-                                recycle(result); renderCurrent(); return;
+                    try {
+                        if (generation.get() != token || isDestroyed()) return;
+                        boolean activeSide = magnifier != null && magnifier.sideLayout(readerRoot.getWidth(), readerRoot.getHeight());
+                        if (resultAspect > 0 && Float.compare(resultAspect, sidePageRatio) != 0) {
+                            sidePageRatio = resultAspect;
+                            if (magnifier != null && magnifier.usesScreenWidth() && !activeSide) {
+                                if (!magnifier.currentFixedFits(readerRoot.getWidth(), readerRoot.getHeight())) {
+                                    closeMagnifier();
+                                    Toast.makeText(this, Language.text("裁边后空间不足以保持书页宽度，已关闭固定放大区"), Toast.LENGTH_LONG).show();
+                                    renderCurrent(); return;
+                                }
+                                FrameLayout.LayoutParams before = (FrameLayout.LayoutParams)book.getLayoutParams();
+                                int oldTop = before.topMargin, oldBottom = before.bottomMargin;
+                                magnifier.contentRatioChanged();
+                                FrameLayout.LayoutParams after = (FrameLayout.LayoutParams)book.getLayoutParams();
+                                if (after.topMargin != oldTop || after.bottomMargin != oldBottom) return;
                             }
-                            FrameLayout.LayoutParams before = (FrameLayout.LayoutParams)book.getLayoutParams();
-                            int oldTop = before.topMargin, oldBottom = before.bottomMargin;
-                            magnifier.contentRatioChanged();
-                            FrameLayout.LayoutParams after = (FrameLayout.LayoutParams)book.getLayoutParams();
-                            if (after.topMargin != oldTop || after.bottomMargin != oldBottom) { recycle(result); return; }
+                            if (activeSide) {
+                                int oldMargin = ((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin;
+                                updateBookBounds();
+                                if (((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin == oldMargin) renderCurrent();
+                                return;
+                            }
                         }
-                        if (activeSide) {
-                            int oldMargin = ((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin;
-                            updateBookBounds(); recycle(result);
-                            if (((FrameLayout.LayoutParams)book.getLayoutParams()).leftMargin == oldMargin) renderCurrent();
-                            return;
-                        }
-                    }
-                    displayedDetailLoader = (tile, wanted, done) -> loadMagnifierTile(token, details, tile, wanted, done);
-                    annotationLayer.setDetails(details);
-                    readyGate.await(token); book.setPages(result, bodies); finishReadyFrame();
+                        Map<Integer, PdfDetail> details = result.details;
+                        displayedDetailLoader = (tile, wanted, done) -> loadMagnifierTile(token, details, tile, wanted, done);
+                        annotationLayer.setDetails(details);
+                        readyGate.await(token);
+                        book.setPages(result.images.retain(), result.bodies);
+                        finishReadyFrame();
+                    } finally { result.close(); }
                 });
             } catch (Exception | OutOfMemoryError error) {
-                recycle(result);
                 runOnUiThread(() -> {
                     if (generation.get() != token || isDestroyed()) return;
                     status.setText(Language.text("书页暂时无法显示，可切换布局重试或重新选择 PDF。")); status.setVisibility(View.VISIBLE);

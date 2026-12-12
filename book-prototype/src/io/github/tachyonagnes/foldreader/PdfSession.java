@@ -12,15 +12,23 @@ import android.os.ParcelFileDescriptor;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
 /** Owned and used exclusively by the document worker. Never writes the original PDF. */
 public final class PdfSession implements Closeable {
     private final PdfRenderer renderer;
     private final File cachedFile;
+    private final Map<Integer, SharedResource<RenderedPage>> rasterPages = new HashMap<>();
+    private float[] rasterProfile;
     private PdfRenderer.Page detailPage;
     private int detailIndex = -1;
     private final Map<Integer, List<PdfTextSelection.Glyph>> textPages = new LinkedHashMap<Integer, List<PdfTextSelection.Glyph>>(8, .75f, true) {
@@ -59,6 +67,86 @@ public final class PdfSession implements Closeable {
             this.image = image; this.body = body; this.contentRatio = contentRatio; this.detail = detail;
         }
     }
+    static final class RenderedSpread implements AutoCloseable {
+        final SharedResource<Map<Integer, Bitmap>> images;
+        final Map<Integer, PageBody> bodies;
+        final Map<Integer, PdfDetail> details;
+        final float contentRatio;
+
+        RenderedSpread(Map<Integer, Bitmap> images, Map<Integer, PageBody> bodies, Map<Integer, PdfDetail> details,
+                       List<SharedResource<RenderedPage>> retained, float contentRatio) {
+            this.images = new SharedResource<>(Collections.unmodifiableMap(images), unused -> releasePages(retained));
+            this.bodies = bodies;
+            this.details = details;
+            this.contentRatio = contentRatio;
+        }
+        @Override public void close() { images.close(); }
+    }
+    /** Reuse the overlap with the last spread at the same viewport and page settings. */
+    RenderedSpread renderSpread(int first, int last, int aspectPage, int width, int height,
+                                PageLayout.Settings crop, PdfPageSections.Settings sections,
+                                PdfImageFilter.Settings filter, BooleanSupplier active) {
+        if (!active.getAsBoolean()) throw new CancellationException();
+        float[] profile = {
+                width, height, crop.cropMode, crop.ratio, crop.scanWidth,
+                crop.left, crop.top, crop.right, crop.bottom, crop.mirrorEven ? 1 : 0,
+                sections.enabled ? 1 : 0, sections.header, sections.footer, sections.headerTrim, sections.footerTrim,
+                filter.mode, filter.contrast, filter.brightness, filter.neutralize, filter.sharpness
+        };
+        if (!Arrays.equals(rasterProfile, profile)) {
+            releaseRasterPages();
+            rasterProfile = profile;
+        }
+        Iterator<Map.Entry<Integer, SharedResource<RenderedPage>>> entries = rasterPages.entrySet().iterator();
+        while (entries.hasNext()) {
+            Map.Entry<Integer, SharedResource<RenderedPage>> entry = entries.next();
+            if (entry.getKey() < first || entry.getKey() > last) {
+                entry.getValue().close();
+                entries.remove();
+            }
+        }
+        Map<Integer, Bitmap> images = new HashMap<>();
+        Map<Integer, PageBody> bodies = new HashMap<>();
+        Map<Integer, PdfDetail> details = new HashMap<>();
+        List<SharedResource<RenderedPage>> retained = new ArrayList<>(last - first + 1);
+        float measuredRatio = 0;
+        try {
+            for (int index = first; index <= last; index++) {
+                if (!active.getAsBoolean()) throw new CancellationException();
+                SharedResource<RenderedPage> entry = rasterPages.get(index);
+                if (entry == null) {
+                    RenderedPage page = renderPage(index, width, height, crop, sections, filter, active);
+                    try {
+                        entry = new SharedResource<>(page, retired -> retired.image.recycle());
+                        rasterPages.put(index, entry);
+                    } catch (OutOfMemoryError error) {
+                        page.image.recycle();
+                        throw error;
+                    }
+                }
+                retained.add(entry.retain());
+                RenderedPage page = entry.value();
+                images.put(index, page.image);
+                bodies.put(index, page.body);
+                details.put(index, page.detail);
+                if (index == aspectPage) measuredRatio = page.contentRatio;
+            }
+            return new RenderedSpread(images, bodies, details, retained, measuredRatio);
+        } catch (RuntimeException | OutOfMemoryError error) {
+            releasePages(retained);
+            throw error;
+        }
+    }
+
+    private static void releasePages(Iterable<SharedResource<RenderedPage>> pages) {
+        for (SharedResource<RenderedPage> page : pages) page.close();
+    }
+
+    private void releaseRasterPages() {
+        releasePages(rasterPages.values());
+        rasterPages.clear();
+    }
+
     Bitmap renderTile(MagnifierTile tile, PdfDetail detail, BooleanSupplier active) {
         if (!active.getAsBoolean()) throw new java.util.concurrent.CancellationException();
         if (detailIndex != tile.page) {
@@ -172,6 +260,10 @@ public final class PdfSession implements Closeable {
         return new RenderedPage(image, body, contentRatio, detail);
     }
     @Override public void close() {
-        try { releaseDetailPage(); renderer.close(); } finally { cachedFile.delete(); }
+        try {
+            releaseRasterPages();
+            releaseDetailPage();
+            renderer.close();
+        } finally { cachedFile.delete(); }
     }
 }
