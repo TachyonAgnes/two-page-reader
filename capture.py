@@ -8,6 +8,8 @@ def tree():
     for attempt in range(5):
         message=adb('shell','uiautomator','dump','/sdcard/window.xml',timeout=45)
         try:
+            if b'dumped to' not in message.lower():
+                raise ET.ParseError('No fresh UI dump')
             data=adb('exec-out','cat','/sdcard/window.xml')
             return list(ET.fromstring(data).iter('node'))
         except (ET.ParseError, subprocess.CalledProcessError):
@@ -563,8 +565,15 @@ def cross_marker(marker):
 
 def column_check():
     two_column_sample()
-    fresh()
-    menu();tap('书库');tap('添加');tap('选择书籍文件')
+    adb('shell','am','force-stop',pkg)
+    adb('shell','pm','clear',pkg)
+    adb('shell','am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
+    stop_emulator_home()
+    for _ in range(4):
+        if exists('添加'):break
+        stop_emulator_home()
+        time.sleep(1)
+    tap('添加');tap('选择书籍文件')
     time.sleep(2)
     for _ in range(8):
         nodes=tree()
@@ -585,7 +594,9 @@ def column_check():
     else: raise AssertionError('Could not open the test PDF in the system picker')
     time.sleep(2)
     tap('two-columns.pdf',True);wait_ready()
+    print('Opened the two-column PDF',flush=True)
     marker=paired_single_selection()
+    print('Fixed magnifier source:',repr(marker),flush=True)
     l,t,r,b,selected,other=marker
     def saved_quotes():
         nodes=tree()
