@@ -12,7 +12,7 @@ Crop scanned pages, correct scan proportions, apply filters, and magnify from th
 
 **永久免费、开源 / Free forever and open source**
 
-[下载 APK / Download APK](https://github.com/TachyonAgnes/two-page-reader/releases/download/v0.1.79-prototype/fold-reader-v0.1.79-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/two-page-reader/releases/tag/v0.1.79-prototype) · [使用指南 / Guide](book-prototype/README.md)
+[下载 APK / Download APK](https://github.com/TachyonAgnes/two-page-reader/releases/download/v0.1.80-prototype/fold-reader-v0.1.80-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/two-page-reader/releases/tag/v0.1.80-prototype) · [使用指南 / Guide](book-prototype/README.md)
 
 <img src="book-prototype/demo/fold-resume.gif" width="420" alt="展开双页后合回单页续读 / Resume on the same page after folding">
 
@@ -22,14 +22,15 @@ The app starts in Chinese. Switch **English / 中文** in the library or under *
 
 ## 功能与演示 | Features and demos
 
-书库里的「添加」可以打开翻书示例或导入本地书籍。开始读书后，轻点屏幕中央打开阅读工具，右上角是放大镜。以下为 Android 15 模拟器实录，点击 GIF 可查看操作。
+书库里的「添加」可以打开翻书示例或导入本地书籍。也可以在 Android 文件管理器的「打开方式」中选择双页阅读。开始读书后，轻点屏幕中央打开阅读工具，右上角是放大镜。以下为 Android 15 模拟器实录，点击 GIF 可查看操作。
 
-Use **Add** in the library to open the sample book or import a local file. Tap the center of a page for reading tools. The magnifier is at the top right. Each GIF shows an interaction recorded on an Android 15 emulator.
+Use **Add** in the library to open the sample book or import a local file. You can also choose Two Page Reader from **Open with** in the Android file manager. Tap the center of the screen for reading tools. The magnifier is at the top right. Each GIF shows an interaction recorded on an Android 15 emulator.
 
 | 功能 | Feature | 演示 / Demo |
 | --- | --- | --- |
 | 中英文切换 | Switch the UI between Chinese and English | [阅读设置 / Reader](book-prototype/demo/language.gif) · [书库 / Library](book-prototype/demo/shelf-language.gif) |
 | 添加和打开文件、格式筛选与收藏 | Import and open files, filter by format and mark favorites | [书库 / Library](book-prototype/demo/library.gif) · [直接打开 / Open after import](book-prototype/demo/import-open.gif) |
+| 通过系统「打开方式」打开书籍并续读 | Open and resume a book through Android’s Open with menu | [GIF](book-prototype/demo/external-open.gif) |
 | 选择并导入整个文件夹 | Import a folder through the system picker | [GIF](book-prototype/demo/folder-import.gif) |
 | 书名搜索、排序、阅读状态与移除 | Search titles, sort, set reading status and remove a book | [GIF](book-prototype/demo/library-actions.gif) |
 | 最近阅读、换书和恢复进度 | Recent books, switching books and resuming a reading position | [续读 / Resume](book-prototype/demo/text-and-progress.gif) · [换书 / Switch books](book-prototype/demo/switch-book.gif) · [折叠续读 / Fold and resume](book-prototype/demo/fold-resume.gif) |

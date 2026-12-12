@@ -1,5 +1,13 @@
 # Validation record
 
+## v0.1.80 opening books from Android (2026-12-12)
+
+On the Android 15 emulator, v0.1.79 had no handler for opening PDFs from other apps. The bundled sample kept its reading position across the in-place update. From Files in a 780 × 1460 window, the updated reader reopened a PDF at pages 2 and 3 after process restarts. The shelf contained one entry and the source file’s SHA-256 matched before and after. Files also opened an EPUB in a 1240 × 1320 window, and the shelf reopened it after a process restart. [Emulator checks](https://github.com/TachyonAgnes/two-page-reader/actions/runs/48939713132) · [Demonstration](demo/external-open.gif)
+
+A test app sent PDF, EPUB, TXT and Markdown with temporary read grants. All four opened. PDF and EPUB still opened from the shelf after the test app was disabled.
+
+Host checks exercised page navigation, document copying, library persistence, concurrent imports, language switching and text pagination. The APK keeps the existing package ID and signing certificate.
+
 ## v0.1.79 returning to an excerpt with the magnifier open (2026-12-12)
 
 On Android 15 at 1240 × 1320, saved an excerpt from the right-hand page 3 of the sample PDF. In v0.1.78, tapping that excerpt left the docked magnifier on page 2. In the new build, the source marker moved to page 3 and the magnified display showed the saved underline. A jump from pages 4–5 to the same excerpt matched the same marked area. Both runs used the same note after an in-place upgrade. [Emulator comparison](https://github.com/TachyonAgnes/two-page-reader/actions/runs/48932437198) · [Demonstration](demo/excerpt-return.gif)

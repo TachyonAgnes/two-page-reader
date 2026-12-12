@@ -5,6 +5,7 @@ package io.github.tachyonagnes.foldreader;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -86,7 +87,9 @@ public final class LibraryActivity extends Activity {
     private ListView list;
     private BookAdapter adapter;
     private int tab, importRequest;
-    private boolean byName, screenEnglish;
+    private boolean byName, screenEnglish, resumed;
+    private Intent externalImport;
+    private String importedToOpen;
     private LibraryCatalog.Filter filter = LibraryCatalog.Filter.ALL;
     private String folderKey, folderTitle;
     private final List<Row> rows = new ArrayList<>();
@@ -163,6 +166,12 @@ public final class LibraryActivity extends Activity {
         });
         setContentView(root); configureInsets(root); refresh();
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        if (saved == null) {
+            importExternalBook(getIntent());
+        } else {
+            importedToOpen = saved.getString("library.importedToOpen");
+            importExternalBook(saved.getParcelable("library.externalImport"));
+        }
     }
     private LinearLayout row() { LinearLayout result = new LinearLayout(this); result.setGravity(Gravity.CENTER_VERTICAL); return result; }
     private void configureInsets(LinearLayout root) {
@@ -190,7 +199,25 @@ public final class LibraryActivity extends Activity {
     @Override protected void onStart() { super.onStart(); LibraryStore.listen(libraryChanged); refresh(); }
     @Override protected void onResume() {
         super.onResume();
-        if (screenEnglish != getSharedPreferences("reader", MODE_PRIVATE).getBoolean("ui.english", false)) recreate();
+        if (screenEnglish != getSharedPreferences("reader", MODE_PRIVATE).getBoolean("ui.english", false)) {
+            recreate();
+            return;
+        }
+        resumed = true;
+        openPendingBook();
+    }
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        importExternalBook(intent);
+    }
+    @Override protected void onSaveInstanceState(Bundle saved) {
+        super.onSaveInstanceState(saved);
+        saved.putParcelable("library.externalImport", externalImport);
+        saved.putString("library.importedToOpen", importedToOpen);
     }
     @Override protected void onStop() { LibraryStore.unlisten(libraryChanged); super.onStop(); }
     @Override protected void onDestroy() { LibraryStore.unlisten(libraryChanged); handler.removeCallbacks(redrawCovers); coverWorker.shutdownNow(); super.onDestroy(); }
@@ -237,6 +264,8 @@ public final class LibraryActivity extends Activity {
         menu.setOnMenuItemClickListener(item -> { filter = values[item.getItemId()]; filterButton.setText(labels[item.getItemId()]); refresh(); return true; }); menu.show();
     }
     private void open(String uri, boolean demo) {
+        externalImport = null;
+        importedToOpen = null;
         Intent intent = new Intent(this, MainActivity.class); if (demo) intent.putExtra(EXTRA_DEMO, true); else intent.putExtra(EXTRA_URI, uri); startActivity(intent);
     }
     private void refresh() {
@@ -281,7 +310,17 @@ public final class LibraryActivity extends Activity {
         if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) if (clip.getItemAt(i).getUri() != null) unique.add(clip.getItemAt(i).getUri());
         if (data.getData() != null) unique.add(data.getData()); if (unique.isEmpty()) return;
         List<Selected> chosen = new ArrayList<>(); for (Uri uri : unique) chosen.add(new Selected(uri, takeReadPermission(uri)));
-        importFiles(chosen);
+        importFiles(chosen, null);
+    }
+    private void importExternalBook(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        Uri uri = intent.getData();
+        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) || TextUtils.isEmpty(uri.getAuthority())) {
+            beginImport(Language.text("无法打开此文档，请重新选择书籍或打开示例。"));
+            return;
+        }
+        Intent pending = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, intent.getType());
+        importFiles(Collections.singletonList(new Selected(uri, takeReadPermission(uri))), pending);
     }
     private boolean takeReadPermission(Uri uri) {
         try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); return true; }
@@ -289,22 +328,31 @@ public final class LibraryActivity extends Activity {
     }
     private static final class Selected { final Uri uri; final boolean persisted; Selected(Uri uri, boolean persisted) { this.uri = uri; this.persisted = persisted; } }
     private int beginImport(String message) {
+        externalImport = null;
+        importedToOpen = null;
         importStatus.setText(message);
         importAction.setVisibility(View.GONE);
         importAction.setOnClickListener(null);
         importRow.setVisibility(View.VISIBLE);
         return ++importRequest;
     }
-    private void importFiles(List<Selected> chosen) {
+    private void importFiles(List<Selected> chosen, Intent openRequest) {
         filter = LibraryCatalog.Filter.ALL; filterButton.setText(Language.text("全部")); tabs.select(1);
         int request = beginImport(Language.text("正在添加文件…"));
+        externalImport = openRequest;
+        String requestedType = openRequest == null ? null : openRequest.getType();
         WeakReference<LibraryActivity> view = new WeakReference<>(this); Context context = getApplicationContext(); LibraryStore catalog = store; LibraryFiles owned = files;
         IMPORTS.execute(() -> {
             List<LibraryImport.Selection> selections = new ArrayList<>();
             for (Selected item : chosen) selections.add(new LibraryImport.Selection(item.uri.toString(), item.persisted));
             LibraryImport.Result result = LibraryImport.files(selections, new LibraryImport.Source() {
                 @Override public String title(String uri) { return displayName(context, Uri.parse(uri), Language.text("本地书籍")); }
-                @Override public String mime(String uri) { try { return context.getContentResolver().getType(Uri.parse(uri)); } catch (RuntimeException ignored) { return ""; } }
+                @Override public String mime(String uri) {
+                    String type = null;
+                    try { type = context.getContentResolver().getType(Uri.parse(uri)); }
+                    catch (RuntimeException unavailable) { }
+                    return DocumentFormat.identify(null, type) == DocumentFormat.UNKNOWN ? requestedType : type;
+                }
                 @Override public InputStream open(String uri) throws IOException { return context.getContentResolver().openInputStream(Uri.parse(uri)); }
             }, owned, catalog);
             postResult(view, request, Language.text("已添加 ") + result.added + Language.text(" 本") + (result.failed > 0 ? "，" + result.failed + Language.text(" 本未能添加（格式不支持或无法读取）") : "") + (result.copied > 0 ? Language.text("；部分文件已保存在应用中") : ""), result.uris);
@@ -340,7 +388,18 @@ public final class LibraryActivity extends Activity {
                 activity.importAction.setOnClickListener(view -> activity.showImportedBooks(imported));
             }
             activity.refresh();
+            if (activity.externalImport != null) {
+                activity.externalImport = null;
+                if (imported.size() == 1) activity.importedToOpen = imported.get(0);
+                activity.openPendingBook();
+            }
         });
+    }
+    private void openPendingBook() {
+        if (!resumed || importedToOpen == null || isFinishing() || isDestroyed()) return;
+        String uri = importedToOpen;
+        importedToOpen = null;
+        if (store.find(uri) != null) open(uri, false);
     }
     private void showImportedBooks(List<String> imported) {
         List<LibraryStore.Book> books = new ArrayList<>(imported.size());
