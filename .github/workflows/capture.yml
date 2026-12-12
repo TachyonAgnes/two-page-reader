@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: external-open
-            scenes: external_open.py
+          - name: external-probe
+            scenes: external_probe.py
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -39,3 +39,4 @@ jobs:
           name: reader-captures-${{ matrix.name }}
           path: results/
           if-no-files-found: warn
+
