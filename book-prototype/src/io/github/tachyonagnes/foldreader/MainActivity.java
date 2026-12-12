@@ -956,8 +956,10 @@ public final class MainActivity extends Activity {
     }
     private void refreshAnnotationPages() {
         if (reflowOffsets == null) return;
-        for (AnnotationStore.Mark note : annotations) if (note.reflow && !note.ranges.isEmpty())
-            note.page = ReflowPages.pageForOffset(reflowOffsets, note.ranges.get(0)[0]);
+        for (AnnotationStore.Mark note : annotations) {
+            int offset = note.textOffset();
+            if (offset >= 0) note.page = ReflowPages.pageForOffset(reflowOffsets, offset);
+        }
     }
     private void selectAnnotation(Map<Integer, AnnotationLayer.Region> regions) {
         final int token = generation.get(); final String key = sourceKey;
@@ -1004,7 +1006,9 @@ public final class MainActivity extends Activity {
     }
     private void showAnnotations() {
         if (state == null) return;
-        new NotesListDialog(this, ui, documentName, new ArrayList<>(annotations), page -> { jumpToPage(page); setControlsVisible(false); },
+        new NotesListDialog(this, ui, documentName, new ArrayList<>(annotations), note -> {
+                    jumpToPage(note.page, note.textOffset()); setControlsVisible(false);
+                },
                 note -> AnnotationDialogs.edit(this, ui, note.text, note.comment, true,
                         comment -> { annotationStore.comment(note.id, comment); refreshAnnotations(); },
                         () -> { annotationStore.delete(note.id); refreshAnnotations(); }, this::showAnnotations))
@@ -1646,8 +1650,7 @@ public final class MainActivity extends Activity {
         if (jumpReturnButton == null) return;
         JumpHistory.Origin origin = jumpHistory.origin();
         if (origin == null || state == null) { jumpReturnButton.setVisibility(View.GONE); return; }
-        int page = origin.textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null ?
-                ReflowPages.pageForOffset(reflowOffsets, origin.textOffset) : origin.page;
+        int page = pageForLocation(origin.page, origin.textOffset);
         jumpReturnButton.setText(Language.text("回到第 ") + (page + 1) + Language.text(" 页"));
         jumpReturnButton.setContentDescription(Language.text("回到本次连续跳转前的第 ") + (page + 1) + Language.text(" 页"));
         jumpReturnButton.setVisibility(View.VISIBLE); positionJumpReturn();
@@ -1667,12 +1670,17 @@ public final class MainActivity extends Activity {
         JumpHistory.Origin origin = jumpHistory.take();
         if (readerRoot != null) readerRoot.removeCallbacks(expireJump);
         updateJumpReturn(); if (origin == null || state == null) return;
+        navigateToPage(pageForLocation(origin.page, origin.textOffset), origin.textOffset);
+    }
+    private int pageForLocation(int page, int textOffset) {
+        return textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null ?
+                ReflowPages.pageForOffset(reflowOffsets, textOffset) : Math.max(0, Math.min(state.pageCount - 1, page));
+    }
+    private void navigateToPage(int target, int textOffset) {
         book.interrupt();
-        int target = origin.textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null ?
-                ReflowPages.pageForOffset(reflowOffsets, origin.textOffset) : origin.page;
         boolean changed = PageScrub.jump(state, target);
-        if (origin.textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null) {
-            reflowAnchor = origin.textOffset; reflowLastFocus = state.focusedPage();
+        if (textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null) {
+            reflowAnchor = textOffset; reflowLastFocus = state.focusedPage();
         }
         if (changed || (book.isBusy() && loadingNotice.getVisibility() != View.VISIBLE)) renderCurrent(true);
         else { savePosition(); updateControls(); }
@@ -1681,17 +1689,17 @@ public final class MainActivity extends Activity {
         if (pageScrub.active()) { pageScrub.cancel(); seekTouching = false; hidePagePreview(); updateControls(); armJumpExpiry(); }
     }
     private void jumpToPage(int page) {
+        jumpToPage(page, -1);
+    }
+    private void jumpToPage(int page, int textOffset) {
         if (state == null) return;
         jumpHistory.expire(SystemClock.uptimeMillis());
-        int target = Math.max(0, Math.min(state.pageCount - 1, page));
+        int target = pageForLocation(page, textOffset);
         if (target != state.focusedPage()) {
             noteReflowFocus(); pauseJumpExpiry();
             jumpHistory.record(state.focusedPage(), documentFormat.reflowable() && reflowOffsets != null ? reflowAnchor : -1);
         }
-        book.interrupt();
-        boolean changed = PageScrub.jump(state, target);
-        if (changed || (book.isBusy() && loadingNotice.getVisibility() != View.VISIBLE)) renderCurrent(true);
-        else { savePosition(); updateControls(); }
+        navigateToPage(target, textOffset);
         updateJumpReturn(); armJumpExpiry();
     }
     private void jumpDialog() {
@@ -1744,7 +1752,10 @@ public final class MainActivity extends Activity {
     private void showBookmarks() {
         if (state == null || (documentFormat.reflowable() && reflowOffsets == null)) return;
         BookBookmarks bookmarks = new BookBookmarks(preferences, sourceKey, reflowOffsets);
-        bookmarks.show(this, ui, state, page -> { jumpToPage(page); setControlsVisible(false); }, dialog -> pageDialog = dialog);
+        bookmarks.show(this, ui, state, anchor -> {
+            if (documentFormat.reflowable()) jumpToPage(0, anchor); else jumpToPage(anchor);
+            setControlsVisible(false);
+        }, dialog -> pageDialog = dialog);
     }
     private static String reflowKey(String source) { return "reflow." + source.length() + ":" + source + ".offset"; }
     private void noteReflowFocus() {

@@ -54,7 +54,7 @@ final class BookBookmarks {
         return anchors;
     }
 
-    void show(Activity activity, ReaderUi ui, SpreadState state, IntConsumer go, Consumer<AlertDialog> opened) {
+    void show(Activity activity, ReaderUi ui, SpreadState state, IntConsumer openAnchor, Consumer<AlertDialog> opened) {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(ui.dp(20), ui.dp(6), ui.dp(20), 0);
@@ -98,8 +98,8 @@ final class BookBookmarks {
         }
         Contents contents = new Contents();
         list.setOnItemClickListener((parent, view, index, id) -> {
-            int target = page(anchors.get(index));
-            dialog.dismiss(); go.accept(target);
+            int anchor = anchors.get(index);
+            dialog.dismiss(); openAnchor.accept(anchor);
         });
         dialog.show(); opened.accept(dialog); ui.styleDialog(dialog, 420);
         contents.refresh();
@@ -109,8 +109,8 @@ final class BookBookmarks {
             dialog.dismiss();
             AlertDialog removal = new AlertDialog.Builder(activity).setTitle(Language.text("选择要移除的书签"))
                     .setItems(pages, (item, index) -> {
-                        change(anchors.get(index), false); show(activity, ui, state, go, opened);
-                    }).setNegativeButton(Language.text("取消"), (item, which) -> show(activity, ui, state, go, opened)).show();
+                        change(anchors.get(index), false); show(activity, ui, state, openAnchor, opened);
+                    }).setNegativeButton(Language.text("取消"), (item, which) -> show(activity, ui, state, openAnchor, opened)).show();
             opened.accept(removal); ui.styleDialog(removal, 420);
         });
     }

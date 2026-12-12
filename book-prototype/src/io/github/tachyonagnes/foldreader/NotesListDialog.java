@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 
 final class NotesListDialog extends BaseAdapter {
     private final Activity activity;
@@ -34,7 +33,7 @@ final class NotesListDialog extends BaseAdapter {
     private final String title;
     private final List<AnnotationStore.Mark> all, visible = new ArrayList<>();
     private final Set<Long> unchecked = new HashSet<>();
-    private final IntConsumer jump;
+    private final Consumer<AnnotationStore.Mark> jump;
     private final Consumer<AnnotationStore.Mark> edit;
     private AlertDialog dialog;
     private EditText search;
@@ -43,7 +42,7 @@ final class NotesListDialog extends BaseAdapter {
     private Button exportButton;
 
     NotesListDialog(Activity activity, ReaderUi ui, String title, List<AnnotationStore.Mark> all,
-                    IntConsumer jump, Consumer<AnnotationStore.Mark> edit) {
+                    Consumer<AnnotationStore.Mark> jump, Consumer<AnnotationStore.Mark> edit) {
         this.activity = activity;
         this.ui = ui;
         this.title = title;
@@ -149,7 +148,7 @@ final class NotesListDialog extends BaseAdapter {
         row.page.setText(page); row.quote.setText(mark.text); row.comment.setText(mark.comment);
         row.comment.setVisibility(mark.comment.isEmpty() ? View.GONE : View.VISIBLE);
         row.passage.setContentDescription(Language.text("定位到") + page + "，" + mark.text);
-        row.passage.setOnClickListener(v -> { dialog.dismiss(); jump.accept(mark.page); });
+        row.passage.setOnClickListener(v -> { dialog.dismiss(); jump.accept(mark); });
         row.check.setOnCheckedChangeListener(null);
         row.check.setContentDescription(Language.text("导出") + page + Language.text("的笔记")); row.check.setChecked(!unchecked.contains(mark.id));
         row.check.setOnCheckedChangeListener((v, checked) -> {

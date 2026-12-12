@@ -20,6 +20,7 @@ final class AnnotationStore extends SQLiteOpenHelper {
         Mark(int page, String text, String comment, List<RectF> lines) {
             this.page = page; this.text = text; this.comment = comment; this.lines = lines;
         }
+        int textOffset() { return reflow && !ranges.isEmpty() ? ranges.get(0)[0] : -1; }
     }
     AnnotationStore(Context context) { super(context, "annotations.db", null, 2); }
     @Override public void onCreate(SQLiteDatabase db) {
