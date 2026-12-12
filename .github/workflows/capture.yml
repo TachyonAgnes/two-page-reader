@@ -12,6 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: spread-lens-opening
+            scenes: spread-lens-opening-check
           - name: fold-paper
             scenes: fold-paper-check
     steps:

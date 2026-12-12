@@ -827,13 +827,94 @@ def fold_paper_check():
     print('PASS compact reading target after folding, direct drag, controller movement and changing the dock',flush=True)
 
 
+
+def spread_lens_opening_check():
+    narrow,wide='780x1460','1240x1320'
+    page_label='第 2–3 页。双击'
+    adb('shell','wm','size',narrow)
+    adb('shell','pm','clear',pkg)
+    open_demo_from_library('2')
+    resize_for_reading(wide,'2–3')
+    evidence=[]
+
+    def verify(label, expected):
+        for attempt in range(6):
+            nodes=tree()
+            marker=matching(nodes,'放大区域，按住',True)
+            book=matching(nodes,page_label,True)
+            if marker is not None and book is not None:
+                l,t,r,b=bounds(marker)
+                bl,bt,br,bb=bounds(book)
+                spine=(bl+br)/2
+                width=r-l
+                if expected=='crosses':
+                    correct=l<spine-60 and r>spine+60
+                elif expected=='left':
+                    correct=bl-3<=l<r<=spine+3
+                else:
+                    correct=spine-3<=l<r<=br+3
+                if correct and width>=130 and bt-3<=t<b<=bb+3:
+                    evidence.append(f'{label}: {expected} marker={(l,t,r,b)} book={(bl,bt,br,bb)} spine={spine:g}')
+                    snap(label)
+                    return l,t,r,b
+            if attempt==5:
+                labels=[(label_of_node.get('content-desc'),label_of_node.get('bounds')) for label_of_node in nodes if label_of_node.get('content-desc')]
+                raise AssertionError(f'{label}: expected marker {expected}; nodes={labels!r}')
+            time.sleep(.6)
+
+    fixed_reading_lens()
+    verify('dock-old-crosses','crosses')
+    print('BASELINE: the first fixed magnifier samples both leaves',flush=True)
+    adb('install','-r','reader.apk')
+    open_demo_from_library('2–3')
+    def show_fixed_opening():
+        fixed_reading_lens()
+        verify('dock-new-left-restored','left')
+        tap('放大镜模式',True);tap('悬浮')
+        tap('关闭放大镜')
+        fixed_reading_lens()
+        verify('dock-new-left-from-floating','left')
+        handle=find('放大镜模式',True)
+        l,t,r,b=bounds(handle)
+        x,y=(l+r)//2,(t+b)//2
+        swipe(x,y,x,y-100,700)
+        verify('dock-new-left-resized','left')
+        nudge_reading_ball(True)
+        verify('dock-new-right-controller','right')
+        tap('关闭放大区')
+        fixed_reading_lens()
+        verify('dock-new-right-restored','right')
+        tap('放大镜模式',True);tap('顶部固定')
+        l,t,r,b=verify('dock-new-right-top','right')
+        x,y=(l+r)//2,(t+b)//2
+        swipe(x,y,x-225,y,2400)
+        verify('dock-new-deliberate-crossing','crosses')
+    if not record('fixed-lens',lambda:None,show_fixed_opening):
+        raise AssertionError('Fixed magnifier opening or deliberate crossing failed')
+
+    tap('关闭放大区')
+    resize_for_reading('1540x820','2–3')
+    fixed_reading_lens()
+    verify('dock-new-right-side-panel','right')
+    (out/'spread-lens-opening.txt').write_text('\n'.join(evidence)+'\n',encoding='utf-8')
+    print('PASS fixed magnifier opening, restored focus, manual crossing and side dock',flush=True)
+
+
 def run():
-    print(adb('install','-r','reader.apk').decode(),flush=True)
+    apk = 'baseline.apk' if sys.argv[1:]==['spread-lens-opening-check'] else 'reader.apk'
+    print(adb('install','-r',apk).decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['spread-lens-opening-check']:
+        try:spread_lens_opening_check()
+        except BaseException:
+            (out/'spread-lens-opening-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('spread-lens-opening-failure')
+            raise
+        return
     if sys.argv[1:]==['fold-paper-check']:
         try:fold_paper_check()
         except BaseException:
