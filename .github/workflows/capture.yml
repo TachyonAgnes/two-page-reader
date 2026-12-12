@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: documentation
-            scenes: crop scrub-return
-          - name: upgrade
-            scenes: upgrade-smoke
+          - name: library-and-controller
+            scenes: folder-import shelf-language grip-tuning
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

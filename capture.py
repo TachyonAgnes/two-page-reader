@@ -332,9 +332,29 @@ def folder_scene():
         if name in names:
             tap(name);break
     if exists('Documents'):tap('Documents')
-    tap('Reader samples');tap('Use this folder',True)
-    tap('Allow',True)
+    tap('Reader samples');tap('USE THIS FOLDER')
+    for _ in range(6):
+        nodes=tree()
+        allow=next((n for n in nodes if label(n).casefold()=='allow'),None)
+        if allow is not None:
+            tap_node(allow);break
+        time.sleep(.5)
+    else:
+        raise AssertionError('Folder permission dialog not seen')
     find('Reader samples',True)
+def shelf_language_scene():
+    menu();tap('书库');tap('English')
+    find('Library');tap('Add');find('Choose book files');back()
+    tap('中文');find('书库')
+def grip_tuning_scene():
+    fixed_lens()
+    menu();tap('全局设置');tap('控制手柄')
+    for option in ('提高手柄移动速度','提高手柄大小','调整手柄位置'):
+        tap_node(reveal(option,True))
+    n=next(n for n in tree() if n.get('content-desc','').startswith('阅读圆柄'))
+    l,t,r,b=bounds(n);x=(l+r)//2;y=(t+b)//2
+    swipe(x,y,x-150,y-140,750)
+    find('固定放大区',True)
 def upgrade_smoke():
     fresh()
     before=find('第 2–3 页。双击',True)
@@ -388,7 +408,7 @@ def run():
       ('exact-jump',fresh,exact_jump_scene),('reading-settings',fresh,extra_comfort_scene),
       ('side-dock',fresh,side_dock_scene),('library-actions',fresh,book_actions_scene),
       ('excerpts-export',fresh,notes_export_scene),('text-and-progress',fresh,extra_reader_scene),
-      ('folder-import',fresh,folder_scene)]
+      ('folder-import',fresh,folder_scene),('shelf-language',fresh,shelf_language_scene),('grip-tuning',fresh,grip_tuning_scene)]
     selected=set(sys.argv[1:])
     results={}
     for name,prepare,action in scenes:
