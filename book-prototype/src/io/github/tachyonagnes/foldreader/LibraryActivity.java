@@ -84,14 +84,17 @@ public final class LibraryActivity extends Activity {
     private ListView list;
     private BookAdapter adapter;
     private int tab;
-    private boolean byName;
+    private boolean byName, screenEnglish;
     private LibraryCatalog.Filter filter = LibraryCatalog.Filter.ALL;
     private String folderKey, folderTitle;
     private final List<Row> rows = new ArrayList<>();
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved); ui = new ReaderUi(this);
+        super.onCreate(saved);
+        screenEnglish = getSharedPreferences("reader", MODE_PRIVATE).getBoolean("ui.english", false);
+        Language.setEnglish(screenEnglish);
+        ui = new ReaderUi(this);
         store = new LibraryStore(getSharedPreferences("library", MODE_PRIVATE)); files = new LibraryFiles(getFilesDir());
         android.content.SharedPreferences old = getSharedPreferences("reader", MODE_PRIVATE);
         store.migrateLegacy(old.getString("source", "demo"), old.getInt("page", 0));
@@ -99,10 +102,21 @@ public final class LibraryActivity extends Activity {
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ui.ground);
         root.setFocusableInTouchMode(true);
         LinearLayout heading = row();
-        TextView title = ui.text("书库", 23, true); heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button add = ui.button("添加", true); add.setOnClickListener(this::addMenu); heading.addView(add); root.addView(heading);
+        TextView title = ui.text(Language.text("书库"), 23, true); heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Button language = ui.button(screenEnglish ? "中文" : "English", false);
+        language.setContentDescription(screenEnglish ? "切换到中文" : "Switch to English");
+        language.setOnClickListener(view -> {
+            getSharedPreferences("reader", MODE_PRIVATE).edit().putBoolean("ui.english", !screenEnglish).apply();
+            recreate();
+        });
+        heading.addView(language);
+        Button add = ui.button(Language.text("添加"), true);
+        add.setOnClickListener(this::addMenu);
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-2, -2);
+        addParams.leftMargin = dp(8);
+        heading.addView(add, addParams); root.addView(heading);
         LinearLayout searchRow = row(); LinearLayout.LayoutParams searchRowParams = new LinearLayout.LayoutParams(-1, -2); searchRowParams.topMargin = dp(10); root.addView(searchRow, searchRowParams);
-        search = new EditText(this); ui.field(search); search.setHint("搜索书名"); search.setContentDescription("搜索书库"); search.setSingleLine(true);
+        search = new EditText(this); ui.field(search); search.setHint(Language.text("搜索书名")); search.setContentDescription(Language.text("搜索书库")); search.setSingleLine(true);
         searchRow.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
         sortButton = ui.button("", false); LinearLayout.LayoutParams sortParams = new LinearLayout.LayoutParams(-2, -2); sortParams.leftMargin = dp(8); searchRow.addView(sortButton, sortParams);
         sortButton.setOnClickListener(view -> { byName = !byName; getSharedPreferences("library-ui", MODE_PRIVATE).edit().putBoolean("sortName", byName).apply(); refresh(); });
@@ -111,15 +125,15 @@ public final class LibraryActivity extends Activity {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { refresh(); }
             @Override public void afterTextChanged(Editable text) { }
         });
-        tabs = ui.choices(new String[] {"最近", "书库", "文件夹"}, 0); LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2); tabParams.topMargin = dp(12); root.addView(tabs, tabParams);
+        tabs = ui.choices(new String[] {Language.text("最近"), Language.text("书库"), Language.text("文件夹")}, 0); LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2); tabParams.topMargin = dp(12); root.addView(tabs, tabParams);
         tabs.setOnCheckedChangeListener((group, id) -> { tab = tabs.selected(); folderKey = null; folderTitle = null; refresh(); });
         LinearLayout tools = row(); LinearLayout.LayoutParams toolParams = new LinearLayout.LayoutParams(-1, -2); toolParams.topMargin = dp(6); root.addView(tools, toolParams);
-        filterButton = ui.button("全部", false); filterButton.setOnClickListener(this::filterMenu); tools.addView(filterButton);
-        formatButton = ui.button("文档格式", false);
+        filterButton = ui.button(Language.text("全部"), false); filterButton.setOnClickListener(this::filterMenu); tools.addView(filterButton);
+        formatButton = ui.button(Language.text("文档格式"), false);
         formatButton.setOnClickListener(this::formatMenu);
         LinearLayout.LayoutParams formatParams = new LinearLayout.LayoutParams(-2, -2);
         formatParams.leftMargin = dp(6); tools.addView(formatButton, formatParams);
-        folderBack = ui.button("返回文件夹", false); folderBack.setOnClickListener(view -> { folderKey = null; folderTitle = null; refresh(); }); tools.addView(folderBack);
+        folderBack = ui.button(Language.text("返回文件夹"), false); folderBack.setOnClickListener(view -> { folderKey = null; folderTitle = null; refresh(); }); tools.addView(folderBack);
         count = ui.text("", 13, false); count.setGravity(Gravity.END | Gravity.CENTER_VERTICAL); tools.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
         count.setSingleLine(true); count.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         importStatus = ui.text("", 13, false); importStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); importStatus.setVisibility(View.GONE); root.addView(importStatus);
@@ -163,6 +177,10 @@ public final class LibraryActivity extends Activity {
         }); root.requestApplyInsets();
     }
     @Override protected void onStart() { super.onStart(); LibraryStore.listen(libraryChanged); refresh(); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (screenEnglish != getSharedPreferences("reader", MODE_PRIVATE).getBoolean("ui.english", false)) recreate();
+    }
     @Override protected void onStop() { LibraryStore.unlisten(libraryChanged); super.onStop(); }
     @Override protected void onDestroy() { LibraryStore.unlisten(libraryChanged); handler.removeCallbacks(redrawCovers); coverWorker.shutdownNow(); super.onDestroy(); }
     @Override public void onBackPressed() {
@@ -170,16 +188,16 @@ public final class LibraryActivity extends Activity {
     }
     private void handleBack() { if (tab == 2 && folderKey != null) { folderKey = null; folderTitle = null; refresh(); } else finish(); }
     private void addMenu(View anchor) {
-        PopupMenu menu = new PopupMenu(this, anchor); menu.getMenu().add("选择书籍文件"); menu.getMenu().add("用其他文件管理器选择"); menu.getMenu().add("添加书籍文件夹"); menu.getMenu().add("打开翻书示例");
+        PopupMenu menu = new PopupMenu(this, anchor); menu.getMenu().add(Language.text("选择书籍文件")); menu.getMenu().add(Language.text("用其他文件管理器选择")); menu.getMenu().add(Language.text("添加书籍文件夹")); menu.getMenu().add(Language.text("打开翻书示例"));
         menu.setOnMenuItemClickListener(item -> {
-            if (item.getTitle().equals("选择书籍文件") || item.getTitle().equals("用其他文件管理器选择")) {
-                boolean alternative = item.getTitle().equals("用其他文件管理器选择");
+            if (item.getTitle().equals(Language.text("选择书籍文件")) || item.getTitle().equals(Language.text("用其他文件管理器选择"))) {
+                boolean alternative = item.getTitle().equals(Language.text("用其他文件管理器选择"));
                 Intent intent = new Intent(alternative ? Intent.ACTION_GET_CONTENT : Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 if (!alternative) intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                try { startActivityForResult(alternative ? Intent.createChooser(intent, "选择文件管理器") : intent, PICK_FILES); }
-                catch (android.content.ActivityNotFoundException unavailable) { Toast.makeText(this, "没有可用的文件管理器，请尝试其他方式。", Toast.LENGTH_LONG).show(); }
-            } else if (item.getTitle().equals("添加书籍文件夹")) {
+                try { startActivityForResult(alternative ? Intent.createChooser(intent, Language.text("选择文件管理器")) : intent, PICK_FILES); }
+                catch (android.content.ActivityNotFoundException unavailable) { Toast.makeText(this, Language.text("没有可用的文件管理器，请尝试其他方式。"), Toast.LENGTH_LONG).show(); }
+            } else if (item.getTitle().equals(Language.text("添加书籍文件夹"))) {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 startActivityForResult(intent, PICK_FOLDER);
@@ -191,17 +209,17 @@ public final class LibraryActivity extends Activity {
         PopupMenu menu = new PopupMenu(this, anchor);
         DocumentFormat[] formats = {null, DocumentFormat.PDF, DocumentFormat.EPUB, DocumentFormat.MARKDOWN, DocumentFormat.TEXT};
         for (int i = 0; i < formats.length; i++) {
-            String label = formats[i] == null ? "所有格式" : formats[i].label();
+            String label = formats[i] == null ? Language.text("所有格式") : formats[i].label();
             menu.getMenu().add(1, i, i, label).setCheckable(true).setChecked(formats[i] == formatFilter);
         }
         menu.setOnMenuItemClickListener(item -> {
-            formatFilter = formats[item.getItemId()]; formatButton.setText(formatFilter == null ? "文档格式" : "格式 · " + formatFilter.label()); refresh(); return true;
+            formatFilter = formats[item.getItemId()]; formatButton.setText(formatFilter == null ? Language.text("文档格式") : Language.text("格式 · ") + formatFilter.label()); refresh(); return true;
         });
         menu.show();
     }
     private void filterMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
-        String[] labels = {"全部", "收藏", "想读", "在读", "搁置", "已读", "弃读"};
+        String[] labels = {Language.text("全部"), Language.text("收藏"), Language.text("想读"), Language.text("在读"), Language.text("搁置"), Language.text("已读"), Language.text("弃读")};
         LibraryCatalog.Filter[] values = {LibraryCatalog.Filter.ALL, LibraryCatalog.Filter.FAVORITE, LibraryCatalog.Filter.TO_READ,
                 LibraryCatalog.Filter.READING, LibraryCatalog.Filter.ON_HOLD, LibraryCatalog.Filter.COMPLETED, LibraryCatalog.Filter.ABANDONED};
         for (int i = 0; i < labels.length; i++) menu.getMenu().add(0, i, i, labels[i]);
@@ -232,11 +250,11 @@ public final class LibraryActivity extends Activity {
         filterButton.setVisibility(tab == 1 ? View.VISIBLE : View.GONE);
         formatButton.setVisibility(tab != 2 ? View.VISIBLE : View.GONE);
         folderBack.setVisibility(tab == 2 && folderKey != null ? View.VISIBLE : View.GONE);
-        folderBack.setText("返回文件夹");
-        sortButton.setText(byName ? "按书名" : "按最近"); sortButton.setContentDescription(byName ? "按书名排序，点击切换" : "按最近打开排序，点击切换");
-        count.setText((tab == 2 && folderKey != null && folderTitle != null ? folderTitle + " · " : "") + rows.size() + (tab == 2 && folderKey == null ? " 个文件夹" : " 本"));
+        folderBack.setText(Language.text("返回文件夹"));
+        sortButton.setText(byName ? Language.text("按书名") : Language.text("按最近")); sortButton.setContentDescription(byName ? Language.text("按书名排序，点击切换") : Language.text("按最近打开排序，点击切换"));
+        count.setText((tab == 2 && folderKey != null && folderTitle != null ? (folderKey.isEmpty() ? Language.text("单独添加") : folderTitle) + " · " : "") + rows.size() + (tab == 2 && folderKey == null ? Language.text(" 个文件夹") : Language.text(" 本")));
         boolean noMatches = !query.trim().isEmpty() || (tab == 1 && filter != LibraryCatalog.Filter.ALL) || (tab != 2 && formatFilter != null);
-        empty.setText(noMatches ? "没有找到符合条件的书。" : tab == 0 ? "还没有最近阅读。\n点击右上角添加书籍。" : tab == 2 && folderKey != null ? "此文件夹暂无书籍。" : tab == 2 ? "还没有文件夹。\n可以从右上角添加。" : "书库还是空的。\n点击右上角添加书籍文件或文件夹。");
+        empty.setText(noMatches ? Language.text("没有找到符合条件的书。") : tab == 0 ? Language.text("还没有最近阅读。\n点击右上角添加书籍。") : tab == 2 && folderKey != null ? Language.text("此文件夹暂无书籍。") : tab == 2 ? Language.text("还没有文件夹。\n可以从右上角添加。") : Language.text("书库还是空的。\n点击右上角添加书籍文件或文件夹。"));
         empty.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE); list.setVisibility(rows.isEmpty() ? View.GONE : View.VISIBLE);
         adapter.notifyDataSetChanged();
     }
@@ -244,7 +262,7 @@ public final class LibraryActivity extends Activity {
         super.onActivityResult(request, result, data); if (result != RESULT_OK || data == null) return;
         if (request == PICK_FOLDER && data.getData() != null) {
             Uri tree = data.getData();
-            if (!takeReadPermission(tree)) { Toast.makeText(this, "该文件夹无法保留访问权限，请尝试选择文件。", Toast.LENGTH_LONG).show(); return; }
+            if (!takeReadPermission(tree)) { Toast.makeText(this, Language.text("该文件夹无法保留访问权限，请尝试选择文件。"), Toast.LENGTH_LONG).show(); return; }
             importFolder(tree); return;
         }
         if (request != PICK_FILES) return;
@@ -260,33 +278,33 @@ public final class LibraryActivity extends Activity {
     }
     private static final class Selected { final Uri uri; final boolean persisted; Selected(Uri uri, boolean persisted) { this.uri = uri; this.persisted = persisted; } }
     private void importFiles(List<Selected> chosen) {
-        filter = LibraryCatalog.Filter.ALL; filterButton.setText("全部"); tabs.select(1);
-        importStatus.setText("正在添加文件…"); importStatus.setVisibility(View.VISIBLE);
+        filter = LibraryCatalog.Filter.ALL; filterButton.setText(Language.text("全部")); tabs.select(1);
+        importStatus.setText(Language.text("正在添加文件…")); importStatus.setVisibility(View.VISIBLE);
         WeakReference<LibraryActivity> view = new WeakReference<>(this); Context context = getApplicationContext(); LibraryStore catalog = store; LibraryFiles owned = files;
         IMPORTS.execute(() -> {
             List<LibraryImport.Selection> selections = new ArrayList<>();
             for (Selected item : chosen) selections.add(new LibraryImport.Selection(item.uri.toString(), item.persisted));
             LibraryImport.Result result = LibraryImport.files(selections, new LibraryImport.Source() {
-                @Override public String title(String uri) { return displayName(context, Uri.parse(uri), "本地书籍"); }
+                @Override public String title(String uri) { return displayName(context, Uri.parse(uri), Language.text("本地书籍")); }
                 @Override public String mime(String uri) { try { return context.getContentResolver().getType(Uri.parse(uri)); } catch (RuntimeException ignored) { return ""; } }
                 @Override public InputStream open(String uri) throws IOException { return context.getContentResolver().openInputStream(Uri.parse(uri)); }
             }, owned, catalog);
-            postResult(view, "已添加 " + result.added + " 本" + (result.failed > 0 ? "，" + result.failed + " 本未能添加（格式不支持或无法读取）" : "") + (result.copied > 0 ? "；部分文件已保存在应用中" : ""));
+            postResult(view, Language.text("已添加 ") + result.added + Language.text(" 本") + (result.failed > 0 ? "，" + result.failed + Language.text(" 本未能添加（格式不支持或无法读取）") : "") + (result.copied > 0 ? Language.text("；部分文件已保存在应用中") : ""));
         });
     }
     private void importFolder(Uri tree) {
         folderKey = null; folderTitle = null; tabs.select(2); refresh();
-        importStatus.setText("正在扫描所选文件夹…"); importStatus.setVisibility(View.VISIBLE);
+        importStatus.setText(Language.text("正在扫描所选文件夹…")); importStatus.setVisibility(View.VISIBLE);
         WeakReference<LibraryActivity> view = new WeakReference<>(this); Context context = getApplicationContext(); LibraryStore catalog = store;
         IMPORTS.execute(() -> {
             try {
                 String rootId = DocumentsContract.getTreeDocumentId(tree);
                 Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, rootId);
-                String label = displayName(context, root, "所选文件夹");
+                String label = displayName(context, root, Language.text("所选文件夹"));
                 LibraryScan.Result result = LibraryScan.walk(tree.toString(), rootId, label, folder -> children(context, tree, folder));
                 catalog.addAll(result.books);
-                postResult(view, "已添加 " + result.books.size() + " 本" + (result.failures > 0 ? "；部分文件夹无法读取" : ""));
-            } catch (RuntimeException error) { postResult(view, "文件夹暂时无法读取，请重新选择。"); }
+                postResult(view, Language.text("已添加 ") + result.books.size() + Language.text(" 本") + (result.failures > 0 ? Language.text("；部分文件夹无法读取") : ""));
+            } catch (RuntimeException error) { postResult(view, Language.text("文件夹暂时无法读取，请重新选择。")); }
         });
     }
     private static void postResult(WeakReference<LibraryActivity> reference, String message) {
@@ -320,7 +338,7 @@ public final class LibraryActivity extends Activity {
     }
     private void bookMenu(View anchor, LibraryStore.Book book) {
         PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add(0, 1, 0, book.favorite ? "取消收藏" : "加入收藏"); menu.getMenu().add(0, 2, 1, "阅读状态"); menu.getMenu().add(0, 3, 2, "从书库移除");
+        menu.getMenu().add(0, 1, 0, book.favorite ? Language.text("取消收藏") : Language.text("加入收藏")); menu.getMenu().add(0, 2, 1, Language.text("阅读状态")); menu.getMenu().add(0, 3, 2, Language.text("从书库移除"));
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) store.favorite(book.uri, !book.favorite);
             else if (item.getItemId() == 2) chooseStatus(book);
@@ -330,14 +348,14 @@ public final class LibraryActivity extends Activity {
     }
     private void chooseStatus(LibraryStore.Book book) {
         LibraryCatalog.Status[] values = LibraryCatalog.Status.values(); String[] labels = new String[values.length]; int selected = 0;
-        for (int i = 0; i < values.length; i++) { labels[i] = values[i].label; if (values[i] == book.status) selected = i; }
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("阅读状态").setSingleChoiceItems(labels, selected, (d, which) -> { store.status(book.uri, values[which]); d.dismiss(); }).setNegativeButton("取消", null).create();
+        for (int i = 0; i < values.length; i++) { labels[i] = Language.text(values[i].label); if (values[i] == book.status) selected = i; }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(Language.text("阅读状态")).setSingleChoiceItems(labels, selected, (d, which) -> { store.status(book.uri, values[which]); d.dismiss(); }).setNegativeButton(Language.text("取消"), null).create();
         dialog.setOnShowListener(ignored -> ui.styleDialog(dialog, 420)); dialog.show();
     }
     private void confirmRemove(LibraryStore.Book book) {
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("从书库移除？")
-                .setMessage("不会删除原文件。若此书有应用内副本，也会移除该副本。")
-                .setNegativeButton("取消", null).setPositiveButton("移除", (d, which) -> {
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(Language.text("从书库移除？"))
+                .setMessage(Language.text("不会删除原文件。若此书有应用内副本，也会移除该副本。"))
+                .setNegativeButton(Language.text("取消"), null).setPositiveButton(Language.text("移除"), (d, which) -> {
                     LibraryStore.Book removed = store.remove(book.uri);
                     if (removed != null && removed.copyName != null) IMPORTS.execute(() -> files.remove(removed.copyName));
                     if (removed != null && removed.folderKey.isEmpty()) try { getContentResolver().releasePersistableUriPermission(Uri.parse(removed.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException | IllegalArgumentException ignored) { }
@@ -358,8 +376,8 @@ public final class LibraryActivity extends Activity {
             Row item = rows.get(position);
             if (item.book == null) {
                 LinearLayout box = recycled instanceof LinearLayout ? (LinearLayout)recycled : row(); box.removeAllViews(); box.setPadding(dp(16), dp(12), dp(16), dp(12)); box.setMinimumHeight(dp(64));
-                TextView name = ui.text(item.folderTitle, 15, true); name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.MIDDLE); box.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-                box.addView(ui.text(item.count + " 本", 13, false)); return box;
+                TextView name = ui.text(item.folderKey.isEmpty() ? Language.text("单独添加") : item.folderTitle, 15, true); name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.MIDDLE); box.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+                box.addView(ui.text(item.count + Language.text(" 本"), 13, false)); return box;
             }
             Holder holder;
             if (recycled == null || !(recycled.getTag() instanceof Holder)) {
@@ -371,13 +389,13 @@ public final class LibraryActivity extends Activity {
                 LinearLayout text = new LinearLayout(LibraryActivity.this); text.setOrientation(LinearLayout.VERTICAL); LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1); textParams.leftMargin = dp(14); holder.row.addView(text, textParams);
                 holder.title = ui.text("", 15, true); holder.title.setMaxLines(2); holder.title.setEllipsize(TextUtils.TruncateAt.END); text.addView(holder.title);
                 holder.detail = ui.text("", 13, false); holder.detail.setPadding(0, dp(4), 0, 0); text.addView(holder.detail);
-                holder.more = ui.icon("more", "更多操作"); holder.more.setFocusable(false); holder.row.addView(holder.more);
+                holder.more = ui.icon("more", Language.text("更多操作")); holder.more.setFocusable(false); holder.row.addView(holder.more);
                 holder.row.setTag(holder);
             } else holder = (Holder)recycled.getTag();
             LibraryStore.Book book = item.book; holder.title.setText(book.title); holder.format.setText(store.format(book.uri).label());
-            String detail = book.pages > 0 ? "第 " + (book.page + 1) + " / " + book.pages + " 页 · " + Math.min(100, (int)(((long)book.page + 1) * 100 / book.pages)) + "%" : book.lastOpened > 0 ? "上次第 " + (book.page + 1) + " 页" : "未开始";
-            if (book.status != LibraryCatalog.Status.UNSET) detail += " · " + book.status.label; if (book.favorite) detail += " · 已收藏";
-            holder.detail.setText(detail); holder.more.setContentDescription(book.title + "，更多操作"); holder.more.setOnClickListener(view -> bookMenu(view, book));
+            String detail = book.pages > 0 ? Language.text("第 ") + (book.page + 1) + " / " + book.pages + Language.text(" 页 · ") + Math.min(100, (int)(((long)book.page + 1) * 100 / book.pages)) + "%" : book.lastOpened > 0 ? Language.text("上次第 ") + (book.page + 1) + Language.text(" 页") : Language.text("未开始");
+            if (book.status != LibraryCatalog.Status.UNSET) detail += " · " + Language.text(book.status.label); if (book.favorite) detail += Language.text(" · 已收藏");
+            holder.detail.setText(detail); holder.more.setContentDescription(book.title + Language.text("，更多操作")); holder.more.setOnClickListener(view -> bookMenu(view, book));
             bindCover(holder.cover, book); return holder.row;
         }
     }

@@ -36,24 +36,24 @@ final class TextSettingsView extends LinearLayout {
         super(activity); this.activity = activity; this.ui = ui; this.listener = listener; style = initial;
         setOrientation(VERTICAL);
         sample = ui.text("", 18, false);
-        sample.setText(Html.fromHtml("<b>阅读的节奏</b><br>留一点空间，让文字慢下来。<br>Quiet reading · Aa 123", Html.FROM_HTML_MODE_COMPACT));
+        sample.setText(Html.fromHtml(Language.text("<b>阅读的节奏</b><br>留一点空间，让文字慢下来。<br>Quiet reading · Aa 123"), Html.FROM_HTML_MODE_COMPACT));
         sample.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12)); addView(sample, new LayoutParams(-1, -2));
         warning = ui.text("", 13, false); warning.setTextColor(ui.error); warning.setPadding(0, ui.dp(6), 0, 0); addView(warning);
-        Button quiet = ui.button("应用静雅排版预设", false);
+        Button quiet = ui.button(Language.text("应用静雅排版预设"), false);
         LayoutParams quietParams = new LayoutParams(-1, -2); quietParams.topMargin = ui.dp(8); addView(quiet, quietParams);
         quiet.setOnClickListener(view -> choose(style.withSpacing(180).withFont(1).withPaper(2).withInk(1)));
-        TextView quietHelp = ui.text("白纸、深色字与宽松行距；应用于所有文字书，字号保持不变。", 13, false);
+        TextView quietHelp = ui.text(Language.text("白纸、深色字与宽松行距；应用于所有文字书，字号保持不变。"), 13, false);
         quietHelp.setPadding(0, ui.dp(6), 0, 0); addView(quietHelp);
-        sizeLabel = label(); sizeBar = slider(16, "文字大小", true);
-        spacingLabel = label(); spacingBar = slider(20, "行间距", false);
-        TextView fontLabel = label(); fontLabel.setText("字体");
-        fontChoices = ui.choices(new String[] {"衬线", "无衬线", "等宽"}, initial.font); addView(fontChoices);
-        TextView fontHelp = ui.text("使用系统字体，中文字体的外观取决于手机。", 13, false); fontHelp.setPadding(0, ui.dp(6), 0, 0); addView(fontHelp);
-        paperLabel = label(); paperChoices = ui.choices(new String[] {"跟随", "暖纸", "白纸", "深色"}, Math.min(3, initial.paper)); addView(paperChoices);
-        inkLabel = label(); inkChoices = ui.choices(new String[] {"自动", "深墨", "棕色", "浅色"}, Math.min(3, initial.ink)); addView(inkChoices);
-        Button custom = ui.button("自定义纸色与字色", false); LayoutParams customParams = new LayoutParams(-1, -2); customParams.topMargin = ui.dp(8); addView(custom, customParams);
+        sizeLabel = label(); sizeBar = slider(16, Language.text("文字大小"), true);
+        spacingLabel = label(); spacingBar = slider(20, Language.text("行间距"), false);
+        TextView fontLabel = label(); fontLabel.setText(Language.text("字体"));
+        fontChoices = ui.choices(new String[] {Language.text("衬线"), Language.text("无衬线"), Language.text("等宽")}, initial.font); addView(fontChoices);
+        TextView fontHelp = ui.text(Language.text("使用系统字体，中文字体的外观取决于手机。"), 13, false); fontHelp.setPadding(0, ui.dp(6), 0, 0); addView(fontHelp);
+        paperLabel = label(); paperChoices = ui.choices(new String[] {Language.text("跟随"), Language.text("暖纸"), Language.text("白纸"), Language.text("深色")}, Math.min(3, initial.paper)); addView(paperChoices);
+        inkLabel = label(); inkChoices = ui.choices(new String[] {Language.text("自动"), Language.text("深墨"), Language.text("棕色"), Language.text("浅色")}, Math.min(3, initial.ink)); addView(inkChoices);
+        Button custom = ui.button(Language.text("自定义纸色与字色"), false); LayoutParams customParams = new LayoutParams(-1, -2); customParams.topMargin = ui.dp(8); addView(custom, customParams);
         custom.setOnClickListener(view -> customColors());
-        Button reset = ui.button("恢复文字排版默认", false); LayoutParams resetParams = new LayoutParams(-1, -2); resetParams.topMargin = ui.dp(8); addView(reset, resetParams);
+        Button reset = ui.button(Language.text("恢复文字排版默认"), false); LayoutParams resetParams = new LayoutParams(-1, -2); resetParams.topMargin = ui.dp(8); addView(reset, resetParams);
         reset.setOnClickListener(view -> choose(TextReadingStyle.defaults(18)));
         fontChoices.setOnCheckedChangeListener((group, id) -> { if (!syncing && id != -1) choose(style.withFont(fontChoices.selected())); });
         paperChoices.setOnCheckedChangeListener((group, id) -> { if (!syncing && id != -1) choose(style.withPaper(paperChoices.selected())); });
@@ -65,12 +65,12 @@ final class TextSettingsView extends LinearLayout {
     }
     private SeekBar slider(int maximum, String description, boolean size) {
         LinearLayout row = new LinearLayout(activity); row.setGravity(Gravity.CENTER_VERTICAL); addView(row);
-        ImageButton less = ui.icon("minus", "减小" + description); row.addView(less);
+        ImageButton less = ui.icon("minus", Language.text("减小") + description); row.addView(less);
         SeekBar bar = new SeekBar(activity); bar.setMax(maximum); bar.setKeyProgressIncrement(1);
         bar.setProgressTintList(ColorStateList.valueOf(ui.primary)); bar.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
         bar.setThumbTintList(ColorStateList.valueOf(ui.primary)); bar.setSplitTrack(false); bar.setContentDescription(description);
         LayoutParams params = new LayoutParams(0, ui.dp(48), 1); params.setMargins(ui.dp(8), 0, ui.dp(8), 0); row.addView(bar, params);
-        ImageButton more = ui.icon("plus", "增大" + description); row.addView(more);
+        ImageButton more = ui.icon("plus", Language.text("增大") + description); row.addView(more);
         less.setEnabled(false);
         less.setOnClickListener(view -> bar.setProgress(bar.getProgress() - 1));
         more.setOnClickListener(view -> bar.setProgress(bar.getProgress() + 1));
@@ -98,40 +98,40 @@ final class TextSettingsView extends LinearLayout {
     }
     private void refresh() {
         int paper = style.paperColor(ui.surface), ink = style.inkColor(ui.surface, ui.ink);
-        sizeLabel.setText("文字大小 · " + style.size + " sp");
-        spacingLabel.setText(String.format(Locale.ROOT, "行间距 · %.2f 倍", style.lineSpacing()));
-        sizeBar.setContentDescription("文字大小，" + style.size + " sp");
-        spacingBar.setContentDescription(String.format(Locale.ROOT, "行间距，%.2f 倍", style.lineSpacing()));
+        sizeLabel.setText(Language.text("文字大小 · ") + style.size + " sp");
+        spacingLabel.setText(String.format(Locale.ROOT, Language.text("行间距 · %.2f 倍"), style.lineSpacing()));
+        sizeBar.setContentDescription(Language.text("文字大小，") + style.size + " sp");
+        spacingBar.setContentDescription(String.format(Locale.ROOT, Language.text("行间距，%.2f 倍"), style.lineSpacing()));
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             sizeBar.setStateDescription(style.size + " sp");
-            spacingBar.setStateDescription(String.format(Locale.ROOT, "%.2f 倍", style.lineSpacing()));
+            spacingBar.setStateDescription(String.format(Locale.ROOT, Language.text("%.2f 倍"), style.lineSpacing()));
         }
-        paperLabel.setText("纸张主题" + (style.paper == TextReadingStyle.CUSTOM ? " · " + TextReadingStyle.hex(paper) : ""));
-        inkLabel.setText("文字颜色" + (style.ink == TextReadingStyle.CUSTOM ? " · " + TextReadingStyle.hex(ink) : ""));
+        paperLabel.setText(Language.text("纸张主题") + (style.paper == TextReadingStyle.CUSTOM ? " · " + TextReadingStyle.hex(paper) : ""));
+        inkLabel.setText(Language.text("文字颜色") + (style.ink == TextReadingStyle.CUSTOM ? " · " + TextReadingStyle.hex(ink) : ""));
         sample.setTextSize(style.size); sample.setTypeface(Typeface.create(style.family(), Typeface.NORMAL));
         sample.setLineSpacing(0, style.lineSpacing()); sample.setTextColor(ink); sample.setBackground(ui.shape(paper, 12));
-        warning.setText("文字与纸张的对比度较低，可选择自动字色。");
+        warning.setText(Language.text("文字与纸张的对比度较低，可选择自动字色。"));
         warning.setVisibility(TextReadingStyle.contrast(paper, ink) < 4.5 ? View.VISIBLE : View.GONE);
     }
     private void customColors() {
         LinearLayout body = new LinearLayout(activity); body.setOrientation(VERTICAL); body.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), ui.dp(8));
         body.setFocusableInTouchMode(true); body.requestFocus();
         ScrollView scroll = new ScrollView(activity); scroll.setFillViewport(false); scroll.addView(body);
-        TextView hint = ui.text("输入 6 位颜色值；可只修改纸色或字色。", 14, false); body.addView(hint);
-        TextView paperTitle = ui.text("纸张颜色", 14, true); paperTitle.setPadding(0, ui.dp(12), 0, ui.dp(4)); body.addView(paperTitle);
+        TextView hint = ui.text(Language.text("输入 6 位颜色值；可只修改纸色或字色。"), 14, false); body.addView(hint);
+        TextView paperTitle = ui.text(Language.text("纸张颜色"), 14, true); paperTitle.setPadding(0, ui.dp(12), 0, ui.dp(4)); body.addView(paperTitle);
         EditText paper = new EditText(activity); ui.field(paper); paper.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        paper.setContentDescription("纸张颜色，六位十六进制"); paper.setText(TextReadingStyle.hex(style.paperColor(ui.surface))); body.addView(paper);
-        TextView inkTitle = ui.text("文字颜色", 14, true); inkTitle.setPadding(0, ui.dp(12), 0, ui.dp(4)); body.addView(inkTitle);
+        paper.setContentDescription(Language.text("纸张颜色，六位十六进制")); paper.setText(TextReadingStyle.hex(style.paperColor(ui.surface))); body.addView(paper);
+        TextView inkTitle = ui.text(Language.text("文字颜色"), 14, true); inkTitle.setPadding(0, ui.dp(12), 0, ui.dp(4)); body.addView(inkTitle);
         EditText ink = new EditText(activity); ui.field(ink); ink.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        ink.setContentDescription("文字颜色，六位十六进制"); ink.setText(TextReadingStyle.hex(style.inkColor(ui.surface, ui.ink))); body.addView(ink);
-        TextView preview = ui.text("文字预览 · Aa 123", 18, false); preview.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+        ink.setContentDescription(Language.text("文字颜色，六位十六进制")); ink.setText(TextReadingStyle.hex(style.inkColor(ui.surface, ui.ink))); body.addView(ink);
+        TextView preview = ui.text(Language.text("文字预览 · Aa 123"), 18, false); preview.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
         LayoutParams previewParams = new LayoutParams(-1, -2); previewParams.topMargin = ui.dp(12); body.addView(preview, previewParams);
         TextView contrast = ui.text("", 13, false); contrast.setTextColor(ui.error); body.addView(contrast);
         Runnable update = () -> {
             try {
                 int p = TextReadingStyle.parseHex(paper.getText().toString()), i = TextReadingStyle.parseHex(ink.getText().toString());
                 preview.setTextColor(i); preview.setBackground(ui.shape(p, 10));
-                contrast.setText(TextReadingStyle.contrast(p, i) < 4.5 ? "文字与纸张的对比度较低。" : "");
+                contrast.setText(TextReadingStyle.contrast(p, i) < 4.5 ? Language.text("文字与纸张的对比度较低。") : "");
             } catch (IllegalArgumentException ignored) { }
         };
         TextWatcher watcher = new TextWatcher() {
@@ -140,16 +140,16 @@ final class TextSettingsView extends LinearLayout {
             @Override public void afterTextChanged(Editable editable) { }
         };
         paper.addTextChangedListener(watcher); ink.addTextChangedListener(watcher); update.run();
-        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("自定义颜色").setView(scroll)
-                .setNegativeButton("取消", null).setPositiveButton("应用", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(Language.text("自定义颜色")).setView(scroll)
+                .setNegativeButton(Language.text("取消"), null).setPositiveButton(Language.text("应用"), null).create();
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 440);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 int p, i;
                 try { p = TextReadingStyle.parseHex(paper.getText().toString()); }
-                catch (IllegalArgumentException invalid) { paper.setError(invalid.getMessage()); return; }
+                catch (IllegalArgumentException invalid) { paper.setError(Language.text(invalid.getMessage())); return; }
                 try { i = TextReadingStyle.parseHex(ink.getText().toString()); }
-                catch (IllegalArgumentException invalid) { ink.setError(invalid.getMessage()); return; }
+                catch (IllegalArgumentException invalid) { ink.setError(Language.text(invalid.getMessage())); return; }
                 TextReadingStyle next = style;
                 if (style.paper == TextReadingStyle.CUSTOM || p != style.paperColor(ui.surface)) next = next.withCustomPaper(p);
                 if (style.ink == TextReadingStyle.CUSTOM || i != style.inkColor(ui.surface, ui.ink)) next = next.withCustomInk(i);

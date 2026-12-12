@@ -51,7 +51,7 @@ final class MarkdownHtml {
         }
         @Override public void visit(Link node) { wrap("u", node); }
         @Override public void visit(Image node) {
-            html.append("[图片"); if (node.getFirstChild() != null) { html.append("："); visitChildren(node); } html.append(']');
+            html.append(Language.text("[图片")); if (node.getFirstChild() != null) { html.append(Language.text("：")); visitChildren(node); } html.append(']');
         }
         @Override public void visit(ThematicBreak node) { html.append("<p>────────</p>"); }
         @Override public void visit(HtmlInline node) {

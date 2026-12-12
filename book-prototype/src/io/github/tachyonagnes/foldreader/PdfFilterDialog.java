@@ -55,19 +55,19 @@ public final class PdfFilterDialog {
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
         LinearLayout previewHeading = new LinearLayout(activity); previewHeading.setGravity(Gravity.CENTER_VERTICAL);
-        previewLabel = ui.text("正在加载第 " + page + " 页预览…", 14, false);
+        previewLabel = ui.text(Language.text("正在加载第 ") + page + Language.text(" 页预览…"), 14, false);
         previewLabel.setMaxLines(2); previewLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
         previewHeading.addView(previewLabel, new LinearLayout.LayoutParams(0, -2, 1));
         preview = new PreviewView(activity);
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
-        ImageButton zoomOut = ui.icon("minus", "缩小滤镜预览"); previewHeading.addView(zoomOut);
+        ImageButton zoomOut = ui.icon("minus", Language.text("缩小滤镜预览")); previewHeading.addView(zoomOut);
         Button zoomLevel = ui.button("200%", false); zoomLevel.setPadding(ui.dp(8), 0, ui.dp(8), 0);
-        zoomLevel.setContentDescription("重置滤镜预览位置和放大倍数"); previewHeading.addView(zoomLevel);
-        ImageButton zoomIn = ui.icon("plus", "放大滤镜预览"); previewHeading.addView(zoomIn);
+        zoomLevel.setContentDescription(Language.text("重置滤镜预览位置和放大倍数")); previewHeading.addView(zoomLevel);
+        ImageButton zoomIn = ui.icon("plus", Language.text("放大滤镜预览")); previewHeading.addView(zoomIn);
         previewPanel.addView(previewHeading); previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, ui.dp(180)));
         preview.changed = () -> {
             int percent = Math.round(preview.zoom() * 100); zoomLevel.setText(percent + "%");
-            zoomLevel.setContentDescription("滤镜预览放大 " + percent + "%，点击重置位置和倍数");
+            zoomLevel.setContentDescription(Language.text("滤镜预览放大 ") + percent + Language.text("%，点击重置位置和倍数"));
             zoomLevel.setEnabled(preview.hasSource()); zoomOut.setEnabled(preview.hasSource() && preview.zoom() > 1.001f);
             zoomIn.setEnabled(preview.hasSource() && preview.zoom() < 5.999f);
         };
@@ -87,19 +87,19 @@ public final class PdfFilterDialog {
             }
         };
         editor.setOrientation(LinearLayout.VERTICAL); editor.addView(previewPanel); editor.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        text(body, global ? "分别设置彩色和灰度增强的预设参数；新打开的 PDF 默认显示原图。" : "仅用于本书 PDF，横竖屏共用。选择增强后可从全局预设开始调整。", 13);
-        ui.section(body, "滤镜");
-        mode = global ? ui.choices(new String[] {"彩色增强", "灰度增强"}, 0) :
-                ui.choices(new String[] {"原图", "彩色增强", "灰度增强"}, initialMode); body.addView(mode);
+        text(body, global ? Language.text("分别设置彩色和灰度增强的预设参数；新打开的 PDF 默认显示原图。") : Language.text("仅用于本书 PDF，横竖屏共用。选择增强后可从全局预设开始调整。"), 13);
+        ui.section(body, Language.text("滤镜"));
+        mode = global ? ui.choices(new String[] {Language.text("彩色增强"), Language.text("灰度增强")}, 0) :
+                ui.choices(new String[] {Language.text("原图"), Language.text("彩色增强"), Language.text("灰度增强")}, initialMode); body.addView(mode);
         fields = new LinearLayout(activity); fields.setOrientation(LinearLayout.VERTICAL); body.addView(fields);
-        contrast = new FilterSlider(activity, "对比度", 0, PdfImageFilter.MAX_ADJUSTMENT, color.contrast); fields.addView(contrast);
-        brightness = new FilterSlider(activity, "亮度", -PdfImageFilter.MAX_BRIGHTNESS, PdfImageFilter.MAX_BRIGHTNESS, color.brightness); fields.addView(brightness);
-        neutralize = new FilterSlider(activity, "去偏色", 0, PdfImageFilter.MAX_ADJUSTMENT, color.neutralize); fields.addView(neutralize);
-        sharpness = new FilterSlider(activity, "清晰度", 0, PdfImageFilter.MAX_ADJUSTMENT, color.sharpness); fields.addView(sharpness);
-        text(fields, "彩色模式按浅色区域估计纸色，去偏色超过 100 可能产生反向色偏；较高清晰度可能放大噪点。", 13);
-        text(body, "左右对照页面中心；双指缩放或用按钮放大，拖动可查看其他位置。", 13);
-        dialog = new AlertDialog.Builder(activity).setTitle(global ? "PDF 滤镜预设" : "PDF 扫描滤镜").setView(editor)
-                .setNegativeButton("取消", null).setNeutralButton(global ? "恢复默认" : "恢复预设", null).setPositiveButton(global ? "保存预设" : "应用", null).create();
+        contrast = new FilterSlider(activity, Language.text("对比度"), 0, PdfImageFilter.MAX_ADJUSTMENT, color.contrast); fields.addView(contrast);
+        brightness = new FilterSlider(activity, Language.text("亮度"), -PdfImageFilter.MAX_BRIGHTNESS, PdfImageFilter.MAX_BRIGHTNESS, color.brightness); fields.addView(brightness);
+        neutralize = new FilterSlider(activity, Language.text("去偏色"), 0, PdfImageFilter.MAX_ADJUSTMENT, color.neutralize); fields.addView(neutralize);
+        sharpness = new FilterSlider(activity, Language.text("清晰度"), 0, PdfImageFilter.MAX_ADJUSTMENT, color.sharpness); fields.addView(sharpness);
+        text(fields, Language.text("彩色模式按浅色区域估计纸色，去偏色超过 100 可能产生反向色偏；较高清晰度可能放大噪点。"), 13);
+        text(body, Language.text("左右对照页面中心；双指缩放或用按钮放大，拖动可查看其他位置。"), 13);
+        dialog = new AlertDialog.Builder(activity).setTitle(global ? Language.text("PDF 滤镜预设") : Language.text("PDF 扫描滤镜")).setView(editor)
+                .setNegativeButton(Language.text("取消"), null).setNeutralButton(global ? Language.text("恢复默认") : Language.text("恢复预设"), null).setPositiveButton(global ? Language.text("保存预设") : Language.text("应用"), null).create();
         dialog.setOnDismissListener(ignored -> {
             closed = true; previewGeneration.incrementAndGet(); previewWorker.shutdown(); preview.release(); source = null;
         });
@@ -143,8 +143,8 @@ public final class PdfFilterDialog {
         int version = previewGeneration.incrementAndGet(); PreparedPreview data = source;
         if (data == null || closed) return;
         PdfImageFilter.Settings settings = read();
-        if (!settings.enabled()) { preview.setResult(null); previewLabel.setText("第 " + page + " 页 · 原图 / 滤镜效果"); return; }
-        previewLabel.setText("第 " + page + " 页 · 正在更新预览…");
+        if (!settings.enabled()) { preview.setResult(null); previewLabel.setText(Language.text("第 ") + page + Language.text(" 页 · 原图 / 滤镜效果")); return; }
+        previewLabel.setText(Language.text("第 ") + page + Language.text(" 页 · 正在更新预览…"));
         previewWorker.execute(() -> {
             if (closed || previewGeneration.get() != version) return;
             RenderedPreview result = null;
@@ -160,13 +160,13 @@ public final class PdfFilterDialog {
                 RenderedPreview delivered = result; result = null;
                 activity.runOnUiThread(() -> {
                     if (closed || previewGeneration.get() != version || activity.isDestroyed()) { delivered.release(); return; }
-                    preview.setResult(delivered); previewLabel.setText("第 " + page + " 页 · 原图 / 滤镜效果");
+                    preview.setResult(delivered); previewLabel.setText(Language.text("第 ") + page + Language.text(" 页 · 原图 / 滤镜效果"));
                 });
             } catch (CancellationException cancelled) {
                 if (result != null) result.release();
             } catch (RuntimeException | OutOfMemoryError error) {
                 if (result != null) result.release();
-                activity.runOnUiThread(() -> { if (!closed && previewGeneration.get() == version) previewLabel.setText("第 " + page + " 页 · 预览暂不可用"); });
+                activity.runOnUiThread(() -> { if (!closed && previewGeneration.get() == version) previewLabel.setText(Language.text("第 ") + page + Language.text(" 页 · 预览暂不可用")); });
             }
         });
     }
@@ -176,8 +176,8 @@ public final class PdfFilterDialog {
         if (closed) { value.release(); return; }
         source = value; preview.setSource(value); update();
     }
-    public void previewFailed() { if (!closed) previewLabel.setText("第 " + page + " 页 · 预览暂不可用"); }
-    public void previewUnavailable() { if (!closed) previewLabel.setText("打开 PDF 后可预览默认设置"); }
+    public void previewFailed() { if (!closed) previewLabel.setText(Language.text("第 ") + page + Language.text(" 页 · 预览暂不可用")); }
+    public void previewUnavailable() { if (!closed) previewLabel.setText(Language.text("打开 PDF 后可预览默认设置")); }
 
     static final class PreparedPreview {
         final int width, height; final int[] pixels; final Bitmap image;
@@ -220,12 +220,12 @@ public final class PdfFilterDialog {
             heading.addView(ui.text(label, 14, true), new LinearLayout.LayoutParams(0, -2, 1));
             current = ui.text("", 14, false); current.setFontFeatureSettings("tnum"); heading.addView(current); addView(heading);
             LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
-            decrease = ui.icon("minus", label + "减少 1"); row.addView(decrease);
+            decrease = ui.icon("minus", label + Language.text("减少 1")); row.addView(decrease);
             seek = new SeekBar(context); seek.setMax(max - min); seek.setProgress(value - min); seek.setKeyProgressIncrement(1);
             seek.setProgressTintList(ColorStateList.valueOf(ui.primary)); seek.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
             seek.setThumbTintList(ColorStateList.valueOf(ui.primary)); seek.setSplitTrack(false);
             LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0); row.addView(seek, track);
-            increase = ui.icon("plus", label + "增加 1"); row.addView(increase); addView(row);
+            increase = ui.icon("plus", label + Language.text("增加 1")); row.addView(increase); addView(row);
             decrease.setOnClickListener(view -> seek.setProgress(seek.getProgress() - 1));
             increase.setOnClickListener(view -> seek.setProgress(seek.getProgress() + 1));
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -252,7 +252,7 @@ public final class PdfFilterDialog {
         private RenderedPreview result;
         Runnable changed;
         PreviewView(Context context) {
-            super(context); setContentDescription("PDF 滤镜细节预览：左侧原图，右侧滤镜效果。可拖动和双指缩放。");
+            super(context); setContentDescription(Language.text("PDF 滤镜细节预览：左侧原图，右侧滤镜效果。可拖动和双指缩放。"));
             gesture = new PanZoomGesture(this, context, new PanZoomGesture.Target() {
                 @Override public void pan(float dx, float dy) {
                     if (original == null) return; float[] box = panel();

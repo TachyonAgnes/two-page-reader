@@ -58,24 +58,24 @@ final class BookBookmarks {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(ui.dp(20), ui.dp(6), ui.dp(20), 0);
-        LinearLayout current = ui.settingsGroup(panel, "当前书页");
+        LinearLayout current = ui.settingsGroup(panel, Language.text("当前书页"));
         LinearLayout addRow = new LinearLayout(activity); current.addView(addRow);
-        LinearLayout saved = ui.settingsGroup(panel, "已存书签");
-        TextView empty = ui.text("还没有书签。先保存一页，之后可从这里返回。", 14, false);
+        LinearLayout saved = ui.settingsGroup(panel, Language.text("已存书签"));
+        TextView empty = ui.text(Language.text("还没有书签。先保存一页，之后可从这里返回。"), 14, false);
         saved.addView(empty);
         ListView list = new ListView(activity);
         panel.addView(list, new LinearLayout.LayoutParams(-1, -2, 1));
         ArrayAdapter<String> rows = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1);
         list.setAdapter(rows);
         List<Integer> anchors = new ArrayList<>();
-        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("本书书签").setView(panel)
-                .setNegativeButton("关闭", null).setNeutralButton("移除书签", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(Language.text("本书书签")).setView(panel)
+                .setNegativeButton(Language.text("关闭"), null).setNeutralButton(Language.text("移除书签"), null).create();
 
         class Contents {
             void refresh() {
                 anchors.clear(); anchors.addAll(saved(state));
                 rows.clear();
-                for (int anchor : anchors) rows.add("回到第 " + (page(anchor) + 1) + " 页");
+                for (int anchor : anchors) rows.add(Language.text("回到第 ") + (page(anchor) + 1) + Language.text(" 页"));
                 empty.setVisibility(anchors.isEmpty() ? android.view.View.VISIBLE : android.view.View.GONE);
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(!anchors.isEmpty());
                 addRow.removeAllViews();
@@ -83,8 +83,8 @@ final class BookBookmarks {
                     if (visible < 0) continue;
                     boolean marked = false;
                     for (int anchor : anchors) if (page(anchor) == visible) { marked = true; break; }
-                    String number = "第 " + (visible + 1) + " 页";
-                    Button add = ui.button(marked ? number + "已存" : "保存" + number, false);
+                    String number = Language.text("第 ") + (visible + 1) + Language.text(" 页");
+                    Button add = ui.button(marked ? number + Language.text("已存") : Language.text("保存") + (Language.isEnglish() ? " " : "") + number, false);
                     add.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4)); add.setEnabled(!marked);
                     add.setOnClickListener(v -> {
                         change(offsets == null ? visible : offsets[visible], true);
@@ -105,12 +105,12 @@ final class BookBookmarks {
         contents.refresh();
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
             String[] pages = new String[anchors.size()];
-            for (int i = 0; i < pages.length; i++) pages[i] = "第 " + (page(anchors.get(i)) + 1) + " 页";
+            for (int i = 0; i < pages.length; i++) pages[i] = Language.text("第 ") + (page(anchors.get(i)) + 1) + Language.text(" 页");
             dialog.dismiss();
-            AlertDialog removal = new AlertDialog.Builder(activity).setTitle("选择要移除的书签")
+            AlertDialog removal = new AlertDialog.Builder(activity).setTitle(Language.text("选择要移除的书签"))
                     .setItems(pages, (item, index) -> {
                         change(anchors.get(index), false); show(activity, ui, state, go, opened);
-                    }).setNegativeButton("取消", (item, which) -> show(activity, ui, state, go, opened)).show();
+                    }).setNegativeButton(Language.text("取消"), (item, which) -> show(activity, ui, state, go, opened)).show();
             opened.accept(removal); ui.styleDialog(removal, 420);
         });
     }

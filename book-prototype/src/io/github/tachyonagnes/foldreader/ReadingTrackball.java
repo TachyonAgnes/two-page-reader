@@ -70,7 +70,7 @@ final class ReadingTrackball implements Runnable {
     boolean isPlacing() { return placing; }
     private void beginPlacement() {
         placing = true;
-        Toast.makeText(grip.getContext(), "拖动圆柄到顺手的位置，松手固定", Toast.LENGTH_SHORT).show();
+        Toast.makeText(grip.getContext(), Language.text("拖动圆柄到顺手的位置，松手固定"), Toast.LENGTH_SHORT).show();
         grip.invalidate();
     }
     void togglePlacement() {

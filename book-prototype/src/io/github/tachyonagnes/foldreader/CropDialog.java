@@ -53,7 +53,7 @@ public final class CropDialog {
         ui = new ReaderUi(activity);
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 12));
         ScrollView scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(body);
-        text(activity, body, "本书的" + orientation + "设置，应用后生效。", 14);
+        text(activity, body, Language.text("本书的") + orientation + Language.text("设置，应用后生效。"), 14);
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 8));
         previewLabel = text(activity, previewPanel, "", 14);
@@ -63,40 +63,40 @@ public final class CropDialog {
         final int preferredHeight = Math.min(dp(activity, 640), Math.round(height * .75f));
         PreviewEditorLayout editor = new PreviewEditorLayout(activity, previewPanel, preview, scroll,
                 preferredHeight, dp(activity, 200), 4, vertical -> { preview.vertical = vertical; updatePreviewLabel(); preview.invalidate(); });
-        ui.section(body, "裁边方式");
-        mode = ui.choices(new String[] {"保留原页", "自动裁边", "手动裁边"}, initial.cropMode); body.addView(mode);
+        ui.section(body, Language.text("裁边方式"));
+        mode = ui.choices(new String[] {Language.text("保留原页"), Language.text("自动裁边"), Language.text("手动裁边")}, initial.cropMode); body.addView(mode);
         manualFields = new LinearLayout(activity); manualFields.setOrientation(LinearLayout.VERTICAL); body.addView(manualFields);
-        mirrorEven = new CheckBox(activity); mirrorEven.setText("奇偶页左右裁边镜像"); mirrorEven.setTextSize(15); mirrorEven.setTextColor(ui.ink);
+        mirrorEven = new CheckBox(activity); mirrorEven.setText(Language.text("奇偶页左右裁边镜像")); mirrorEven.setTextSize(15); mirrorEven.setTextColor(ui.ink);
         mirrorEven.setButtonTintList(ColorStateList.valueOf(ui.primary)); mirrorEven.setMinHeight(dp(activity, 48)); mirrorEven.setChecked(initial.mirrorEven); manualFields.addView(mirrorEven);
-        text(activity, manualFields, "按奇数页设置左右裁边，开启后偶数页互换左右；顶部和底部不变。", 13);
-        String[] labels = {"左侧", "顶部", "右侧", "底部"};
+        text(activity, manualFields, Language.text("按奇数页设置左右裁边，开启后偶数页互换左右；顶部和底部不变。"), 13);
+        String[] labels = {Language.text("左侧"), Language.text("顶部"), Language.text("右侧"), Language.text("底部")};
         float[] values = {initial.left, initial.top, initial.right, initial.bottom};
         for (int i = 0; i < 4; i++) {
             margins[i] = new MarginSlider(activity, labels[i], values[i]);
             manualFields.addView(margins[i]);
         }
-        text(activity, manualFields, "拖动滑杆实时预览；两侧按钮每次微调 0.1%。范围 0–40%，应用于本书所有页。", 13);
-        text(activity, body, "自动裁边保留可见页码与边缘标记；请用预览核对。", 13);
-        if (filterEnabled) text(activity, body, "此处显示裁边原图；阅读时仍会应用所选 PDF 滤镜。", 13);
-        ui.section(body, "页面比例");
-        automaticRatio = new CheckBox(activity); automaticRatio.setText("跟随屏幕比例"); automaticRatio.setTextSize(15); automaticRatio.setTextColor(ui.ink);
+        text(activity, manualFields, Language.text("拖动滑杆实时预览；两侧按钮每次微调 0.1%。范围 0–40%，应用于本书所有页。"), 13);
+        text(activity, body, Language.text("自动裁边保留可见页码与边缘标记；请用预览核对。"), 13);
+        if (filterEnabled) text(activity, body, Language.text("此处显示裁边原图；阅读时仍会应用所选 PDF 滤镜。"), 13);
+        ui.section(body, Language.text("页面比例"));
+        automaticRatio = new CheckBox(activity); automaticRatio.setText(Language.text("跟随屏幕比例")); automaticRatio.setTextSize(15); automaticRatio.setTextColor(ui.ink);
         automaticRatio.setButtonTintList(android.content.res.ColorStateList.valueOf(ui.primary));
         automaticRatio.setMinHeight(dp(activity, 48)); automaticRatio.setChecked(initial.ratio == 0); body.addView(automaticRatio);
-        text(activity, body, (single ? "整屏单页" : "左右各占半屏") + " · 当前单页 " + String.format(Locale.ROOT, "%.1f : %d", width / (single ? 1f : 2f), height), 13);
+        text(activity, body, (single ? Language.text("整屏单页") : Language.text("左右各占半屏")) + Language.text(" · 当前单页 ") + String.format(Locale.ROOT, "%.1f : %d", width / (single ? 1f : 2f), height), 13);
         ratioFields = pair(activity, body);
-        ratioWidth = field(activity, cell(activity, ratioFields, false), "自定义 · 宽", initial.ratio == 0 ? defaultRatio : initial.ratio);
-        ratioHeight = field(activity, cell(activity, ratioFields, true), "自定义 · 高", 1);
-        text(activity, body, "页面比例改变书页外框。原 PDF 不变。", 13);
-        if (sectionsEnabled) text(activity, body, "页眉页脚分离已开启：阅读页暂时跟随屏幕比例，自定义比例将在关闭分离后恢复。", 13);
+        ratioWidth = field(activity, cell(activity, ratioFields, false), Language.text("自定义 · 宽"), initial.ratio == 0 ? defaultRatio : initial.ratio);
+        ratioHeight = field(activity, cell(activity, ratioFields, true), Language.text("自定义 · 高"), 1);
+        text(activity, body, Language.text("页面比例改变书页外框。原 PDF 不变。"), 13);
+        if (sectionsEnabled) text(activity, body, Language.text("页眉页脚分离已开启：阅读页暂时跟随屏幕比例，自定义比例将在关闭分离后恢复。"), 13);
         error = text(activity, body, "", 14); error.setTextColor(ui.error); error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        dialog = new AlertDialog.Builder(activity).setTitle("裁边与比例").setView(editor)
-                .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
+        dialog = new AlertDialog.Builder(activity).setTitle(Language.text("裁边与比例")).setView(editor)
+                .setNegativeButton(Language.text("取消"), null).setNeutralButton(Language.text("重置"), null).setPositiveButton(Language.text("应用"), null).create();
         dialog.setOnDismissListener(ignored -> { closed = true; preview.release(); });
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 640);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 try { PageLayout.Settings settings = read(); apply.save(settings); dialog.dismiss(); }
-                catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
+                catch (IllegalArgumentException invalid) { error.setText(Language.text(invalid.getMessage())); error.setVisibility(View.VISIBLE); }
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
                 mode.select(1); automaticRatio.setChecked(true); mirrorEven.setChecked(true);
@@ -136,7 +136,7 @@ public final class CropDialog {
         try {
             float value = Float.parseFloat(field.getText().toString().trim().replace(',', '.'));
             if (!Float.isFinite(value)) throw new NumberFormatException(); return value;
-        } catch (NumberFormatException error) { throw new IllegalArgumentException("请填写有效数字"); }
+        } catch (NumberFormatException error) { throw new IllegalArgumentException(Language.text("请填写有效数字")); }
     }
     /** Native SeekBar provides dragging, keyboard adjustment and accessibility actions. */
     private final class MarginSlider extends LinearLayout {
@@ -151,13 +151,13 @@ public final class CropDialog {
             heading.addView(ui.text(label, 14, true), new LinearLayout.LayoutParams(0, -2, 1));
             value = ui.text("", 14, false); value.setFontFeatureSettings("tnum"); heading.addView(value); addView(heading);
             LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
-            decrease = ui.icon("minus", label + "裁边减少 0.1%"); row.addView(decrease);
+            decrease = ui.icon("minus", label + Language.text("裁边减少 0.1%")); row.addView(decrease);
             seek = new SeekBar(context); seek.setMax(400); seek.setProgress(Math.round(initial * 1000)); seek.setKeyProgressIncrement(1);
             seek.setProgressTintList(ColorStateList.valueOf(ui.primary)); seek.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
             seek.setThumbTintList(ColorStateList.valueOf(ui.primary)); seek.setSplitTrack(false);
             LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0);
             row.addView(seek, track);
-            increase = ui.icon("plus", label + "裁边增加 0.1%"); row.addView(increase); addView(row);
+            increase = ui.icon("plus", label + Language.text("裁边增加 0.1%")); row.addView(increase); addView(row);
             decrease.setOnClickListener(view -> seek.setProgress(seek.getProgress() - 1));
             increase.setOnClickListener(view -> seek.setProgress(seek.getProgress() + 1));
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -171,8 +171,8 @@ public final class CropDialog {
         private void refresh() {
             String percent = String.format(Locale.getDefault(), "%.1f%%", seek.getProgress() / 10f);
             value.setText(percent);
-            seek.setContentDescription(label + "裁边，" + percent);
-            if (Build.VERSION.SDK_INT >= 30) seek.setStateDescription("裁去 " + percent);
+            seek.setContentDescription(label + Language.text("裁边，") + percent);
+            if (Build.VERSION.SDK_INT >= 30) seek.setStateDescription(Language.text("裁去 ") + percent);
             decrease.setEnabled(seek.getProgress() > 0); increase.setEnabled(seek.getProgress() < seek.getMax());
         }
     }
@@ -180,7 +180,7 @@ public final class CropDialog {
         float ratio = 0;
         if (!automaticRatio.isChecked()) {
             float w = number(ratioWidth), h = number(ratioHeight);
-            if (w <= 0 || h <= 0) throw new IllegalArgumentException("比例宽、高都必须大于 0"); ratio = w / h;
+            if (w <= 0 || h <= 0) throw new IllegalArgumentException(Language.text("比例宽、高都必须大于 0")); ratio = w / h;
         }
         float[] edges = new float[4];
         // Hidden sliders may still hold a draft. Only the active mode can affect the result.
@@ -196,19 +196,19 @@ public final class CropDialog {
             preview.scanWidth = value.scanWidth;
             previewMirrored = PageLayout.mirrored(value.cropMode, value.mirrorEven, pageIndex);
             preview.ratio = sectionsEnabled || value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText(""); error.setVisibility(View.GONE);
-        } catch (IllegalArgumentException invalid) { error.setText(invalid.getMessage()); error.setVisibility(View.VISIBLE); }
+        } catch (IllegalArgumentException invalid) { error.setText(Language.text(invalid.getMessage())); error.setVisibility(View.VISIBLE); }
         updatePreviewLabel();
     }
     private void updatePreviewLabel() {
-        if (previewStatus == 3) { previewLabel.setText("打开 PDF 后可预览默认设置"); return; }
-        String page = "第 " + (pageIndex + 1) + " 页 · " + ((pageIndex & 1) == 0 ? "奇数页" : "偶数页") + (previewMirrored ? "（镜像）" : "");
-        String detail = previewStatus == 0 ? "预览加载中…" : previewStatus == 2 ? "预览暂不可用" :
-                preview.vertical ? "上：原页　下：裁边及比例修正" : "左：原页　右：裁边及比例修正";
-        String label = page + "\n" + detail + (sectionsEnabled && previewStatus == 1 ? "（不显示分离）" : "");
+        if (previewStatus == 3) { previewLabel.setText(Language.text("打开 PDF 后可预览默认设置")); return; }
+        String page = Language.text("第 ") + (pageIndex + 1) + Language.text(" 页 · ") + ((pageIndex & 1) == 0 ? Language.text("奇数页") : Language.text("偶数页")) + (previewMirrored ? Language.text("（镜像）") : "");
+        String detail = previewStatus == 0 ? Language.text("预览加载中…") : previewStatus == 2 ? Language.text("预览暂不可用") :
+                preview.vertical ? Language.text("上：原页　下：裁边及比例修正") : Language.text("左：原页　右：裁边及比例修正");
+        String label = page + "\n" + detail + (sectionsEnabled && previewStatus == 1 ? Language.text("（不显示分离）") : "");
         if (!label.contentEquals(previewLabel.getText())) {
             previewLabel.setText(label);
-            preview.setContentDescription(page + (preview.vertical ? "，裁边预览：上方框内内容保留，下方显示裁后单页" :
-                    "，裁边预览：左侧框内内容保留，右侧显示裁后单页"));
+            preview.setContentDescription(page + (preview.vertical ? Language.text("，裁边预览：上方框内内容保留，下方显示裁后单页") :
+                    Language.text("，裁边预览：左侧框内内容保留，右侧显示裁后单页")));
         }
     }
     public boolean isOpen() { return !closed; }
@@ -226,7 +226,7 @@ public final class CropDialog {
         PageLayout.Bounds detected = PageLayout.FULL, crop = PageLayout.FULL;
         float ratio, scanWidth = 1f;
         boolean vertical;
-        PreviewView(Context context) { super(context); setContentDescription("裁边预览：左侧框内内容保留，右侧显示裁后单页"); }
+        PreviewView(Context context) { super(context); setContentDescription(Language.text("裁边预览：左侧框内内容保留，右侧显示裁后单页")); }
         void release() { if (image != null) { image.recycle(); image = null; } }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (image == null || getWidth() < 4 || getHeight() < 4) return;

@@ -48,7 +48,7 @@ final class ReflowSession implements Closeable {
             try (FileInputStream in = new FileInputStream(file)) { text = TextSource.read(in, TextSource.LIMIT, active); }
             value = format == DocumentFormat.MARKDOWN ? Html.fromHtml(MarkdownHtml.convert(text), Html.FROM_HTML_MODE_COMPACT) : text;
         }
-        content = value.length() == 0 ? "（空文档）" : value;
+        content = value.length() == 0 ? Language.text("（空文档）") : value;
     }
     int[] configure(int width, int height, float textSize, int padding, int paper, int ink,
                     String family, float lineSpacing, BooleanSupplier active) throws IOException {

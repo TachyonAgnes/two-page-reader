@@ -102,7 +102,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         display = new FixedDisplay(context); addView(display, new LayoutParams(LayoutParams.MATCH_PARENT, 1, Gravity.TOP | Gravity.LEFT));
         floatingHandle = new MagnifierHandle(ui, this, false);
         cornerHandle = new MagnifierHandle(ui, this, true);
-        dismiss = ui.lensIcon("close", "关闭放大镜", MagnifierHandle.HEIGHT_DP, 12);
+        dismiss = ui.lensIcon("close", Language.text("关闭放大镜"), MagnifierHandle.HEIGHT_DP, 12);
         dismiss.setOnClickListener(view -> onClose.run());
         for (View control : new View[] {floatingHandle, cornerHandle, dismiss})
             addView(control, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
@@ -110,14 +110,14 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         addView(excerpts, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         splitControls = new FixedSplitControls(ui, this, preferences, onClose, openExcerpts);
         addView(splitControls, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
-        markButton = ui.lensIcon("mark", "标记文字", MagnifierHandle.HEIGHT_DP, 16);
+        markButton = ui.lensIcon("mark", Language.text("标记文字"), MagnifierHandle.HEIGHT_DP, 16);
         markButton.setOnClickListener(view -> { toggleMarking.run(); markingChanged(); });
         addView(markButton, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         updatePaper();
     }
     void markingChanged() {
         boolean active = annotations.marking();
-        markButton.setContentDescription(active ? "完成文字标记" : "标记文字");
+        markButton.setContentDescription(active ? Language.text("完成文字标记") : Language.text("标记文字"));
         markButton.setImageTintList(android.content.res.ColorStateList.valueOf(active ? ui.onPrimary : ui.primary));
         markButton.setBackground(new android.graphics.drawable.InsetDrawable(
                 ui.shape(active ? ui.primary : ui.tonal, 12), ui.dp((48 - MagnifierHandle.HEIGHT_DP) / 2f)));
@@ -133,7 +133,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private void chooseMode(int mode) {
         if (closed || mode == positionMode) return;
         if (!canShowFixed(getWidth(), getHeight(), mode)) {
-            android.widget.Toast.makeText(getContext(), "空间不足，请选择悬浮放大镜", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(getContext(), Language.text("空间不足，请选择悬浮放大镜"), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         endResize(false);
@@ -588,17 +588,17 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         private float sampleWidth, sampleHeight;
         AimArea(Context context) {
             super(context); setFocusable(true); setClickable(true);
-            setContentDescription("放大区域，按住后拖动可移动，直接滑动可翻页。");
+            setContentDescription(Language.text("放大区域，按住后拖动可移动，直接滑动可翻页。"));
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setPathEffect(new DashPathEffect(new float[] {ui.dp(5), ui.dp(3)}, 0));
             touch = markerTouch(this);
             setAccessibilityDelegate(new AccessibilityDelegate() {
                 @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(host, info);
-                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveLeft, "向左移动放大区域"));
-                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveRight, "向右移动放大区域"));
-                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveUp, "向上移动放大区域"));
-                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveDown, "向下移动放大区域"));
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveLeft, Language.text("向左移动放大区域")));
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveRight, Language.text("向右移动放大区域")));
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveUp, Language.text("向上移动放大区域")));
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(moveDown, Language.text("向下移动放大区域")));
                 }
                 @Override public boolean performAccessibilityAction(View host, int action, Bundle arguments) {
                     float dx = action == moveLeft ? -ui.dp(24) : action == moveRight ? ui.dp(24) : 0;
@@ -688,7 +688,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 }
                 @Override public void zoom(float factor, float x, float y) { zoomFixed(factor, x, y); }
             });
-            setContentDescription("固定放大区，显示书页虚线框内的内容，自由模式下可双指缩放。");
+            setContentDescription(Language.text("固定放大区，显示书页虚线框内的内容，自由模式下可双指缩放。"));
         }
         @Override protected void onDraw(Canvas canvas) {
             if (closed || source == null) return;
@@ -741,8 +741,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             int value = Math.round(zoom * 10);
             if (value == accessibleZoom) return;
             accessibleZoom = value;
-            setContentDescription("浮动放大镜，当前 " + value / 10 + "." + value % 10 +
-                    " 倍。单指移动镜片，双指调整放大倍数。");
+            setContentDescription(Language.text("浮动放大镜，当前 ") + value / 10 + "." + value % 10 +
+                    Language.text(" 倍。单指移动镜片，双指调整放大倍数。"));
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN &&

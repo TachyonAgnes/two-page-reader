@@ -21,13 +21,13 @@ final class AnnotationDialogs {
         TextView text = ui.text(quote, 15, true); text.setMaxLines(8); text.setVerticalScrollBarEnabled(true);
         body.addView(text, new LinearLayout.LayoutParams(-1, -2));
         EditText input = new EditText(activity); input.setTextSize(15); input.setTextColor(ui.ink); input.setHintTextColor(ui.secondary);
-        input.setHint("写下批注（可留空）"); input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setHint(Language.text("写下批注（可留空）")); input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMinLines(2); input.setMaxLines(5); input.setGravity(Gravity.TOP); input.setText(comment);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2); params.topMargin = ui.dp(12); body.addView(input, params);
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(existing ? "编辑笔记" : "保存划线")
-                .setView(body).setNegativeButton("取消", (dialog, which) -> { if (after != null) after.run(); })
-                .setPositiveButton("保存", (dialog, which) -> { save.accept(input.getText().toString().trim()); if (after != null) after.run(); });
-        if (existing) builder.setNeutralButton("删除划线", (dialog, which) -> { delete.run(); if (after != null) after.run(); });
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(existing ? Language.text("编辑笔记") : Language.text("保存划线"))
+                .setView(body).setNegativeButton(Language.text("取消"), (dialog, which) -> { if (after != null) after.run(); })
+                .setPositiveButton(Language.text("保存"), (dialog, which) -> { save.accept(input.getText().toString().trim()); if (after != null) after.run(); });
+        if (existing) builder.setNeutralButton(Language.text("删除划线"), (dialog, which) -> { delete.run(); if (after != null) after.run(); });
         AlertDialog dialog = builder.create();
         dialog.setOnCancelListener(ignored -> { if (after != null) after.run(); }); dialog.show();
     }

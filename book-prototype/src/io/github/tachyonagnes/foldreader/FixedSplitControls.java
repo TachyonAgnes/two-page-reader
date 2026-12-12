@@ -38,13 +38,13 @@ final class FixedSplitControls extends FrameLayout {
         super(ui.context); this.ui = ui; this.reader = reader; this.preferences = preferences;
         setWillNotDraw(false); setClickable(false);
         divider = new MagnifierHandle(ui, reader, false); navigator = new Grip();
-        ImageButton closeButton = ui.lensIcon("close", "关闭放大区", MagnifierHandle.HEIGHT_DP, 12);
+        ImageButton closeButton = ui.lensIcon("close", Language.text("关闭放大区"), MagnifierHandle.HEIGHT_DP, 12);
         closeButton.setOnClickListener(view -> close.run());
         toolbar = new LinearLayout(ui.context);
         for (View control : new View[] {ui.lensExcerpts(openExcerpts), divider, closeButton})
             toolbar.addView(control, new LinearLayout.LayoutParams(0, -1, 1));
         addView(toolbar); addView(navigator);
-        navigator.setContentDescription("阅读圆柄，按住轻推持续移动，向外拨动并松手翻页，双页模式向内拨动并松手切换书页，双击后拖动可移位");
+        navigator.setContentDescription(Language.text("阅读圆柄，按住轻推持续移动，向外拨动并松手翻页，双页模式向内拨动并松手切换书页，双击后拖动可移位"));
     }
     void setPaper(int left, int right) { leftPaper = left; rightPaper = right; invalidate(); }
     void stopReading() { navigator.trackball.stop(); }
@@ -182,17 +182,17 @@ final class FixedSplitControls extends FrameLayout {
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.reading_grip_place,
-                    trackball.isPlacing() ? "固定阅读圆柄" : "移动阅读圆柄"));
+                    trackball.isPlacing() ? Language.text("固定阅读圆柄") : Language.text("移动阅读圆柄")));
             if (trackball.isPlacing()) {
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, "上移圆柄"));
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, "下移圆柄"));
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, "左移圆柄"));
-                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, "右移圆柄")); return;
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, Language.text("上移圆柄")));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, Language.text("下移圆柄")));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, Language.text("左移圆柄")));
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, Language.text("右移圆柄"))); return;
             }
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, "向上阅读"));
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, "向下阅读"));
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, reader.freeTrackball() ? "向左移动" : "跳到左页正文末尾"));
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, reader.freeTrackball() ? "向右移动" : "跳到右页正文开头"));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, Language.text("向上阅读")));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, Language.text("向下阅读")));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, reader.freeTrackball() ? Language.text("向左移动") : Language.text("跳到左页正文末尾")));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, reader.freeTrackball() ? Language.text("向右移动") : Language.text("跳到右页正文开头")));
         }
         private boolean step(int action) {
             if (action == R.id.reading_grip_place) { trackball.togglePlacement(); return true; }

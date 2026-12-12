@@ -39,8 +39,8 @@ final class MagnifierHandle extends View {
     }
     void setSide(boolean value) {
         side = value;
-        setContentDescription(corner ? "拖动右下角调整放大镜宽高" :
-                side ? "放大镜模式，点按选择，左右拖动调整宽度" : "放大镜模式，点按选择，上下拖动调整高度");
+        setContentDescription(corner ? Language.text("拖动右下角调整放大镜宽高") :
+                side ? Language.text("放大镜模式，点按选择，左右拖动调整宽度") : Language.text("放大镜模式，点按选择，上下拖动调整高度"));
         invalidate();
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -86,12 +86,12 @@ final class MagnifierHandle extends View {
         super.onInitializeAccessibilityNodeInfo(info);
         if (!corner) info.setClassName("android.widget.Button");
         if (corner || side) {
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, "缩窄放大区"));
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, "加宽放大区"));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_left, Language.text("缩窄放大区")));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_right, Language.text("加宽放大区")));
         }
         if (!side) {
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, "上移手柄"));
-            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, "下移手柄"));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_up, Language.text("上移手柄")));
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.lens_target_down, Language.text("下移手柄")));
         }
     }
     private boolean step(int x, int y) {

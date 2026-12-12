@@ -95,6 +95,16 @@ public final class ReflowTests {
         String safeInline = MarkdownHtml.convert("甲<br>乙 <u>下划线</u> <code>代码</code> <img src=x onerror=alert(1)>");
         yes(safeInline.contains("甲<br>乙") && safeInline.contains("<u>下划线</u>") && safeInline.contains("<tt>代码</tt>"));
         yes(safeInline.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        String placeholderMarkdown = "Before ![alt](image.png) after";
+        String placeholderEpub = "<p>Before</p><img src='x'><svg><path/></svg><p>after</p>";
+        String chineseMarkdown = MarkdownHtml.convert(placeholderMarkdown);
+        String chineseEpub = EpubMarkup.clean(placeholderEpub);
+        Language.setEnglish(true);
+        String englishMarkdown = MarkdownHtml.convert(placeholderMarkdown);
+        String englishEpub = EpubMarkup.clean(placeholderEpub);
+        yes(englishMarkdown.contains("[🖼:alt]") && englishMarkdown.length() == chineseMarkdown.length());
+        yes(englishEpub.contains("[image…]") && englishEpub.contains("[vector …]") && englishEpub.length() == chineseEpub.length());
+        Language.setEnglish(false);
         String clean = EpubMarkup.clean("<HEAD><title>隐藏</title></HEAD><p>正文</p><img alt='a > b' src='x'><svg><path/></svg><script>隐藏</script>");
         yes(clean.contains("正文") && clean.contains("[插图暂不支持]") && clean.contains("[矢量插图暂不支持]") && !clean.contains("隐藏"));
         DocumentBuilderFactory androidLike = new DocumentBuilderFactory() {

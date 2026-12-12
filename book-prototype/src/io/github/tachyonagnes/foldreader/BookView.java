@@ -276,7 +276,7 @@ public final class BookView extends FrameLayout {
     @Override public boolean performClick() { super.performClick(); if (listener != null) listener.onToggleControls(); return true; }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info); info.setClassName("android.widget.ScrollView");
-        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, "显示或收起工具栏"));
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, Language.text("显示或收起工具栏")));
         if (state != null) {
             info.setScrollable(true);
             if (state.canTurn(1)) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);

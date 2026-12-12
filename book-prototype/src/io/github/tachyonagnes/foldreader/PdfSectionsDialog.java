@@ -41,7 +41,7 @@ public final class PdfSectionsDialog {
         float viewportRatio = width / (single ? 1f : 2f) / Math.max(1, height);
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
-        previewLabel = text(activity, previewPanel, "正在加载第 " + page + " 页预览…", 14);
+        previewLabel = text(activity, previewPanel, Language.text("正在加载第 ") + page + Language.text(" 页预览…"), 14);
         preview = new PreviewView(activity, viewportRatio, cropSettings.ratio, cropSettings.scanWidth, ui.primary);
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
         previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, ui.dp(180)));
@@ -51,20 +51,20 @@ public final class PdfSectionsDialog {
         int preferredHeight = Math.min(ui.dp(640), Math.round(height * .78f));
         PreviewEditorLayout editor = new PreviewEditorLayout(activity, previewPanel, preview, scroll, preferredHeight,
                 ui.dp(220), 3, vertical -> { preview.vertical = vertical; updatePreviewLabel(); preview.invalidate(); });
-        text(activity, body, "仅用于本书 PDF · " + orientation + "设置，应用后生效。", 13);
-        enabled = new CheckBox(activity); enabled.setText("启用页眉页脚分离"); enabled.setTextSize(15); enabled.setTextColor(ui.ink);
+        text(activity, body, Language.text("仅用于本书 PDF · ") + orientation + Language.text("设置，应用后生效。"), 13);
+        enabled = new CheckBox(activity); enabled.setText(Language.text("启用页眉页脚分离")); enabled.setTextSize(15); enabled.setTextColor(ui.ink);
         enabled.setButtonTintList(ColorStateList.valueOf(ui.primary)); enabled.setMinHeight(ui.dp(48)); enabled.setChecked(initial.enabled); body.addView(enabled);
         fields = new LinearLayout(activity); fields.setOrientation(LinearLayout.VERTICAL); body.addView(fields);
-        text(activity, fields, "绿色线为切分位置；橙色线为手动裁去的边界。", 13);
-        header = new SectionSlider(activity, "页眉高度", "从顶部计算", initial.header, 400); fields.addView(header);
-        headerTrim = new SectionSlider(activity, "页眉顶部裁去", "占页眉高度", initial.headerTrim, 1000); fields.addView(headerTrim);
-        footer = new SectionSlider(activity, "页脚高度", "从底部计算", initial.footer, 400); fields.addView(footer);
-        footerTrim = new SectionSlider(activity, "页脚底部裁去", "占页脚高度", initial.footerTrim, 1000); fields.addView(footerTrim);
-        text(activity, fields, "裁去比例由你决定：0% 保留整段，100% 裁去整段。请核对预览，避免裁到文字。", 13);
-        text(activity, fields, "空出的区域使用本页边缘取样的底色；渐变或图片背景可能出现色差。", 13);
-        text(activity, fields, "启用时书页临时跟随屏幕比例，自定义页面比例在关闭后恢复。请同时核对封面。", 13);
-        dialog = new AlertDialog.Builder(activity).setTitle("PDF 页眉与页脚").setView(editor)
-                .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
+        text(activity, fields, Language.text("绿色线为切分位置；橙色线为手动裁去的边界。"), 13);
+        header = new SectionSlider(activity, Language.text("页眉高度"), Language.text("从顶部计算"), initial.header, 400); fields.addView(header);
+        headerTrim = new SectionSlider(activity, Language.text("页眉顶部裁去"), Language.text("占页眉高度"), initial.headerTrim, 1000); fields.addView(headerTrim);
+        footer = new SectionSlider(activity, Language.text("页脚高度"), Language.text("从底部计算"), initial.footer, 400); fields.addView(footer);
+        footerTrim = new SectionSlider(activity, Language.text("页脚底部裁去"), Language.text("占页脚高度"), initial.footerTrim, 1000); fields.addView(footerTrim);
+        text(activity, fields, Language.text("裁去比例由你决定：0% 保留整段，100% 裁去整段。请核对预览，避免裁到文字。"), 13);
+        text(activity, fields, Language.text("空出的区域使用本页边缘取样的底色；渐变或图片背景可能出现色差。"), 13);
+        text(activity, fields, Language.text("启用时书页临时跟随屏幕比例，自定义页面比例在关闭后恢复。请同时核对封面。"), 13);
+        dialog = new AlertDialog.Builder(activity).setTitle(Language.text("PDF 页眉与页脚")).setView(editor)
+                .setNegativeButton(Language.text("取消"), null).setNeutralButton(Language.text("重置"), null).setPositiveButton(Language.text("应用"), null).create();
         dialog.setOnDismissListener(ignored -> { closed = true; preview.release(); });
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 640);
@@ -113,12 +113,12 @@ public final class PdfSectionsDialog {
     public void previewFailed() { if (!closed) { previewStatus = 2; updatePreviewLabel(); } }
     public void previewUnavailable() { if (!closed) { previewStatus = 3; updatePreviewLabel(); } }
     private void updatePreviewLabel() {
-        if (previewStatus == 3) { previewLabel.setText("打开 PDF 后可预览默认设置"); return; }
-        String text = previewStatus == 0 ? "正在加载第 " + page + " 页预览…" : previewStatus == 2 ? "预览暂不可用，可取消后重新打开" :
-                preview.vertical ? "上：切分线　下：调整后" : "左：切分线　右：调整后";
+        if (previewStatus == 3) { previewLabel.setText(Language.text("打开 PDF 后可预览默认设置")); return; }
+        String text = previewStatus == 0 ? Language.text("正在加载第 ") + page + Language.text(" 页预览…") : previewStatus == 2 ? Language.text("预览暂不可用，可取消后重新打开") :
+                preview.vertical ? Language.text("上：切分线　下：调整后") : Language.text("左：切分线　右：调整后");
         if (!text.contentEquals(previewLabel.getText())) previewLabel.setText(text);
-        preview.setContentDescription(preview.vertical ? "PDF 页眉页脚预览：上方绿色线为切分位置，下方为调整后的单页" :
-                "PDF 页眉页脚预览：左侧绿色线为切分位置，右侧为调整后的单页");
+        preview.setContentDescription(preview.vertical ? Language.text("PDF 页眉页脚预览：上方绿色线为切分位置，下方为调整后的单页") :
+                Language.text("PDF 页眉页脚预览：左侧绿色线为切分位置，右侧为调整后的单页"));
     }
 
     private final class SectionSlider extends LinearLayout {
@@ -133,12 +133,12 @@ public final class PdfSectionsDialog {
             heading.addView(ui.text(label + " · " + origin, 14, true), new LinearLayout.LayoutParams(0, -2, 1));
             value = ui.text("", 14, false); value.setFontFeatureSettings("tnum"); heading.addView(value); addView(heading);
             LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
-            decrease = ui.icon("minus", label + "减少 0.1%"); row.addView(decrease);
+            decrease = ui.icon("minus", label + Language.text("减少 0.1%")); row.addView(decrease);
             seek = new SeekBar(context); seek.setMax(maximum); seek.setProgress(Math.round(initial * 1000)); seek.setKeyProgressIncrement(1);
             seek.setProgressTintList(ColorStateList.valueOf(ui.primary)); seek.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
             seek.setThumbTintList(ColorStateList.valueOf(ui.primary)); seek.setSplitTrack(false);
             LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0); row.addView(seek, track);
-            increase = ui.icon("plus", label + "增加 0.1%"); row.addView(increase); addView(row);
+            increase = ui.icon("plus", label + Language.text("增加 0.1%")); row.addView(increase); addView(row);
             decrease.setOnClickListener(view -> seek.setProgress(seek.getProgress() - 1));
             increase.setOnClickListener(view -> seek.setProgress(seek.getProgress() + 1));
             seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -168,7 +168,7 @@ public final class PdfSectionsDialog {
         private PdfPageSections.Settings sections = PdfPageSections.defaults();
         PreviewView(Context context, float viewportRatio, float customRatio, float scanWidth, int accent) {
             super(context); this.viewportRatio = viewportRatio; this.customRatio = customRatio; this.scanWidth = scanWidth; this.accent = accent;
-            setContentDescription("PDF 页眉页脚预览：左侧绿色线为切分位置，右侧为调整后的单页");
+            setContentDescription(Language.text("PDF 页眉页脚预览：左侧绿色线为切分位置，右侧为调整后的单页"));
         }
         void setImage(PreparedPreview value) {
             if (image != null) image.recycle(); image = value.image;

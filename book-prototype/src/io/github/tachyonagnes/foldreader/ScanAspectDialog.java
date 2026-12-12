@@ -35,7 +35,7 @@ final class ScanAspectDialog {
         ReaderUi ui = new ReaderUi(activity, true);
         LinearLayout panel = new LinearLayout(activity); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
-        previewLabel = ui.text("第 " + page + " 页 · 正在加载…", 14, true); panel.addView(previewLabel);
+        previewLabel = ui.text(Language.text("第 ") + page + Language.text(" 页 · 正在加载…"), 14, true); panel.addView(previewLabel);
         float viewportRatio = readerWidth / (single ? 1f : 2f) / Math.max(1, readerHeight);
         float frameRatio = sections.enabled || pageSettings.ratio == 0 ? viewportRatio : pageSettings.ratio;
         preview = new PreviewView(activity, sections, frameRatio, pageSettings.scanWidth);
@@ -48,22 +48,22 @@ final class ScanAspectDialog {
         ScrollView scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(body);
         amount = ui.text("", 14, true); amount.setPadding(0, ui.dp(8), 0, ui.dp(4)); body.addView(amount);
         LinearLayout row = new LinearLayout(activity); row.setGravity(Gravity.CENTER_VERTICAL); body.addView(row);
-        less = ui.icon("minus", "内容宽度减少 1%"); row.addView(less);
+        less = ui.icon("minus", Language.text("内容宽度减少 1%")); row.addView(less);
         width = new SeekBar(activity); width.setMax(100); width.setKeyProgressIncrement(1);
         width.setProgress(Math.round(pageSettings.scanWidth * 100) - 50);
         width.setProgressTintList(ColorStateList.valueOf(ui.primary)); width.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
         width.setThumbTintList(ColorStateList.valueOf(ui.primary)); width.setSplitTrack(false);
         LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0); row.addView(width, track);
-        more = ui.icon("plus", "内容宽度增加 1%"); row.addView(more);
+        more = ui.icon("plus", Language.text("内容宽度增加 1%")); row.addView(more);
         less.setOnClickListener(view -> width.setProgress(width.getProgress() - 1));
         more.setOnClickListener(view -> width.setProgress(width.getProgress() + 1));
-        TextView help = ui.text("文字太宽、太扁时向左调；100% 为原始比例。本书横竖屏共用。", 13, false);
+        TextView help = ui.text(Language.text("文字太宽、太扁时向左调；100% 为原始比例。本书横竖屏共用。"), 13, false);
         help.setPadding(0, ui.dp(8), 0, ui.dp(8)); body.addView(help);
         int preferredHeight = Math.min(ui.dp(680), Math.round(windowHeight * .82f));
         PreviewEditorLayout editor = new PreviewEditorLayout(activity, panel, preview, scroll,
                 preferredHeight, ui.dp(320), 2, false, ignored -> preview.invalidate());
-        dialog = new AlertDialog.Builder(activity).setTitle("扫描内容比例修正").setView(editor)
-                .setNegativeButton("取消", null).setNeutralButton("重置", null).setPositiveButton("应用", null).create();
+        dialog = new AlertDialog.Builder(activity).setTitle(Language.text("扫描内容比例修正")).setView(editor)
+                .setNegativeButton(Language.text("取消"), null).setNeutralButton(Language.text("重置"), null).setPositiveButton(Language.text("应用"), null).create();
         dialog.setOnDismissListener(ignored -> { closed = true; preview.release(); });
         dialog.setOnShowListener(ignored -> {
             ui.styleDialog(dialog, 640);
@@ -80,7 +80,7 @@ final class ScanAspectDialog {
     private float value() { return (width.getProgress() + 50) / 100f; }
     private void update() {
         int percent = width.getProgress() + 50;
-        amount.setText("内容宽度 · " + percent + "%"); width.setContentDescription("扫描内容宽度，" + percent + "%");
+        amount.setText(Language.text("内容宽度 · ") + percent + "%"); width.setContentDescription(Language.text("扫描内容宽度，") + percent + "%");
         if (Build.VERSION.SDK_INT >= 30) width.setStateDescription(percent + "%");
         less.setEnabled(width.getProgress() > 0); more.setEnabled(width.getProgress() < width.getMax());
         preview.scanWidth = value(); preview.invalidate();
@@ -89,9 +89,9 @@ final class ScanAspectDialog {
     void dismiss() { dialog.dismiss(); }
     void setPreview(PdfSectionsDialog.PreparedPreview value) {
         if (closed) { value.image.recycle(); return; }
-        preview.setImage(value); previewLabel.setText("第 " + page + " 页 · 调整后预览");
+        preview.setImage(value); previewLabel.setText(Language.text("第 ") + page + Language.text(" 页 · 调整后预览"));
     }
-    void previewFailed() { if (!closed) previewLabel.setText("第 " + page + " 页 · 预览暂不可用"); }
+    void previewFailed() { if (!closed) previewLabel.setText(Language.text("第 ") + page + Language.text(" 页 · 预览暂不可用")); }
 
     private static final class PreviewView extends View {
         private final PdfPageSections.Settings sections;
@@ -103,7 +103,7 @@ final class ScanAspectDialog {
         float scanWidth;
         PreviewView(Context context, PdfPageSections.Settings sections, float frameRatio, float scanWidth) {
             super(context); this.sections = sections; this.frameRatio = frameRatio; this.scanWidth = scanWidth;
-            setContentDescription("扫描比例调整后的单页预览");
+            setContentDescription(Language.text("扫描比例调整后的单页预览"));
         }
         void setImage(PdfSectionsDialog.PreparedPreview value) {
             if (image != null) image.recycle(); image = value.image; source = value.source;

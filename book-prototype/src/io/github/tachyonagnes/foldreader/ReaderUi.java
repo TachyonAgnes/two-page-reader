@@ -93,17 +93,17 @@ public final class ReaderUi {
         button.setPadding(pad, pad, pad, pad); return button;
     }
     Button lensExcerpts(Runnable open) {
-        Button button = button("摘录", false);
+        Button button = button(Language.text("摘录"), false);
         int inset = dp((48 - MagnifierHandle.HEIGHT_DP) / 2f);
         button.setBackground(new InsetDrawable(toggleBackground(true), dp(6), inset, dp(6), inset));
         button.setTextSize(11); button.setIncludeFontPadding(false);
         button.setPadding(0, 0, 0, 0); button.setSingleLine(true);
-        button.setContentDescription("查看本书摘录"); button.setOnClickListener(v -> open.run());
+        button.setContentDescription(Language.text("查看本书摘录")); button.setOnClickListener(v -> open.run());
         return button;
     }
     PopupMenu magnifierModes(View anchor, int current, java.util.function.IntConsumer choose) {
         PopupMenu popup = new PopupMenu(context, anchor, Gravity.CENTER_HORIZONTAL);
-        String[] modes = {"悬浮", "顶部固定", "底部固定"};
+        String[] modes = {Language.text("悬浮"), Language.text("顶部固定"), Language.text("底部固定")};
         for (int i = 0; i < modes.length; i++) popup.getMenu().add(1, i + 1, i, modes[i]);
         popup.getMenu().setGroupCheckable(1, true, true);
         popup.getMenu().findItem(current + 1).setChecked(true);
@@ -199,6 +199,7 @@ public final class ReaderUi {
             if (i > 0) { if (vertical) params.topMargin = dp(compact ? 6 : 8); else params.leftMargin = dp(compact ? 4 : 8); }
             group.addView(option, params);
         }
+        group.fitTabRow(dp(compact ? 4 : 8));
         group.select(selected); return group;
     }
     /** Tab-like category navigation, visually distinct from options inside a category. */
@@ -220,7 +221,7 @@ public final class ReaderUi {
     }
     /** A distinct, labeled switch for the scope controlling the settings below it. */
     public Choices scopeChoices(int selected) {
-        String[] labels = {"全局设置", "本书设置"};
+        String[] labels = {Language.text("全局设置"), Language.text("本书设置")};
         String[] symbols = {"global", "book"};
         Choices group = choices(labels, selected);
         group.setPadding(dp(4), dp(4), dp(4), dp(4));

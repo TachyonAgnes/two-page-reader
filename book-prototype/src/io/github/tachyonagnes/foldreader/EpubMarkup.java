@@ -15,9 +15,9 @@ final class EpubMarkup {
             if (tag == null) { out.append('<'); pos = start + 1; continue; }
             int end = endOfTag(html, start + 1);
             if (end < 0) { out.append(html, start, html.length()); break; }
-            if (tag.equals("img")) { out.append("<p>[插图暂不支持]</p>"); pos = end + 1; continue; }
+            if (tag.equals("img")) { out.append(Language.text("<p>[插图暂不支持]</p>")); pos = end + 1; continue; }
             int close = closing(html, end + 1, tag);
-            if (tag.equals("svg")) out.append("<p>[矢量插图暂不支持]</p>");
+            if (tag.equals("svg")) out.append(Language.text("<p>[矢量插图暂不支持]</p>"));
             if (close < 0) break;
             int closeEnd = endOfTag(html, close + 2);
             if (closeEnd < 0) break;

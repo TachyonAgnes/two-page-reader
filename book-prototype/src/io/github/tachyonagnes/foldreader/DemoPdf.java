@@ -24,7 +24,7 @@ public final class DemoPdf {
                 // White inner pages make the crop preview useful; keep the tinted cover as a fallback example.
                 Canvas canvas = page.getCanvas(); canvas.drawColor(i == 0 ? Color.rgb(252, 250, 245) : Color.WHITE);
                 ink.setColor(Color.rgb(48, 77, 63)); ink.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-                ink.setTextSize(13); canvas.drawText("折页  /  阅读实验", 32, 48, ink);
+                ink.setTextSize(13); canvas.drawText("双页阅读  /  阅读实验", 32, 48, ink);
                 ink.setTextSize(34); ink.setTypeface(Typeface.create("serif", Typeface.NORMAL));
                 canvas.drawText(titles[i], 32, 120, ink);
                 ink.setTextSize(16); ink.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));

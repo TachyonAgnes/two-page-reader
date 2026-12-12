@@ -15,8 +15,8 @@ import java.util.function.BiConsumer;
 
 /** Each cell directly edits one persisted screen profile, independent of the active window. */
 final class GripModeMatrix extends LinearLayout {
-    private static final String[] MODES = {"跟随布局", "双页操控", "自由移动"};
-    private static final String[] SCREENS = {"单屏", "展开双屏"}, ORIENTATIONS = {"竖屏", "横屏"};
+    private final String[] MODES = {Language.text("跟随布局"), Language.text("双页操控"), Language.text("自由移动")};
+    private final String[] SCREENS = {Language.text("单屏"), Language.text("展开双屏")}, ORIENTATIONS = {Language.text("竖屏"), Language.text("横屏")};
     private final ReaderUi ui;
     private final SharedPreferences preferences;
     private final BiConsumer<Integer, Integer> choose;
@@ -28,7 +28,7 @@ final class GripModeMatrix extends LinearLayout {
         super(ui.context); this.ui = ui; this.preferences = preferences; this.choose = choose;
         setOrientation(VERTICAL);
         LinearLayout headers = row();
-        label(headers, "屏型", .78f); label(headers, ORIENTATIONS[0], 1); label(headers, ORIENTATIONS[1], 1);
+        label(headers, Language.text("屏型"), .78f); label(headers, ORIENTATIONS[0], 1); label(headers, ORIENTATIONS[1], 1);
         for (int screen = 0; screen < SCREENS.length; screen++) {
             LinearLayout row = row(); label(row, SCREENS[screen], .78f);
             for (int column = 0; column < ORIENTATIONS.length; column++) {
@@ -56,7 +56,7 @@ final class GripModeMatrix extends LinearLayout {
         if (row.getChildCount() > 0) p.leftMargin = ui.dp(4);
         row.addView(view, p);
     }
-    private static String profileName(int profile) {
+    private String profileName(int profile) {
         return SCREENS[profile / 2] + " · " + ORIENTATIONS[profile % 2];
     }
     void refresh(int active) {
@@ -66,14 +66,14 @@ final class GripModeMatrix extends LinearLayout {
             int state = mode * 2 + (i == active ? 1 : 0);
             if (Integer.valueOf(state).equals(cell.getTag())) continue;
             cell.setTag(state); cell.setText(MODES[mode]);
-            cell.setContentDescription(profileName(i) + "，" + MODES[mode] + "，选择操控模式");
+            cell.setContentDescription(profileName(i) + "，" + MODES[mode] + Language.text("，选择操控模式"));
             GradientDrawable surface = ui.shape(ui.tonal, 8);
             if (i == active) surface.setStroke(ui.dp(2), ui.primary);
             cell.setBackground(new RippleDrawable(ColorStateList.valueOf((ui.primary & 0xffffff) | 0x26000000), surface, null));
         }
         if (active != activeProfile) {
             activeProfile = active;
-            current.setText("当前屏幕：" + profileName(active));
+            current.setText(Language.text("当前屏幕：") + profileName(active));
         }
     }
     private void select(Button cell, int profile) {
