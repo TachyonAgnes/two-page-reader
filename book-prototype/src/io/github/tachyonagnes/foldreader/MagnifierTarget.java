@@ -21,6 +21,12 @@ final class MagnifierTarget {
         return new MagnifierTarget(Math.max(x, Math.min(left, x + w - width)),
                 Math.max(y, Math.min(top, y + h - height)), width, height);
     }
+    MagnifierTarget inside(MagnifierTarget bounds) {
+        return inside(bounds.left, bounds.top, bounds.width, bounds.height);
+    }
+    float minimumZoom(float desired, float displayWidth, float displayHeight) {
+        return Math.max(desired, Math.max(displayWidth / width, displayHeight / height));
+    }
     MagnifierTarget insideReadingArea(float x, float y, float w, float h, boolean sideBySide, boolean free) {
         if (sideBySide && !free) {
             float slot = w / 2f;
@@ -57,6 +63,17 @@ final class MagnifierTarget {
         float pageLeft = left + (width - pageWidth) / 2f, pageTop = top + (height - pageHeight) / 2f;
         return new float[] {pageLeft + pageWidth * content.contentLeft, pageTop + pageHeight * content.readingTop,
                 pageLeft + pageWidth * content.contentRight, pageTop + pageHeight * content.readingBottom};
+    }
+    /** The visible paper, including any separately rendered header and footer. */
+    static MagnifierTarget visibleSinglePaper(float x, float y, float w, float h,
+                                              float leafW, float leafH, PageBody body) {
+        PageBody content = body == null ? PageBody.FULL : body;
+        float[] bounds = singleContentBounds(x, y, w, h, leafW, leafH, content);
+        float pageHeight = Math.max(1, leafH), pageTop = y + (h - pageHeight) / 2f;
+        float l = Math.max(x, bounds[0]), r = Math.min(x + w, bounds[2]);
+        float t = Math.max(y, pageTop + pageHeight * content.paperTop());
+        float b = Math.min(y + h, pageTop + pageHeight * content.paperBottom());
+        return l < r && t < b ? new MagnifierTarget(l, t, r - l, b - t) : null;
     }
     /** Left/top when advancing; right/bottom when returning. */
     static MagnifierTarget singleSide(float[] content, boolean right, boolean start, float sampleWidth, float sampleHeight,
