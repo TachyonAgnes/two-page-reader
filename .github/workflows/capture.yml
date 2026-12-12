@@ -12,8 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: library-and-controller
-            scenes: folder-import shelf-language grip-tuning
+          - name: library
+            scenes: folder-import shelf-language
+          - name: reader
+            scenes: grip-tuning switch-book
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

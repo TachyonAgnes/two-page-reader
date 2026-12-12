@@ -57,6 +57,12 @@ def back(): adb('shell','input','keyevent','BACK');time.sleep(.6)
 def wait_ready():
     for _ in range(20):
         nodes=tree()
+        # A cold CI emulator can show a launcher ANR on top of a healthy reader.
+        if matching(nodes, "Pixel Launcher isn't responding"):
+            close_launcher=matching(nodes, 'Close app')
+            if close_launcher is not None:
+                tap_node(close_launcher)
+                continue
         loading=any('正在准备书页' in label(n) or '正在打开书籍' in label(n) for n in nodes)
         book=matching(nodes,'双击显示或收起工具栏',True)
         if not loading and book is not None: return
@@ -341,11 +347,22 @@ def folder_scene():
         time.sleep(.5)
     else:
         raise AssertionError('Folder permission dialog not seen')
-    find('Reader samples',True)
+    for _ in range(8):
+        if exists('Reader samples',True):break
+        time.sleep(.7)
+    tap('Reader samples',True)
+    find('sample-book.epub',True)
 def shelf_language_scene():
     menu();tap('书库');tap('English')
     find('Library');tap('Add');find('Choose book files');back()
     tap('中文');find('书库')
+def recent_switch_scene():
+    system_import('sample-text.txt')
+    tap('sample-text.txt',True);wait_ready()
+    system_import('sample-reading.md')
+    tap('sample-reading.md',True);wait_ready()
+    menu();tap('换书');tap('sample-text.txt',True);wait_ready()
+    find('sample-text.txt',True)
 def grip_tuning_scene():
     fixed_lens()
     menu();tap('全局设置');tap('控制手柄')
@@ -381,6 +398,7 @@ def upgrade_smoke():
     print('PASS reused reader flow',flush=True)
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
+    adb('shell','settings','put','secure','anr_show_background','0')
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
@@ -408,7 +426,7 @@ def run():
       ('exact-jump',fresh,exact_jump_scene),('reading-settings',fresh,extra_comfort_scene),
       ('side-dock',fresh,side_dock_scene),('library-actions',fresh,book_actions_scene),
       ('excerpts-export',fresh,notes_export_scene),('text-and-progress',fresh,extra_reader_scene),
-      ('folder-import',fresh,folder_scene),('shelf-language',fresh,shelf_language_scene),('grip-tuning',fresh,grip_tuning_scene)]
+      ('folder-import',fresh,folder_scene),('shelf-language',fresh,shelf_language_scene),('grip-tuning',fresh,grip_tuning_scene),('switch-book',fresh,recent_switch_scene)]
     selected=set(sys.argv[1:])
     results={}
     for name,prepare,action in scenes:
