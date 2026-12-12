@@ -258,14 +258,18 @@ def create_samples():
         z.writestr('OEBPS/content.opf','<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">sample</dc:identifier><dc:title>Sample Book</dc:title><dc:language>en</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>')
         z.writestr('OEBPS/chapter.xhtml','<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Sample Book</h1><p>A short chapter for trying the text reader.</p><p>Reading should feel quiet and comfortable.</p></body></html>')
     t=pathlib.Path('sample-text.txt')
-    t.write_text('The Two-Page Reader — sample notes\\n\\n'+'Read a little every day. Turn the next page to continue.\\n'*240,encoding='utf8')
+    t.write_text('The Two-Page Reader — sample notes\n\n'+'Read a little every day. Turn the next page to continue.\n'*240,encoding='utf8')
     adb("shell", "mkdir -p '/sdcard/Documents/Reader samples'")
-    for path in (p,q,t):
+    other=pathlib.Path('unsupported-sample.bin')
+    other.write_bytes(bytes([0,1,2,3])*8)
+    for path in (p,q,t,other):
         adb('push',path,'/sdcard/Download/'+path.name)
         adb('push',path,'/sdcard/Documents/Reader samples/'+path.name)
         adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+path.name)
 def system_import(name):
-    menu();tap('书库');tap('添加');tap('选择书籍文件');time.sleep(2)
+    menu();tap('书库');pick_file(name)
+def pick_file(name):
+    tap('添加');tap('选择书籍文件');time.sleep(2)
     nodes=tree()
     for desc in ('Show roots','Show navigation drawer','Browse files in other apps'):
         n=matching(nodes,desc,True)
@@ -416,6 +420,57 @@ def upgrade_smoke():
     (out/'reuse-smoke.png').write_bytes(adb('exec-out','screencap','-p'))
     (out/'reuse-smoke.txt').write_text('PASS in-place upgrade, forward/back with GPU curl, scan filter, graphics context recreation on resume, size changes, bookmark, and magnifier',encoding='utf8')
     print('PASS reused reader flow',flush=True)
+def shelf_with_filters():
+    menu();tap('书库');tap('文档格式');tap('PDF')
+    tap('搜索书名');adb('shell','input','text','another-title');back()
+    find('没有找到符合条件的书。')
+def snap(name):
+    (out/(name+'.png')).write_bytes(adb('exec-out','screencap','-p'))
+def import_check():
+    create_samples()
+    fresh();shelf_with_filters()
+    pick_file('sample-book.epub')
+    find('已添加 1 本')
+    find('格式 · PDF')
+    find('没有找到符合条件的书。')
+    if exists('sample-book.epub',True) or exists('打开'):
+        raise AssertionError('The baseline unexpectedly offers access to the imported EPUB')
+    snap('import-baseline')
+    adb('install','-r','candidate.apk')
+    adb('shell','am','start','-n',activity,'--ez','open_demo','true')
+    time.sleep(3);wait_ready()
+    def open_filtered():
+        shelf_with_filters()
+        pick_file('sample-book.epub')
+        find('已添加 1 本')
+        find('格式 · PDF')
+        find('没有找到符合条件的书。')
+        snap('import-action')
+        tap('打开');wait_ready()
+        find('sample-book.epub，第',True)
+        snap('import-reader')
+    if not record('import-open',lambda:None,open_filtered):
+        raise AssertionError('Single EPUB import route failed')
+    menu();tap('书库')
+    find('格式 · PDF')
+    pick_file('unsupported-sample.bin')
+    find('本未能添加',True)
+    if exists('打开') or exists('查看书籍'):
+        raise AssertionError('A failed import left an action for a previous import')
+    adb('shell','wm','size','780x1460')
+    adb('shell','wm','density','260')
+    adb('shell','am','start','-n',activity,'--ez','open_demo','true')
+    time.sleep(2);wait_ready()
+    folder_scene()
+    tap('查看书籍');find('本次添加')
+    find('sample-reading.md');find('sample-book.epub');find('sample-text.txt')
+    if exists('unsupported-sample.bin'):
+        raise AssertionError('Folder result lists an unsupported file')
+    snap('import-folder-results')
+    tap('sample-reading.md');wait_ready();find('sample-reading.md，第',True)
+    (out/'import-check.txt').write_text('PASS baseline EPUB hidden by search and format, in-place upgrade, direct open through both filters, failed import clears action, compact folder multi-result opens Markdown',encoding='utf-8')
+    print('PASS import flow',flush=True)
+
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
@@ -423,6 +478,13 @@ def run():
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['import-check']:
+        try:import_check()
+        except BaseException:
+            (out/'import-check-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('import-check-failure')
+            raise
+        return
     if sys.argv[1:]==['upgrade-smoke']:
         try:upgrade_smoke()
         except BaseException:
