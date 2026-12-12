@@ -12,10 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: external-open
-            scenes: external_open.py
-          - name: external-probe
-            scenes: external_probe.py
+          - name: top
+            scenes: readme.py top
+          - name: bottom
+            scenes: readme.py bottom
+          - name: extras
+            scenes: readme.py extras
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

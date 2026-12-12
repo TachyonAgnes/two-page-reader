@@ -118,7 +118,7 @@ def record(name,prepare,action,size='620x562'):
     try:
         prepare()
         remote='/sdcard/'+name+'.mp4'
-        proc=subprocess.Popen(['adb','shell','screenrecord','--size',size,'--bit-rate','1800000','--time-limit','180',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        proc=subprocess.Popen(['adb','shell','screenrecord','--size',size,'--bit-rate','7500000','--time-limit','180',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         time.sleep(1)
         action();time.sleep(1.2);ok=True
     except BaseException:
