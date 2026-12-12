@@ -199,6 +199,7 @@ public final class MainActivity extends Activity {
                 if (annotationLayer != null) annotationLayer.invalidate();
                 savePosition(); renderCurrent();
             }
+            @Override public void onFocusChanged() { savePosition(); updateControls(); }
             @Override public void onBookSizeChanged() {
                 syncMagnifierGeometry();
                 if (magnifier != null && magnifier.resizingSplit()) { splitRenderPending = true; return; }

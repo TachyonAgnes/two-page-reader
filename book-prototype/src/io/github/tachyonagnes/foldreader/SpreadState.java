@@ -48,6 +48,11 @@ public final class SpreadState {
         focus = Math.max(0, Math.min(pageCount - 1, page));
         start = single ? focus : coverAlone ? ((focus + 1) / 2) * 2 - 1 : (focus / 2) * 2;
     }
+    boolean focusVisiblePage(int page) {
+        if (turning || page < 0 || page == focus || (page != leftPage() && page != rightPage())) return false;
+        focus = page;
+        return true;
+    }
     public void setSinglePage(boolean value) { single = value; jumpTo(focus); }
     public void setCoverAlone(boolean value) { coverAlone = value; jumpTo(focus); }
     public int frontPage() { return single || direction < 0 ? leftPage() : rightPage(); }

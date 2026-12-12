@@ -318,6 +318,21 @@ public final class CoreTests {
                 state.setCoverAlone(firstPageRight);
             }
         }
+        SpreadState reading = new SpreadState(5, true);
+        yes(!reading.focusVisiblePage(-1));
+        yes(!reading.focusVisiblePage(2));
+        reading.jumpTo(1);
+        yes(reading.focusVisiblePage(2));
+        eq(1, reading.leftPage()); eq(2, reading.rightPage()); eq(2, reading.focusedPage());
+        yes(!reading.focusVisiblePage(2));
+        yes(reading.begin(1)); yes(!reading.focusVisiblePage(1)); reading.cancel();
+        reading.setSinglePage(true);
+        eq(2, reading.leftPage()); eq(2, reading.focusedPage());
+        yes(!reading.focusVisiblePage(1));
+        reading.setSinglePage(false);
+        eq(1, reading.leftPage()); eq(2, reading.rightPage()); eq(2, reading.focusedPage());
+        yes(reading.focusVisiblePage(1));
+        reading.setSinglePage(true); eq(1, reading.leftPage());
     }
     private static void pdfSectionTests() {
         PdfPageSections.Settings defaults = PdfPageSections.defaults();

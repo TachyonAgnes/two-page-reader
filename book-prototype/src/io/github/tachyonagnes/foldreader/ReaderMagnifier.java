@@ -150,11 +150,18 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         if (!snapshot.single && (snapshot.left < 0 || snapshot.right < 0)) right = snapshot.right >= 0;
         float[] content = singleSpreadContent();
         float sideLeft = content == null ? bookLeft : content[0], sideWidth = content == null ? bookWidth : content[2] - content[0];
-        if (source.atSide(right, sideLeft, sideWidth)) return;
-        MagnifierTarget previous = source;
-        manuallyAimed = false; turnDirection = 0; selectedSide = right ? 1 : -1; atReadingEdge = true;
-        layoutLens();
-        feedback.magnifierMoved(this, (float)Math.hypot(source.left - previous.left, source.top - previous.top) * activeZoom);
+        if (!source.atSide(right, sideLeft, sideWidth)) {
+            MagnifierTarget previous = source;
+            manuallyAimed = false; turnDirection = 0; selectedSide = right ? 1 : -1; atReadingEdge = true;
+            layoutLens();
+            feedback.magnifierMoved(this, (float)Math.hypot(source.left - previous.left, source.top - previous.top) * activeZoom);
+        }
+        rememberMagnifiedPage();
+    }
+    private void rememberMagnifiedPage() {
+        if (source == null || snapshot.single) return;
+        float center = source.centerX(), spine = bookLeft + bookWidth / 2f;
+        if (center != spine) book.focusMagnifiedPage(snapshot, center < spine ? snapshot.left : snapshot.right);
     }
     boolean freeTrackball() {
         int mode = LensSizePreferences.trackballMode(preferences, currentScreenProfile());
@@ -194,6 +201,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         geometry.aim(x - focusX / nextZoom + display.getWidth() / (2 * nextZoom),
                 y - focusY / nextZoom + display.getHeight() / (2 * nextZoom));
         layoutLens();
+        rememberMagnifiedPage();
         feedback.magnifierMoved(this, (float)Math.hypot(source.centerX() - previous.centerX(), source.centerY() - previous.centerY()) * activeZoom);
     }
     boolean scrollSourceFree(float dx, float dy) {
@@ -210,6 +218,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         geometry.aim(source.centerX(), source.centerY());
         targetArea.setTranslationX(source.left - (targetArea.getLayoutParams().width - source.width) / 2f);
         targetArea.setTranslationY(source.top - (targetArea.getLayoutParams().height - source.height) / 2f);
+        rememberMagnifiedPage();
         display.invalidate(); feedback.magnifierMoved(this, distance); return true;
     }
     boolean scrollSource(float displayDistance) {
@@ -228,6 +237,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         source = new MagnifierTarget(source.left, top, source.width, source.height);
         geometry.aim(source.centerX(), source.centerY());
         targetArea.setTranslationY(top - (targetArea.getLayoutParams().height - source.height) / 2f);
+        rememberMagnifiedPage();
         display.invalidate(); feedback.magnifierMoved(this, distance); return true;
     }
     boolean resizingSplit() { return resizeActive && sizeChanged && usesScreenWidth(); }
@@ -295,8 +305,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         MagnifierTarget previous = source;
         manuallyAimed = true;
         turnDirection = 0; selectedSide = 0; atReadingEdge = false; geometry.aim(x, y); layoutLens();
-        if (previous != null && source != null && (previous.left != source.left || previous.top != source.top))
+        if (previous != null && source != null && (previous.left != source.left || previous.top != source.top)) {
+            rememberMagnifiedPage();
             feedback.magnifierMoved(this, (float)Math.hypot(source.left - previous.left, source.top - previous.top) * activeZoom);
+        }
     }
     /** Apply the turn to the matching snapshot, including its own rendered body bounds. */
     void pageTurned(int direction, int leftPage, int rightPage) {
@@ -316,10 +328,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     boolean replaceSnapshot(PageSnapshot<Map<Integer, Bitmap>> value, MagnifierTiles.Loader<Bitmap> loader) {
         if (closed) { value.close(); return false; }
         if (value.left != turnLeft || value.right != turnRight) turnDirection = 0;
-        if (value.left != snapshot.left || value.right != snapshot.right) splitControls.stopReading();
+        boolean spreadChanged = value.left != snapshot.left || value.right != snapshot.right;
+        if (spreadChanged) splitControls.stopReading();
         PageSnapshot<Map<Integer, Bitmap>> old = snapshot;
         tiles.use(loader);
-        snapshot = value; updatePaper(); layoutLens(); old.close(); return true;
+        snapshot = value; updatePaper(); layoutLens(); old.close();
+        if (spreadChanged && turnDirection != 0) rememberMagnifiedPage();
+        return true;
     }
     private void updatePaper() {
         // Sample the book's displayed bitmaps after filtering, once per snapshot, outside the scrolling loop.

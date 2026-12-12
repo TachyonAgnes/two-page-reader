@@ -24,7 +24,16 @@ import java.util.Map;
 import java.util.HashMap;
 
 public final class BookView extends FrameLayout {
-    public interface Listener { void onPageTurnStarted(); void onSpreadChanged(int direction); void onBookSizeChanged(); void onToggleControls(); void onRendererFailed(); void onFrameReady(); void onFrameLost(); }
+    public interface Listener {
+        void onPageTurnStarted();
+        void onSpreadChanged(int direction);
+        void onFocusChanged();
+        void onBookSizeChanged();
+        void onToggleControls();
+        void onRendererFailed();
+        void onFrameReady();
+        void onFrameLost();
+    }
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF left = new RectF(), right = new RectF();
     private final int slop;
@@ -101,6 +110,13 @@ public final class BookView extends FrameLayout {
         if ((leftPage >= 0 && !pages.containsKey(leftPage)) || (rightPage >= 0 && !pages.containsKey(rightPage))) return null;
         return new PageSnapshot<>(images, leftPage, rightPage, state.isSinglePage(), customRatio,
                 pageBodies.getOrDefault(leftPage, PageBody.FULL), pageBodies.getOrDefault(rightPage, PageBody.FULL));
+    }
+    void focusMagnifiedPage(PageSnapshot<Map<Integer, Bitmap>> snapshot, int page) {
+        // A magnifier can briefly retain the previous view while the next spread renders.
+        if (released || busy || state == null || state.isSinglePage() || snapshot.single
+                || snapshot.left != state.leftPage() || snapshot.right != state.rightPage()
+                || snapshot.pages() != pages) return;
+        if (state.focusVisiblePage(page) && listener != null) listener.onFocusChanged();
     }
     public void onReaderResume() { resumed = true; if (curl != null) curl.resumeReader(); redraw(); }
     public void onReaderPause() { interrupt(); resumed = false; if (curl != null) curl.pauseReader(); }
