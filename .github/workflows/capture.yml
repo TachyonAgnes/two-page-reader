@@ -12,8 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: paper
-            scenes: readme.py paper
+          - name: fold
+            scenes: readme.py fold
+          - name: columns
+            scenes: readme.py columns
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

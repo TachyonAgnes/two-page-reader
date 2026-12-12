@@ -39,7 +39,7 @@ def shot(name,action):
         raise AssertionError(name)
 
 def prepare():
-    for item in ['candidate.apk','reading-fixture.apk']:
+    for item in ['candidate.apk','column-fixture.apk' if sys.argv[1]=='columns' else 'reading-fixture.apk']:
         print(adb('install','-r',item).decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
@@ -51,6 +51,7 @@ def prepare():
     launch(0)
     time.sleep(3)
     wait_ready()
+    if sys.argv[1]=='columns':return
     if not exists('第 2–3 页。双击',True):
         first_turn()
     await_book_pages('2–3')
@@ -74,53 +75,73 @@ def setup_grip():
     await_marker_side(False)
     return mark('start')
 
-def original():
+def paper():
     open_crop()
     tap('保留原页')
     tap('应用')
     wait_ready()
     close_menu()
-    snap('paper')
-    menu()
-    tap('全局设置')
-    tap('控制手柄')
-    s=reveal('手柄大小，',True)
-    l,t,r,b=bounds(s)
-    swipe(int(l+(r-l)*.35),(t+b)//2,r-10,(t+b)//2,700)
-    snap('large-grip')
-    close_menu()
-    wait_ready()
-    dock(True)
-    start=setup_grip()
-    rects=[]
-    def action():
-        time.sleep(.5)
-        push(0,46,9.5)
-        rects.append(mark('left-bottom'))
-        time.sleep(.3)
-        push(99,0,.48)
-        rects.append(mark('right-top'))
-        time.sleep(.5)
-        push(0,41,2.65)
-    shot('reading-path-paper',action)
-    mark('right-continued')
-    low,right=rects
-    assert low[1]-start[1]>500 and right[0]-low[0]>500 and abs(start[1]-right[1])<15,rects
-    shot('back-to-left',lambda:push(-95,0,.38))
-    mark('previous-end')
-    shot('to-right-top',lambda:push(95,0,.38))
-    push(0,64,8.5)
-    mark('right-end')
-    shot('next-spread',lambda:push(95,0,.38))
+    snap('uncropped')
+
+def fold():
+    paper()
+    shot('paper-turn',lambda:swipe(1070,934,110,860,1960))
     await_book_pages('4–5')
-    mark('next-start')
-    shot('previous-spread',lambda:push(-95,0,.38))
+    swipe(93,772,1090,760,840)
     await_book_pages('2–3')
-    mark('before')
+    dock(True)
+    setup_grip()
+    def follow():
+        flick(True)
+        await_marker_side(True)
+        snap('reading-three')
+        resize_for_reading('720x1296','3')
+        snap('folded-three')
+    shot('fold-right-page',follow)
+    def unfold():
+        resize_for_reading('1200x1296','2–3')
+        snap('reopen')
+    shot('unfold',unfold)
+
+def columns():
+    global grip
+    paper()
+    paired_single_selection()
+    grip=pos('阅读圆柄')
+    if pos('放大区域，按住')[0]>600:flick(False)
+    push(0,-67,8.5)
+    l,t,r,b=mark('left-column')
+    assert l<100 and r<710
+    def across():
+        tap('标记文字')
+        time.sleep(.5)
+        # Start in the left column, then continue well into the second column.
+        swipe(round(l+.095*(r-l)),round(t+.69*(b-t)),round(r+.67*(r-l)),round(t+.97*(b-t)),1900)
+        find('保存划线')
+        snap('quote')
+        tap('保存')
+        time.sleep(1.2)
+        snap('marked')
+    shot('one-column',across)
+    def locate():
+        tap('查看本书摘录')
+        find('本书摘录')
+        node=find('定位到第 ',True)
+        quote=node.get('content-desc','')
+        (out/'quote.txt').write_text(quote)
+        print('Saved excerpt',quote,flush=True)
+        snap('excerpts')
+        assert any(word in quote for word in ('渡口','婆婆','橘子','看书')) and not any(word in quote for word in ('我从右页','书里','有一条河','小姑')),quote
+        tap_node(node)
+        wait_ready()
+    shot('return-to-quote',locate)
 
 try:
     prepare()
-    original()
+    if sys.argv[1]=='columns':
+        columns()
+    else:
+        fold()
 except BaseException:
     (out/'failure.txt').write_text(traceback.format_exc())
     snap('failure')
