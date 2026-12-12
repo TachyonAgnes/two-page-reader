@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.72 word spacing in PDF excerpts (2026-12-12)
+
+On the same Android 15 emulator and two-column fixture, the saved excerpt changed from `RIGHTRIGHTR` to `RIGHT RIGHT R` for the same stroke. The left column could still be selected independently. The book screenshots had the same 674 new underline pixels at the same positions in both builds. [Emulator check](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48917583676) · [Updated demonstration](demo/column-scope.gif)
+
+The host test reproduced the missing space with the previous implementation. It now checks positioned Latin words, existing spaces, tightly spaced letters, continuous Chinese glyphs, and the selected column boundary. [Host test](tests/PdfTextSelectionTests.java)
+
 ## v0.1.71 selection inside a fixed magnifier target (2026-12-12)
 
 On an Android 15 emulator at 1240 × 1124, set a two-column PDF to single-page layout with paired magnifier controls. The fixed view showed the right column. On v0.1.70, dragging from inside the source marker into the left column included text from both columns in the save dialog. The comparison screenshot was captured when the harness could not read that dialog's text from the UI hierarchy. [Baseline screenshot artifact](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48914234894)
