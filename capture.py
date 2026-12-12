@@ -75,9 +75,9 @@ def wait_ready():
         if not loading and book is not None: return
         time.sleep(1)
     raise AssertionError('Reader did not finish loading')
-def fresh():
+def fresh(size='1240x1124'):
     adb('shell','am','force-stop',pkg)
-    adb('shell','wm','size','1240x1124')
+    adb('shell','wm','size',size)
     adb('shell','wm','density','260')
     adb('shell','pm','clear',pkg)
     adb('shell','am','start','-n',activity,'--ez','open_demo','true')
@@ -337,7 +337,14 @@ def extra_reader_scene():
     tap_node(reveal('暖纸'));tap_node(reveal('自定义纸色与字色'))
     tap('取消')
 def folder_scene():
-    menu();tap('书库');tap('添加');tap('添加书籍文件夹')
+    menu();tap('书库');pick_folder()
+    for _ in range(8):
+        if exists('Reader samples',True):break
+        time.sleep(.7)
+    tap('Reader samples',True)
+    find('sample-book.epub',True)
+def pick_folder():
+    tap('添加');tap('添加书籍文件夹')
     time.sleep(2)
     nodes=tree()
     for desc in ('Show roots','Show navigation drawer'):
@@ -358,11 +365,6 @@ def folder_scene():
         time.sleep(.5)
     else:
         raise AssertionError('Folder permission dialog not seen')
-    for _ in range(8):
-        if exists('Reader samples',True):break
-        time.sleep(.7)
-    tap('Reader samples',True)
-    find('sample-book.epub',True)
 def shelf_language_scene():
     menu();tap('书库');tap('English')
     find('Library');tap('Add');find('Choose book files');back()
@@ -471,6 +473,24 @@ def import_check():
     (out/'import-check.txt').write_text('PASS baseline EPUB hidden by search and format, in-place upgrade, direct open through both filters, failed import clears action, compact folder multi-result opens Markdown',encoding='utf-8')
     print('PASS import flow',flush=True)
 
+def import_folder_check():
+    create_samples()
+    fresh('780x1460')
+    menu();tap('书库')
+    tap('搜索书名');adb('shell','input','text','another-title');back()
+    pick_folder()
+    find('已添加 3 本',True)
+    find('没有找到符合条件的书。')
+    tap('查看书籍');find('本次添加')
+    find('sample-reading.md');find('sample-book.epub');find('sample-text.txt')
+    if exists('unsupported-sample.bin'):
+        raise AssertionError('Folder result lists an unsupported file')
+    snap('import-folder-results')
+    tap('sample-reading.md');wait_ready();find('sample-reading.md，第',True)
+    snap('import-folder-reader')
+    (out/'import-folder-check.txt').write_text('PASS compact folder import, existing search, successful books only, and Markdown opening',encoding='utf-8')
+    print('PASS compact folder results',flush=True)
+
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
@@ -478,6 +498,13 @@ def run():
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['import-folder-check']:
+        try:import_folder_check()
+        except BaseException:
+            (out/'import-folder-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('import-folder-failure')
+            raise
+        return
     if sys.argv[1:]==['import-check']:
         try:import_check()
         except BaseException:

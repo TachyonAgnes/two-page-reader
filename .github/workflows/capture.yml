@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: import-access
-            scenes: import-check
+          - name: compact-folder-access
+            scenes: import-folder-check
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
