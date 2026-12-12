@@ -1209,14 +1209,110 @@ def paper_padding_check():
     print('PASS original paper in single and two-page layouts, crop preview, floating magnifier and grayscale padding',flush=True)
 
 
+
+def excerpt_target_check():
+    from struct import unpack_from
+    compact,expanded='780x1460','1240x1320'
+    amber=bytes((191,119,27))
+    evidence=[]
+
+    def enter_demo(pages):
+        for attempt in range(4):
+            stop_emulator_home()
+            status=adb('shell','am','start','-S','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
+            print('Library entry:',status.decode(errors='replace').strip(),flush=True)
+            time.sleep(1.4)
+            if exists('添加'):
+                tap('添加');tap('打开翻书示例');await_book_pages(pages)
+                return
+        raise AssertionError('Reader library did not become ready')
+
+    def amber_pixels(points):
+        raw=adb('exec-out','screencap')
+        width,height,format=unpack_from('<III',raw)
+        start=len(raw)-width*height*4
+        if format not in (1,2) or start not in (12,16):
+            raise AssertionError(f'Unexpected screenshot format {width}x{height}, {format}, {start}')
+        counts={}
+        for key,(left,top,right,bottom) in points.items():
+            left=max(0,left);top=max(0,top);right=min(width,right);bottom=min(height,bottom)
+            counts[key]=sum(raw[start+(y*width+left)*4:start+(y*width+right)*4].count(amber) for y in range(top,bottom))
+        return counts
+
+    def verify(label, right, excerpt_in_lens):
+        for attempt in range(6):
+            nodes=tree()
+            marker_node=matching(nodes,'放大区域，按住',True)
+            display_node=matching(nodes,'固定放大区，显示书页',True)
+            if not marker_node or not display_node:
+                time.sleep(.5);continue
+            marker=bounds(marker_node);display=bounds(display_node)
+            ml,mt,mr,mb=marker
+            counts=amber_pixels({'right page':(620,0,1240,display[1]),'marker':marker,'magnified excerpt':display})
+            side_ok=ml>=618 if right else mr<=622
+            if side_ok and counts['right page']>=20 and (counts['marker']>=20 and counts['magnified excerpt']>=50 if excerpt_in_lens else counts['magnified excerpt']<5):
+                evidence.append(f'{label}: marker={marker} display={display} amber={counts}')
+                print(evidence[-1],flush=True)
+                snap(label)
+                return
+            time.sleep(.6)
+        raise AssertionError(f'{label}: marker={marker if marker_node else None}, amber={counts if marker_node and display_node else None}')
+
+    def recall():
+        tap('查看本书摘录',True)
+        find('本书摘录')
+        tap('定位到第 3 页',True)
+        await_book_pages('2–3')
+
+    adb('shell','wm','size',compact)
+    adb('shell','pm','clear',pkg)
+    enter_demo('2');resize_for_reading(expanded,'2–3')
+    fixed_reading_lens();tap('标记文字')
+    for y in (124,140,205):
+        swipe(637,y,859,y+12,620)
+        if exists('保存划线'):break
+    find('保存划线')
+    tap('写下批注（可留空）');adb('shell','input','text','Right_page_excerpt')
+    tap('保存');tap('完成文字标记')
+    recall();verify('excerpt-old-same-spread',False,False)
+
+    adb('install','-r','reader.apk')
+    enter_demo('2–3')
+    def show_note_target():
+        fixed_reading_lens()
+        aim_at_leaf(False);aim_at_leaf(False)
+        verify('excerpt-new-before-recall',False,False)
+        recall();verify('excerpt-new-same-spread',True,True)
+        nudge_reading_ball(True)
+        await_book_pages('4–5');await_marker_side(False)
+        recall();verify('excerpt-new-across-spreads',True,True)
+        resize_for_reading(compact,'3')
+        counts=amber_pixels({'folded page':(0,0,780,440)})
+        if counts['folded page']<20:
+            raise AssertionError(f'Excerpt underline not visible on folded page 3: {counts}')
+        evidence.append(f'folded page 3: amber={counts}')
+        snap('excerpt-new-folded')
+    if not record('excerpt-return',lambda:None,show_note_target):
+        raise AssertionError('Excerpt target or folded reading position check failed')
+    (out/'excerpt-target.txt').write_text('\n'.join(evidence)+'\n',encoding='utf-8')
+    print('PASS right-hand source excerpt in docked magnification, same and different spreads, and folding',flush=True)
+
+
 def run():
-    apk = 'baseline.apk' if sys.argv[1:] in (['spread-lens-opening-check'], ['reflow-location-check'], ['tinted-crop-check'], ['paper-padding-check']) else 'reader.apk'
+    apk = 'baseline.apk' if sys.argv[1:] in (['spread-lens-opening-check'], ['reflow-location-check'], ['tinted-crop-check'], ['paper-padding-check'], ['excerpt-target-check']) else 'reader.apk'
     print(adb('install','-r',apk).decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['excerpt-target-check']:
+        try:excerpt_target_check()
+        except BaseException:
+            (out/'excerpt-target-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('excerpt-target-failure')
+            raise
+        return
     if sys.argv[1:]==['paper-padding-check']:
         try:paper_padding_check()
         except BaseException:
