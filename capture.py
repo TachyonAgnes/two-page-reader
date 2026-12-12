@@ -491,6 +491,130 @@ def import_folder_check():
     (out/'import-folder-check.txt').write_text('PASS compact folder import, existing search, successful books only, and Markdown opening',encoding='utf-8')
     print('PASS compact folder results',flush=True)
 
+
+def two_column_sample():
+    commands=['0.96 0.95 0.92 rg 0 0 420 594 re f']
+    for y in range(25,575,23):
+        for x in (30,86,142):
+            commands.append(f'0.11 0.23 0.34 rg BT /F1 13 Tf 1 0 0 1 {x} {y} Tm (LEFT) Tj ET')
+        for x in (233,289,345):
+            commands.append(f'0.29 0.19 0.35 rg BT /F1 13 Tf 1 0 0 1 {x} {y} Tm (RIGHT) Tj ET')
+    stream='\n'.join(commands).encode('ascii')
+    objects=[
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 594] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        b'<< /Length '+str(len(stream)).encode()+b' >>\nstream\n'+stream+b'\nendstream',
+    ]
+    pdf=bytearray(b'%PDF-1.4\n')
+    offsets=[0]
+    for number, body in enumerate(objects,1):
+        offsets.append(len(pdf))
+        pdf+=str(number).encode()+b' 0 obj\n'+body+b'\nendobj\n'
+    crossref=len(pdf)
+    pdf+=b'xref\n0 6\n0000000000 65535 f \n'
+    for offset in offsets[1:]: pdf+=f'{offset:010d} 00000 n \n'.encode()
+    pdf+=f'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{crossref}\n%%EOF\n'.encode()
+    sample=pathlib.Path('two-columns.pdf')
+    sample.write_bytes(pdf)
+    adb('push',sample,'/sdcard/Download/'+sample.name)
+    adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+sample.name)
+
+def paired_single_selection():
+    menu()
+    if find('双页阅读布局').get('checked')=='true':
+        tap('双页阅读布局')
+        time.sleep(1)
+    if find('双页放大操控').get('checked')=='false':
+        tap('双页放大操控')
+    close_menu();wait_ready()
+    tap('拖出放大镜',True);time.sleep(1)
+    if not exists('固定放大区',True):
+        tap('放大镜模式',True);tap('底部固定');time.sleep(1)
+    wait_ready()
+    find('固定放大区',True)
+    l,t,r,b=bounds(find('放大区域，按住',True))
+    center_x=screen_size()[0]/2
+    if r-l<70 or b-t<40:
+        raise AssertionError(f'Unexpected target bounds {(l,t,r,b)}')
+    selected='LEFT' if (l+r)/2<center_x else 'RIGHT'
+    other='RIGHT' if selected=='LEFT' else 'LEFT'
+    return l,t,r,b,selected,other
+
+def visible_quote():
+    for _ in range(5):
+        nodes=tree()
+        if matching(nodes,'保存划线'):
+            lines=[label(n) for n in nodes if re.search(r'LEFT|RIGHT',label(n))]
+            if lines:
+                return '\n'.join(lines)
+        time.sleep(.5)
+    find('保存划线')
+    raise AssertionError('Quote missing from save dialog')
+
+def cross_marker(marker):
+    l,t,r,b,which,other=marker
+    center_x=screen_size()[0]/2
+    sign=-1 if which=='LEFT' else 1
+    begin=round((l+r)/2+sign*(r-l)*.15)
+    end=round(center_x-sign*(r-l)*.76)
+    swipe(begin,round(t+(b-t)*.25),end,round(t+(b-t)*.82),850)
+    return visible_quote()
+
+def column_check():
+    two_column_sample()
+    fresh()
+    system_import('two-columns.pdf')
+    tap('two-columns.pdf',True);wait_ready()
+    baseline=paired_single_selection()
+    tap('标记文字');time.sleep(2)
+    baseline_quote=cross_marker(baseline)
+    (out/'column-baseline.txt').write_text(repr(baseline)+'\n'+baseline_quote,encoding='utf-8')
+    snap('column-baseline')
+    if not all(word in baseline_quote for word in ('LEFT','RIGHT')):
+        raise AssertionError('Did not reproduce cross-column selection in baseline: '+repr(baseline_quote))
+    tap('取消')
+    tap('关闭放大区')
+    menu();tap('书库')
+    adb('install','-r','candidate.apk')
+    adb('shell','am','start','-S','-n',activity)
+    time.sleep(4);wait_ready()
+    find('two-columns.pdf，第',True)
+    marker=paired_single_selection()
+    l,t,r,b,selected,other=marker
+    def save_selection():
+        tap('标记文字');time.sleep(2)
+        snap('column-before')
+        quote=cross_marker(marker)
+        (out/'column-updated.txt').write_text(repr(marker)+'\n'+quote,encoding='utf-8')
+        snap('column-quote')
+        if selected not in quote or other in quote:
+            raise AssertionError('Selection escaped the marked source: '+repr(quote))
+        tap('写下批注（可留空）');adb('shell','input','text','Column-check');tap('保存')
+        time.sleep(2);snap('column-saved')
+        tap('查看本书摘录');find('本书摘录');find('Column-check')
+        all_labels='\n'.join(label(n) for n in tree())
+        if selected not in all_labels or other in all_labels:
+            raise AssertionError('Saved excerpt did not match the highlighted column')
+        snap('column-excerpts')
+    if not record('column-scope',lambda:None,save_selection):
+        raise AssertionError('Saving the clipped excerpt failed')
+    tap('关闭')
+    find('完成文字标记')
+    # A drag started directly on the other side of the book still selects that side.
+    half=(r-l)
+    center_x=screen_size()[0]/2
+    sign=-1 if selected=='LEFT' else 1
+    swipe(round(center_x-sign*.19*half),round(t+(b-t)*.25),
+          round(center_x-sign*.80*half),round(t+(b-t)*.82),830)
+    outside_quote=visible_quote()
+    if other not in outside_quote or selected in outside_quote:
+        raise AssertionError('Direct book selection did not reach the other column: '+repr(outside_quote))
+    (out/'column-outside.txt').write_text(outside_quote,encoding='utf-8')
+    (out/'column-check.txt').write_text('PASS baseline cross-column selection, in-place upgrade, frame clip, save and inspect exact excerpt, direct page selection outside the frame',encoding='utf-8')
+    print('PASS scoped column annotation',flush=True)
+
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
@@ -498,6 +622,13 @@ def run():
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['column-check']:
+        try:column_check()
+        except BaseException:
+            (out/'column-check-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('column-check-failure')
+            raise
+        return
     if sys.argv[1:]==['import-folder-check']:
         try:import_folder_check()
         except BaseException:
