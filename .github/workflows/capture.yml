@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: reflow-location
-            scenes: reflow-location-check
+          - name: tinted-crop
+            scenes: tinted-crop-check
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

@@ -1008,14 +1008,116 @@ def reflow_location_check():
     print(evidence[-1],flush=True)
 
 
+
+def tinted_crop_check():
+    name='tinted-scan.pdf'
+    compact,expanded='780x1460','1240x1320'
+    blue,teal,purple,red=bytes((23,88,139)),bytes((21,106,112)),bytes((97,54,129)),bytes((170,49,41))
+    adb('push',name,'/sdcard/Download/'+name)
+    adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+name)
+    evidence=[]
+
+    def ready(pages):
+        phrase=f'第 {pages} 页。双击'
+        for attempt in range(10):
+            nodes=tree()
+            changing=any(any(message in label(n) for message in ('正在准备书页','正在打开书籍','正在跳转')) for n in nodes)
+            if not changing and matching(nodes,phrase,True):
+                time.sleep(.55)
+                return
+            time.sleep(.5)
+        raise AssertionError(f'Book view never reached {pages}: '+repr([(label(n),n.get('content-desc')) for n in nodes if label(n) or n.get('content-desc')]))
+
+    def jump(page,pages=None):
+        menu();tap('跳页',True);tap('目标页码')
+        adb('shell','input','text',str(page));tap('前往')
+        ready(str(page) if pages is None else pages)
+
+    def frame_rows():
+        from struct import unpack_from
+        raw=adb('exec-out','screencap')
+        w,h,pixel_format=unpack_from('<III',raw)
+        header=len(raw)-w*h*4
+        if header not in (12,16) or pixel_format not in (1,2):
+            raise AssertionError(f'Unexpected screenshot size {w}x{h}, format={pixel_format}, header={header}')
+        return [raw[header+y*w*4:header+(y+1)*w*4] for y in range(h)],w
+
+    def measure(label,groups):
+        rows,w=frame_rows()
+        measured={}
+        for ink,l,r,key in groups:
+            stop=w if r is None else r
+            start=l*4;end=stop*4
+            longest=max(row[start:end].count(ink) for row in rows)
+            measured[key]=longest
+        evidence.append(f'{label}: {measured}')
+        print(evidence[-1],flush=True)
+        snap(label)
+        return measured
+
+    def open_crop():
+        show_pdf();tap('裁边与页面比例')
+        find('裁边及比例修正',True)
+
+    compact_ink=[(blue,0,None,'gray body'),(red,0,None,'gray page number')]
+    spread_ink=[(teal,0,620,'warm body'),(purple,620,None,'uneven body'),(red,0,620,'warm page number'),(red,620,None,'uneven page number')]
+    fresh(compact)
+    system_import(name);tap('打开');ready('1')
+    old=measure('tinted-old-compact',compact_ink)
+    if old['gray body']<400 or old['gray page number']<25:
+        raise AssertionError(f'Unexpected baseline gray page pixels: {old}')
+    open_crop();snap('tinted-old-preview');tap('取消');close_menu()
+    jump(2)
+    adb('shell','wm','size',expanded);time.sleep(2);ready('2–3')
+    old_spread=measure('tinted-old-spread',spread_ink)
+    if old_spread['warm body']<300 or old_spread['uneven body']<300:
+        raise AssertionError(f'Unexpected baseline spread pixels: {old_spread}')
+
+    adb('install','-r','reader.apk')
+    adb('shell','am','start','-S','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
+    stop_emulator_home()
+    tap(name,True);ready('2–3')
+    new_spread=measure('tinted-new-spread',spread_ink)
+    if new_spread['warm body']<=old_spread['warm body']*1.2 or abs(new_spread['uneven body']-old_spread['uneven body'])>3:
+        raise AssertionError(f'Incorrect spread crop: old={old_spread}, new={new_spread}')
+    if new_spread['warm page number']<25 or new_spread['uneven page number']<25:
+        raise AssertionError('An edge page number did not survive the spread crop')
+    adb('shell','wm','size',compact);time.sleep(2);ready('2');jump(1)
+    new=measure('tinted-new-compact',compact_ink)
+    if new['gray body']<=old['gray body']*1.2 or new['gray page number']<30:
+        raise AssertionError(f'Incorrect compact crop: old={old}, new={new}')
+
+    def show_gray_paper():
+        open_crop();tap('保留原页');tap('应用');ready('1')
+        original=measure('tinted-restored-page',compact_ink)
+        if abs(original['gray body']-old['gray body'])>3:
+            raise AssertionError(f'Original page width differs from baseline: {original}')
+        open_crop();tap('自动裁边');snap('tinted-new-preview')
+        tap('应用');ready('1')
+        automatic=measure('tinted-automatic-again',compact_ink)
+        if abs(automatic['gray body']-new['gray body'])>3 or automatic['gray page number']<30:
+            raise AssertionError(f'Automatic crop was not restored: {automatic}')
+    if not record('tinted-crop',lambda:None,show_gray_paper):
+        raise AssertionError('Gray paper crop preview and mode selection failed')
+    (out/'tinted-crop.txt').write_text('\n'.join(evidence)+'\n',encoding='utf-8')
+    print('PASS gray and warm paper crop, edge page numbers, uneven-paper fallback and original page mode',flush=True)
+
+
 def run():
-    apk = 'baseline.apk' if sys.argv[1:] in (['spread-lens-opening-check'], ['reflow-location-check']) else 'reader.apk'
+    apk = 'baseline.apk' if sys.argv[1:] in (['spread-lens-opening-check'], ['reflow-location-check'], ['tinted-crop-check']) else 'reader.apk'
     print(adb('install','-r',apk).decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['tinted-crop-check']:
+        try:tinted_crop_check()
+        except BaseException:
+            (out/'tinted-crop-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('tinted-crop-failure')
+            raise
+        return
     if sys.argv[1:]==['reflow-location-check']:
         try:reflow_location_check()
         except BaseException:
