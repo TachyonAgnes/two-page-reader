@@ -97,11 +97,7 @@ public final class PdfSectionsDialog {
     /** Called on the PDF worker so filtering never blocks slider interaction. */
     static PreparedPreview preparePreview(PdfSession.Preview value, PageLayout.Settings settings, int pageIndex, PdfImageFilter.Settings filter) {
         Bitmap image = value.image; PageLayout.Bounds crop = settings.bounds(value.bounds, pageIndex);
-        int left = Math.max(0, Math.min(image.getWidth() - 1, Math.round(crop.left * image.getWidth())));
-        int top = Math.max(0, Math.min(image.getHeight() - 1, Math.round(crop.top * image.getHeight())));
-        int right = Math.max(left + 1, Math.min(image.getWidth(), Math.round(crop.right * image.getWidth())));
-        int bottom = Math.max(top + 1, Math.min(image.getHeight(), Math.round(crop.bottom * image.getHeight())));
-        Rect source = new Rect(left, top, right, bottom); PdfFilterPainter.apply(image, source, filter);
+        Rect source = PdfSession.previewCrop(image, crop); PdfFilterPainter.apply(image, source, filter);
         int paper = PdfSectionPainter.sampleBackground(image, source);
         return new PreparedPreview(image, source, paper, filter.enabled());
     }

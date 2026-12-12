@@ -28,7 +28,8 @@ public final class PdfSessionFilterTests {
             PdfSession.RenderedPage narrowPage = session.renderPage(0, 20, 10, narrowed, normal, PdfImageFilter.defaults(), () -> true);
             yes(Math.abs(narrowPage.contentRatio - .8f) < .001f);
             yes(narrowPage.body.contentLeft == .3f && narrowPage.body.contentRight == .7f && narrowPage.body.readingTop == 0 && narrowPage.body.readingBottom == 1);
-            yes(narrowPage.image.getPixel(5, 1) == 0xffffffff && narrowPage.image.getPixel(6, 1) == rawPaper);
+            yes(narrowPage.image.getPixel(5, 1) == rawPaper && narrowPage.image.getPixel(6, 1) == rawPaper);
+            yes(narrowPage.image.getPixel(19, 1) == rawPaper);
             yes(narrowPage.image.getPixel(10, 5) == ink);
             PdfSession.RenderedPage narrowSplit = session.renderPage(0, 10, 20, narrowed,
                     new PdfPageSections.Settings(true, .2f, .2f), enhanced, () -> true);
@@ -49,7 +50,12 @@ public final class PdfSessionFilterTests {
             yes(Math.abs(correctedFiltered.contentRatio - 1.2f) < .001f);
             yes(correctedFiltered.image.getPixel(12, 10) != correctedFiltered.image.getPixel(0, 0));
             correctedFiltered.image.recycle();
-            yes(original.getPixel(0, 0) == 0xffffffff && original.getPixel(0, 5) == rawPaper);
+            yes(original.getPixel(0, 0) == rawPaper && original.getPixel(0, 5) == rawPaper && original.getPixel(0, 19) == rawPaper);
+            yes(original.getPixel(5, 10) == ink);
+            Bitmap originalTile = session.renderTile(new MagnifierTile(0, 20, 40, 0, 0), originalPage.detail, () -> true);
+            yes(originalTile.getPixel(0, 0) == rawPaper && originalTile.getPixel(0, 39) == rawPaper);
+            yes(originalTile.getPixel(10, 20) == ink);
+            original.recycle(); originalTile.recycle();
             Bitmap filtered = session.render(0, 10, 20, full, normal, enhanced, () -> true);
             int paper = filtered.getPixel(0, 5);
             yes(paper != rawPaper && filtered.getPixel(0, 0) == paper && filtered.getPixel(0, 19) == paper);

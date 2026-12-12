@@ -192,7 +192,7 @@ public final class CropDialog {
         ratioFields.setVisibility(automaticRatio.isChecked() ? View.GONE : View.VISIBLE);
         ratioWidth.setEnabled(!automaticRatio.isChecked()); ratioHeight.setEnabled(!automaticRatio.isChecked());
         try {
-            PageLayout.Settings value = read(); preview.crop = value.bounds(preview.detected, pageIndex);
+            PageLayout.Settings value = read(); preview.setCrop(value.bounds(preview.detected, pageIndex));
             preview.scanWidth = value.scanWidth;
             previewMirrored = PageLayout.mirrored(value.cropMode, value.mirrorEven, pageIndex);
             preview.ratio = sectionsEnabled || value.ratio == 0 ? defaultRatio : value.ratio; preview.invalidate(); error.setText(""); error.setVisibility(View.GONE);
@@ -215,7 +215,7 @@ public final class CropDialog {
     public void dismiss() { dialog.dismiss(); }
     public void setPreview(PdfSession.Preview value) {
         if (closed) { value.image.recycle(); return; }
-        preview.image = value.image; preview.detected = value.bounds;
+        preview.setImage(value);
         previewStatus = 1; update();
     }
     public void previewFailed() { if (!closed) { previewStatus = 2; updatePreviewLabel(); } }
@@ -224,10 +224,23 @@ public final class CropDialog {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         Bitmap image;
         PageLayout.Bounds detected = PageLayout.FULL, crop = PageLayout.FULL;
+        private Rect source;
+        private int paper = Color.WHITE;
         float ratio, scanWidth = 1f;
         boolean vertical;
         PreviewView(Context context) { super(context); setContentDescription(Language.text("裁边预览：左侧框内内容保留，右侧显示裁后单页")); }
-        void release() { if (image != null) { image.recycle(); image = null; } }
+        void setImage(PdfSession.Preview value) {
+            release(); image = value.image; detected = value.bounds; setCrop(crop);
+        }
+        void setCrop(PageLayout.Bounds value) {
+            crop = value;
+            if (image == null) return;
+            Rect region = PdfSession.previewCrop(image, value);
+            if (region.equals(source)) return;
+            source = region;
+            paper = PdfSectionPainter.sampleBackground(image, region);
+        }
+        void release() { if (image != null) { image.recycle(); image = null; } source = null; }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas); if (image == null || getWidth() < 4 || getHeight() < 4) return;
             float[] slots = PreviewLayout.slots(getWidth(), getHeight(), 8 * getResources().getDisplayMetrics().density, vertical);
@@ -246,13 +259,11 @@ public final class CropDialog {
             float[] leaf = PageLayout.leaf(afterWidth, afterHeight, true, ratio);
             float centerX = (slots[4] + slots[6]) / 2, centerY = (slots[5] + slots[7]) / 2;
             RectF target = new RectF(centerX - leaf[0] / 2, centerY - leaf[1] / 2, centerX + leaf[0] / 2, centerY + leaf[1] / 2);
-            paint.setColor(Color.WHITE); canvas.drawRect(target, paint);
-            Rect src = new Rect(Math.round(crop.left * image.getWidth()), Math.round(crop.top * image.getHeight()),
-                    Math.round(crop.right * image.getWidth()), Math.round(crop.bottom * image.getHeight()));
-            float fit = Math.min(target.width() / Math.max(1, src.width() * scanWidth), target.height() / Math.max(1, src.height()));
-            RectF result = new RectF(target.centerX() - src.width() * scanWidth * fit / 2, target.centerY() - src.height() * fit / 2,
-                    target.centerX() + src.width() * scanWidth * fit / 2, target.centerY() + src.height() * fit / 2);
-            canvas.drawBitmap(image, src, result, paint);
+            paint.setColor(paper); canvas.drawRect(target, paint);
+            float fit = Math.min(target.width() / (source.width() * scanWidth), target.height() / source.height());
+            RectF result = new RectF(target.centerX() - source.width() * scanWidth * fit / 2, target.centerY() - source.height() * fit / 2,
+                    target.centerX() + source.width() * scanWidth * fit / 2, target.centerY() + source.height() * fit / 2);
+            canvas.drawBitmap(image, source, result, paint);
         }
     }
 }

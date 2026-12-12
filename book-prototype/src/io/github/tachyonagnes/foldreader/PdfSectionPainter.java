@@ -3,6 +3,7 @@ package io.github.tachyonagnes.foldreader;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 
@@ -20,6 +21,20 @@ final class PdfSectionPainter {
             samples[index++] = bitmap.getPixel(px, py);
         }
         return PdfPageSections.pageColor(samples);
+    }
+    /** Color the space outside an already rendered crop, without touching its pixels. */
+    static int fillOuterMargins(Bitmap image, Rect content) {
+        int width = image.getWidth(), height = image.getHeight();
+        if (content.width() == width && content.height() == height) return Color.WHITE;
+        int paper = sampleBackground(image, content);
+        if (paper == Color.WHITE) return paper;
+        Canvas canvas = new Canvas(image);
+        Paint fill = new Paint(); fill.setColor(paper);
+        canvas.drawRect(new Rect(0, 0, width, content.top), fill);
+        canvas.drawRect(new Rect(0, content.bottom, width, height), fill);
+        canvas.drawRect(new Rect(0, content.top, content.left, content.bottom), fill);
+        canvas.drawRect(new Rect(content.right, content.top, width, content.bottom), fill);
+        return paper;
     }
     static PdfPageSections.Plan draw(Canvas canvas, Bitmap bitmap, Rect source, Rect destination, PdfPageSections.Settings settings, int background) {
         return draw(canvas, bitmap, source, destination, settings, background, 1f);

@@ -184,6 +184,14 @@ public final class PdfSession implements Closeable {
             } catch (RuntimeException | OutOfMemoryError error) { bitmap.recycle(); throw error; }
         }
     }
+    static Rect previewCrop(Bitmap image, PageLayout.Bounds crop) {
+        int width = image.getWidth(), height = image.getHeight();
+        int left = Math.min(width - 1, Math.round(crop.left * width));
+        int top = Math.min(height - 1, Math.round(crop.top * height));
+        int right = Math.max(left + 1, Math.round(crop.right * width));
+        int bottom = Math.max(top + 1, Math.round(crop.bottom * height));
+        return new Rect(left, top, right, bottom);
+    }
     public Bitmap render(int index, int width, int height, PageLayout.Settings settings, PdfPageSections.Settings sections, PdfImageFilter.Settings filter, BooleanSupplier active) {
         return renderPage(index, width, height, settings, sections, filter, active).image;
     }
@@ -225,7 +233,8 @@ public final class PdfSession implements Closeable {
                 // Clip to the selected region so manually excluded content cannot bleed into letterboxing.
                 Rect clip = new Rect((width - cropW) / 2, (height - cropH) / 2, (width - cropW) / 2 + cropW, (height - cropH) / 2 + cropH);
                 page.render(image, clip, transform, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-                detail = new PdfDetail(width, height, Color.WHITE, filter, Color.WHITE);
+                int paper = PdfSectionPainter.fillOuterMargins(image, clip);
+                detail = new PdfDetail(width, height, paper, filter, Color.WHITE);
                 detail.addPage(clip, scaleX, scale, fit[2], fit[3]);
             } else {
                 // One PDF render, then reposition its three raster slices without rerendering during a turn.

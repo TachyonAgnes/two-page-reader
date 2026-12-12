@@ -196,16 +196,13 @@ public final class PdfFilterDialog {
         Bitmap raw = value.image, image = null;
         try {
             PageLayout.Bounds crop = settings.bounds(value.bounds, pageIndex);
-            int left = Math.max(0, Math.min(raw.getWidth() - 1, Math.round(crop.left * raw.getWidth())));
-            int top = Math.max(0, Math.min(raw.getHeight() - 1, Math.round(crop.top * raw.getHeight())));
-            int right = Math.max(left + 1, Math.min(raw.getWidth(), Math.round(crop.right * raw.getWidth())));
-            int bottom = Math.max(top + 1, Math.min(raw.getHeight(), Math.round(crop.bottom * raw.getHeight())));
-            int width = right - left, height = bottom - top;
+            Rect source = PdfSession.previewCrop(raw, crop);
+            int width = source.width(), height = source.height();
             float correctedWidth = width * settings.scanWidth;
             float scale = Math.min(1f, 1200f / Math.max(correctedWidth, height));
             int outW = Math.max(1, Math.round(correctedWidth * scale)), outH = Math.max(1, Math.round(height * scale));
             image = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
-            new Canvas(image).drawBitmap(raw, new Rect(left, top, right, bottom), new Rect(0, 0, outW, outH), new Paint(Paint.FILTER_BITMAP_FLAG));
+            new Canvas(image).drawBitmap(raw, source, new Rect(0, 0, outW, outH), new Paint(Paint.FILTER_BITMAP_FLAG));
             int[] pixels = new int[outW * outH]; image.getPixels(pixels, 0, outW, 0, 0, outW, outH);
             PreparedPreview prepared = new PreparedPreview(image, pixels); image = null; return prepared;
         } finally { raw.recycle(); if (image != null) image.recycle(); }
