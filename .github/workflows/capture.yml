@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: tinted-crop
-            scenes: tinted-crop-check
+          - name: paper-padding
+            scenes: paper-padding-check
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

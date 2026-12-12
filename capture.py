@@ -1103,14 +1103,118 @@ def tinted_crop_check():
     print('PASS gray and warm paper crop, edge page numbers, uneven-paper fallback and original page mode',flush=True)
 
 
+
+def paper_padding_check():
+    from statistics import median
+    from struct import unpack_from
+    name='tinted-scan.pdf'
+    compact,expanded='780x1460','1240x1320'
+    gray,warm,white=(198,199,197),(224,209,173),(255,255,255)
+    adb('push',name,'/sdcard/Download/'+name)
+    adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+name)
+    evidence=[]
+
+    def check(label, samples):
+        raw=adb('exec-out','screencap')
+        width,height,format=unpack_from('<III',raw)
+        offset=len(raw)-width*height*4
+        if offset not in (12,16) or format not in (1,2):
+            raise AssertionError(f'Unexpected screenshot {width}x{height}, format={format}, header={offset}')
+        pixels=memoryview(raw)[offset:]
+        measured={}
+        for key,x,y,expected in samples:
+            if not (2<=x<width-2 and 2<=y<height-2):
+                raise AssertionError(f'Sample {key} is outside the screenshot')
+            points=[(row*width+col)*4 for row in range(y-2,y+3) for col in range(x-2,x+3)]
+            color=tuple(int(median(pixels[p+ch] for p in points)) for ch in range(3))
+            measured[key]=color
+            if expected is not None and max(abs(a-b) for a,b in zip(color,expected))>3:
+                snap(label)
+                raise AssertionError(f'{label} {key}: expected {expected}, saw {color} at {(x,y)}')
+        evidence.append(f'{label}: {measured}')
+        print(evidence[-1],flush=True)
+        snap(label)
+        return measured
+
+    def ready(pages):
+        await_book_pages(pages)
+        time.sleep(.75)
+
+    def show_crop():
+        show_pdf();tap('裁边与页面比例')
+        find('裁边及比例修正',True)
+
+    def preview_sample(label, amount):
+        l,t,r,b=bounds(find('裁边预览：',True))
+        x=l+(r-l)*74//100;y=t+(b-t)*11//100
+        check(label,[('preview top padding',x,y,amount)])
+
+    def magnifier_sample(label, amount):
+        open_lens()
+        l,t,r,b=bounds(find('浮动放大镜',True))
+        x,y=(l+r)//2,(t+b)//2
+        swipe(x,y,x,235,820)
+        time.sleep(1.6)
+        l,t,r,b=bounds(find('浮动放大镜',True))
+        if abs((t+b)/2-235)>20:
+            raise AssertionError(f'Floating lens did not move to the top band: {(l,t,r,b)}')
+        check(label,[('magnifier top padding',(l+r)//2,t+(b-t)//4,amount)])
+        tap('关闭放大镜')
+
+    fresh(compact)
+    system_import(name);tap('打开');ready('1')
+    check('paper-old-compact',[('top padding',360,100,white),('page',500,362,gray)])
+    show_crop();preview_sample('paper-old-preview',white);tap('取消');close_menu()
+    magnifier_sample('paper-old-magnifier',white)
+    menu()
+    cover=find('首页放在右侧',True)
+    if cover.get('checked')=='true':tap_node(cover)
+    close_menu()
+    adb('shell','wm','size',expanded);time.sleep(2);ready('1–2')
+    check('paper-old-spread',[('left padding',150,100,white),('right padding',800,100,white),
+                              ('left paper',500,362,gray),('right paper',1120,362,warm)])
+
+    adb('install','-r','reader.apk')
+    adb('shell','am','start','-S','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
+    stop_emulator_home();tap(name,True);ready('1–2')
+    check('paper-new-spread',[('left padding',150,100,gray),('right padding',800,100,warm),
+                              ('left paper',500,362,gray),('right paper',1120,362,warm)])
+    adb('shell','wm','size',compact);time.sleep(2);ready('1')
+    check('paper-new-compact',[('top padding',360,100,gray),('page',500,362,gray)])
+
+    def show_matched_paper():
+        show_crop();preview_sample('paper-new-preview',gray)
+        tap('保留原页');tap('应用');ready('1')
+        check('paper-new-original',[('original page padding',360,100,gray),('original page',500,362,gray)])
+        show_crop();tap('自动裁边');preview_sample('paper-new-auto-preview',gray)
+        tap('应用');ready('1')
+        magnifier_sample('paper-new-magnifier',gray)
+    if not record('tinted-crop',lambda:None,show_matched_paper):
+        raise AssertionError('Matched paper preview or lens check failed')
+    show_pdf();tap('扫描滤镜');tap('灰度增强');tap('应用');ready('1')
+    filtered=check('paper-new-filtered',[('filtered padding',360,100,None),('filtered paper',500,362,None)])
+    padding=filtered['filtered padding']
+    if max(padding)-min(padding)>1 or max(abs(a-b) for a,b in zip(padding,filtered['filtered paper']))>3:
+        raise AssertionError(f'Expected gray padding to match gray paper, got {filtered}')
+    (out/'paper-padding.txt').write_text('\n'.join(evidence)+'\n',encoding='utf-8')
+    print('PASS original paper in single and two-page layouts, crop preview, floating magnifier and grayscale padding',flush=True)
+
+
 def run():
-    apk = 'baseline.apk' if sys.argv[1:] in (['spread-lens-opening-check'], ['reflow-location-check'], ['tinted-crop-check']) else 'reader.apk'
+    apk = 'baseline.apk' if sys.argv[1:] in (['spread-lens-opening-check'], ['reflow-location-check'], ['tinted-crop-check'], ['paper-padding-check']) else 'reader.apk'
     print(adb('install','-r',apk).decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['paper-padding-check']:
+        try:paper_padding_check()
+        except BaseException:
+            (out/'paper-padding-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('paper-padding-failure')
+            raise
+        return
     if sys.argv[1:]==['tinted-crop-check']:
         try:tinted_crop_check()
         except BaseException:
