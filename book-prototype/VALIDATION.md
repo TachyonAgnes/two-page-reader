@@ -1,5 +1,13 @@
 # Validation record
 
+## v0.1.70 opening imported books (2026-12-12)
+
+On Android 15, v0.1.69 successfully imported an EPUB while the library was filtering for PDF and a different title. The current results were empty. After an in-place upgrade, imported the same EPUB with both filters enabled and opened it using the import result. Verified that selecting an unsupported file afterward removed the action for the preceding result. The harness stopped later while trying to relaunch the sample reader from that library screen. [Import comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48911182251)
+
+In a standalone 780 × 1460 emulator run, imported a folder with an EPUB, Markdown, TXT and an unsupported file while a title search was active. The result listed the three accepted documents. Selected the Markdown file and reached its reading view. [Compact folder check](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48912275767)
+
+Host checks passed for library import, language switching, reflow and the reader's page and gesture behavior.
+
 ## v0.1.69 reuse of page curl textures (2026-12-12)
 
 A host check of the actual texture upload code counted six document page uploads when populating the window for the first time, two on each adjacent spread, and zero when the same rasters were offered again. Changing the rasters or resetting the graphics context reuploaded all six pages. The previous implementation uploaded all six again on an adjacent spread.
