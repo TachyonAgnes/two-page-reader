@@ -5,8 +5,15 @@ activity=pkg+'/io.github.tachyonagnes.foldreader.MainActivity'
 def adb(*args,timeout=35):
     return subprocess.check_output(['adb',*map(str,args)],timeout=timeout,stderr=subprocess.STDOUT)
 def tree():
-    adb('shell','uiautomator','dump','/sdcard/window.xml',timeout=45)
-    return list(ET.fromstring(adb('exec-out','cat','/sdcard/window.xml')).iter('node'))
+    for attempt in range(5):
+        message=adb('shell','uiautomator','dump','/sdcard/window.xml',timeout=45)
+        try:
+            data=adb('exec-out','cat','/sdcard/window.xml')
+            return list(ET.fromstring(data).iter('node'))
+        except (ET.ParseError, subprocess.CalledProcessError):
+            if attempt==4:
+                raise AssertionError('UI hierarchy unavailable: '+message.decode(errors='replace'))
+            time.sleep(1.5)
 def label(n): return (n.get('text') or '').lstrip('\ufffc\u2002')
 def matching(nodes,value,partial=False):
     for attr in ('text','content-desc'):
