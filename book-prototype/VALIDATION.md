@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.69 reuse of page curl textures (2026-12-12)
+
+A host check of the actual texture upload code counted six document page uploads when populating the window for the first time, two on each adjacent spread, and zero when the same rasters were offered again. Changing the rasters or resetting the graphics context reuploaded all six pages. The previous implementation uploaded all six again on an adjacent spread.
+
+On an Android 15 emulator, upgraded from v0.1.68, turned forward and back, applied grayscale, resumed the reader from the background, changed between compact and expanded window sizes, reopened a saved bookmark and opened the magnifier. No curl fallback was logged. In the visible PDF region, the same spread before and after returning differed by 0.019 on average on an 8-bit channel scale. The grayscale image after resuming matched its pre-background capture in that region. [Emulator run](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48909674017)
+
 ## v0.1.68 reuse of prepared PDF pages (2026-12-12)
 
 The host test uses a six-page render window. Opening the first window renders six pages. Moving the window forward or backward by one spread renders two additional pages and reuses the four unchanged rasters. The test exercises reference ownership, canceled work and invalidation when render options or dimensions change.
