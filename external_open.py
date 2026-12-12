@@ -66,6 +66,10 @@ def pick_in_files(filename):
     launch_files()
     for _ in range(6):
         nodes = tree()
+        list_view = matching(nodes, 'List view')
+        if list_view is not None:
+            tap_node(list_view)
+            continue
         file = matching(nodes, filename, True)
         if file is not None:
             return file
