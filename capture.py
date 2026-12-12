@@ -1140,6 +1140,16 @@ def paper_padding_check():
         await_book_pages(pages)
         time.sleep(.75)
 
+    def open_library():
+        for attempt in range(4):
+            stop_emulator_home()
+            launched=adb('shell','am','start','-S','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
+            print('Library entry:',launched.decode(errors='replace').strip(),flush=True)
+            time.sleep(1.6)
+            if exists('添加'):
+                return
+        raise AssertionError('The emulator did not open the reader library')
+
     def show_crop():
         show_pdf();tap('裁边与页面比例')
         find('裁边及比例修正',True)
@@ -1161,8 +1171,8 @@ def paper_padding_check():
         check(label,[('magnifier top padding',(l+r)//2,t+(b-t)//4,amount)])
         tap('关闭放大镜')
 
-    fresh(compact)
-    system_import(name);tap('打开');ready('1')
+    adb('shell','wm','size',compact);adb('shell','pm','clear',pkg)
+    open_library();pick_file(name);tap('打开');ready('1')
     check('paper-old-compact',[('top padding',360,100,white),('page',500,362,gray)])
     show_crop();preview_sample('paper-old-preview',white);tap('取消');close_menu()
     magnifier_sample('paper-old-magnifier',white)
@@ -1175,8 +1185,7 @@ def paper_padding_check():
                               ('left paper',500,362,gray),('right paper',1120,362,warm)])
 
     adb('install','-r','reader.apk')
-    adb('shell','am','start','-S','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
-    stop_emulator_home();tap(name,True);ready('1–2')
+    open_library();tap(name,True);ready('1–2')
     check('paper-new-spread',[('left padding',150,100,gray),('right padding',800,100,warm),
                               ('left paper',500,362,gray),('right paper',1120,362,warm)])
     adb('shell','wm','size',compact);time.sleep(2);ready('1')
