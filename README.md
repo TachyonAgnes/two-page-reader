@@ -1,68 +1,66 @@
 # 双页阅读 / Two Page Reader
 
-<img src="book-prototype/demo/icon.png" width="84" alt="双页阅读 / Two Page Reader">
+<img align="right" src="book-prototype/demo/icon.png" width="76" alt="双页阅读">
 
-双页阅读是一款为折叠屏打造的离线 Android 阅读器。展开时，PDF 左右各显示一页，可以像纸书一样沿中缝翻页。合回外屏，从当前页继续。
+双页阅读是一款为折叠屏设计的 Android 离线阅读器。展开手机，两页 PDF 并排摊开。**你读到哪几行，就把哪几行放大。**
 
-裁边、校正扫描比例和调整滤镜，方便在小屏上读扫描 PDF。悬浮或固定放大区从文档直接重绘。可以划线、批注、跳回原文，并批量导出 Markdown。也支持 TXT、Markdown 和 EPUB 文字试读。
+An offline Android reader for foldables. Keep both pages in view and read the small print with one thumb.
 
-Two Page Reader is an offline Android reader for foldables. Turn PDF spreads like paper pages on the unfolded screen, then fold to resume on the cover screen.
+[下载 APK / Download APK](https://github.com/TachyonAgnes/two-page-reader/releases/download/v0.1.80-prototype/fold-reader-v0.1.80-prototype.apk) · [使用指南 / Guide](book-prototype/README.md) · [版本说明 / Release notes](https://github.com/TachyonAgnes/two-page-reader/releases/tag/v0.1.80-prototype)
 
-Crop scanned pages, correct scan proportions, apply filters, and magnify from the document itself. Highlight passages, add notes, jump back to the source, and export excerpts as Markdown. Also reads TXT and Markdown and offers an EPUB text preview.
+永久免费、开源。书和笔记都留在手机上。<br>
+Free forever and open source. Your books and notes stay on your device.
 
-**永久免费、开源 / Free forever and open source**
+## 读完左页，向右一拨 / One thumb, both pages
 
-[下载 APK / Download APK](https://github.com/TachyonAgnes/two-page-reader/releases/download/v0.1.80-prototype/fold-reader-v0.1.80-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/two-page-reader/releases/tag/v0.1.80-prototype) · [使用指南 / Guide](book-prototype/README.md)
+**按住右下角的圆形手柄，往下轻推。** 取景框从左页顶端一路往下走，框里的字放大显示在上方。想多看一会儿，松手就停。
 
-<img src="book-prototype/demo/fold-resume.gif" width="420" alt="展开双页后合回单页续读 / Resume on the same page after folding">
+读到左页最后一行，**向右拨一下再松手**，正好接上右页第一行。读完右页，再向右拨一次，就翻到下一组。
 
-界面默认使用中文。书库右上角可切换 **English / 中文**，阅读中也可在 **全局设置 → 阅读 → 语言** 切换。
+Gently push down on the round control at the bottom right. Release to pause. At the end of the left page, **nudge right and release** to start at the top of the right page. Nudge right again to turn the page.
 
-The app starts in Chinese. Switch **English / 中文** in the library or under **Global settings → Reading → Language**.
+<p align="center">
+  <img src="book-prototype/demo/reading-path.gif" width="544" alt="按住右下角的手柄往下推，读完左页后向右拨，从右页第一行继续。Hold down to read the left page, then nudge right to start the right page.">
+</p>
+
+打开双页 PDF，长按右上角的放大镜，选「顶部固定」或「底部固定」，就能这样读。如果取景框能往任意方向移动，轻点屏幕中央，打开「双页放大操控」。
+
+To try it, open a PDF spread, hold the magnifier at the top right and dock it above or below the book. If the frame moves freely, tap the center and turn on **Spread magnifier control**.
+
+## 合上手机，接着读右页 / Keep your place when you fold
+
+读到右页的《河对岸的灯》，把手机合起来。外屏上还是第 3 页。双页摊开时，阅读器会记住放大镜正在看的那一页。
+
+Pages 2 and 3 are open together. Move the magnifier to page 3 and fold the phone. The cover screen opens on page 3, right where the next part of the story begins.
+
+<p align="center">
+  <img src="book-prototype/demo/fold-right-page.gif" width="510" alt="放大右边的第 3 页，合回单页后继续看第 3 页。The cover screen keeps page 3 in view.">
+</p>
+
+## 双栏 PDF，只摘想要的那一栏 / Highlight one column at a time
+
+把取景框对准左栏，点笔形按钮，**从框内开始划**。这一笔划过了栏线，摘录里只留下左栏的两行字。读完还能把摘录和批注一起导出成 Markdown。
+
+Frame the left column, tap the pen and **start the stroke inside the frame**. Even when the drag crosses into the next column, only the text inside the frame is saved. Add a note now and export the passages and notes together as Markdown later.
+
+<p align="center">
+  <img src="book-prototype/demo/one-column.gif" width="504" alt="从左栏框内起笔，划过栏线，只保存框内的原文。A stroke that crosses the gutter saves only the framed column.">
+</p>
+
+PDF 选字需要 Android 15 或更新版本，以及文字层或 OCR 识别结果。<br>
+PDF selection requires Android 15 or later and a text or OCR layer.
 
 ## 功能与演示 | Features and demos
 
-书库里的「添加」可以打开翻书示例或导入本地书籍。也可以在 Android 文件管理器的「打开方式」中选择双页阅读。开始读书后，轻点屏幕中央打开阅读工具，右上角是放大镜。以下为 Android 15 模拟器实录，点击 GIF 可查看操作。
+扫描书白边太宽，可以裁一裁。字被拉扁了，可以单独调回原来的比例。放大时，阅读器会带着这些设置和滤镜，从原文档把这几行字重新画一遍。
 
-Use **Add** in the library to open the sample book or import a local file. You can also choose Two Page Reader from **Open with** in the Android file manager. Tap the center of the screen for reading tools. The magnifier is at the top right. Each GIF shows an interaction recorded on an Android 15 emulator.
+也可以读 TXT、Markdown 和 EPUB 正文。书库右上角可以切换中文和 English。
 
-| 功能 | Feature | 演示 / Demo |
-| --- | --- | --- |
-| 中英文切换 | Switch the UI between Chinese and English | [阅读设置 / Reader](book-prototype/demo/language.gif) · [书库 / Library](book-prototype/demo/shelf-language.gif) |
-| 添加和打开文件、格式筛选与收藏 | Import and open files, filter by format and mark favorites | [书库 / Library](book-prototype/demo/library.gif) · [直接打开 / Open after import](book-prototype/demo/import-open.gif) |
-| 通过系统「打开方式」打开书籍并续读 | Open and resume a book through Android’s Open with menu | [GIF](book-prototype/demo/external-open.gif) |
-| 选择并导入整个文件夹 | Import a folder through the system picker | [GIF](book-prototype/demo/folder-import.gif) |
-| 书名搜索、排序、阅读状态与移除 | Search titles, sort, set reading status and remove a book | [GIF](book-prototype/demo/library-actions.gif) |
-| 最近阅读、换书和恢复进度 | Recent books, switching books and resuming a reading position | [续读 / Resume](book-prototype/demo/text-and-progress.gif) · [换书 / Switch books](book-prototype/demo/switch-book.gif) · [折叠续读 / Fold and resume](book-prototype/demo/fold-resume.gif) |
-| 单页和双页的纸张翻动 | Paper-like page turns in both layouts | [双页 / Spread](book-prototype/demo/turn.gif) · [单页 / Single](book-prototype/demo/single-turn.gif) |
-| 单双页切换和首页位置 | Switch page layouts and choose the first-page side | [GIF](book-prototype/demo/layout.gif) |
-| 跟随系统或锁定横竖屏 | Follow system orientation or lock it | [GIF](book-prototype/demo/orientation.gif) |
-| 拖动进度条、看预览并返回原页 | Scrub with page previews and return to the starting page | [GIF](book-prototype/demo/scrub-return.gif) |
-| 按页码或百分比跳转 | Jump to a page number or percentage | [页码 / Page](book-prototype/demo/exact-jump.gif) · [百分比 / Percent](book-prototype/demo/jump.gif) |
-| 保存书签并回到原文 | Save and return to a bookmark | [PDF](book-prototype/demo/bookmarks.gif) · [文字书折叠续读 / Text across fold](book-prototype/demo/reflow-bookmark.gif) |
-| 音量键翻页和阅读亮度 | Use volume keys to turn pages and set reading brightness | [GIF](book-prototype/demo/comfort.gif) |
-| 翻页灵敏度、音效和震动频率 | Adjust turn sensitivity, sound and haptic frequency | [GIF](book-prototype/demo/reading-settings.gif) |
-| 拖动和调整悬浮放大镜 | Move and resize the floating magnifier | [GIF](book-prototype/demo/floating-lens.gif) |
-| 双指调整放大倍率 | Pinch to change the lens magnification | [GIF](book-prototype/demo/pinch-zoom.gif) |
-| 固定放大区的停靠、尺寸和跨页取景 | Dock, resize and drag the magnifier target across the spread | [GIF](book-prototype/demo/fixed-lens.gif) |
-| 长条屏横屏使用左侧放大区 | Dock the magnifier on the left of a wide landscape screen | [GIF](book-prototype/demo/side-dock.gif) |
-| 用圆形手柄移动取景、切换左右页和翻页 | Move the magnifier target, switch sides and turn pages with the controller | [GIF](book-prototype/demo/controller.gif) |
-| 为四种屏幕状态选择手柄模式，调整死区、速度、大小和位置 | Choose controls by screen state and tune controller movement, size and placement | [模式 / Modes](book-prototype/demo/controller-settings.gif) · [调节 / Tuning](book-prototype/demo/grip-tuning.gif) |
-| 原页、自动裁边、手动裁边与奇偶页镜像 | Original page, automatic crop, manual crop and mirrored margins | [手动裁边 / Manual](book-prototype/demo/crop.gif) · [裁边与纸色 / Crop and paper](book-prototype/demo/tinted-crop.gif) |
-| 自动计算或手动指定书页宽高比 | Fit to the screen or enter a custom page ratio | [GIF](book-prototype/demo/page-ratio.gif) |
-| 修正扫描内容的横向比例 | Correct scan proportions | [GIF](book-prototype/demo/scan-ratio.gif) |
-| 切分页眉页脚，分别调整留白 | Separate PDF headers and footers and tune the margins | [GIF](book-prototype/demo/header-footer.gif) |
-| 预览并调整彩色或灰度滤镜 | Preview and tune color or grayscale filters | [GIF](book-prototype/demo/scan-filter.gif) |
-| 保存全局彩色与灰度滤镜预设 | Set global color and grayscale filter presets | [GIF](book-prototype/demo/filter-presets.gif) |
-| 框选、划线、写批注并查找摘录 | Select text, highlight, add notes and search excerpts | [保存摘录 / Save an excerpt](book-prototype/demo/annotations.gif) · [双栏取景框 / Two-column frame](book-prototype/demo/column-scope.gif) · [定位原文 / Locate excerpt](book-prototype/demo/excerpt-return.gif) |
-| 筛选、编辑、复制和导出摘录 | Filter, edit, copy and export excerpts | [GIF](book-prototype/demo/excerpts-export.gif) |
-| 打开 TXT 并更改纸色 | Open TXT and change the paper color | [GIF](book-prototype/demo/text-and-progress.gif) |
-| Markdown 排版、字号、行距、字体和颜色 | Read Markdown and adjust text size, spacing, font and colors | [排版 / Typography](book-prototype/demo/markdown.gif) · [颜色 / Color](book-prototype/demo/text-and-progress.gif) |
-| EPUB 文字试读 | Preview EPUB text | [GIF](book-prototype/demo/epub.gif) |
+Crop wide margins or correct stretched lettering. The magnifier renders each passage from the document with your page adjustments and filters applied. You can also read TXT, Markdown and the text of EPUB books. Use the switch at the top right of the library to change languages.
 
-PDF 的页面调整与批注保存在应用内。放大区按当前设置从文档重新渲染。PDF 选字要求 Android 15 或以上以及文字层或 OCR 层。EPUB 提供文字试读。完整的 EPUB 排版、插图和 Markdown 链接交互仍待支持。应用按窗口比例推断屏幕状态。操作与兼容性详见使用指南。 [详细使用指南](book-prototype/README.md) · [验证记录](book-prototype/VALIDATION.md)
+[手柄 / Controller](book-prototype/demo/control.md) · [放大镜 / Magnifier](book-prototype/demo/magnifier.md) · [翻页与书签 / Navigation](book-prototype/demo/pages.md) · [PDF](book-prototype/demo/pdf.md) · [划线和摘录 / Notes](book-prototype/demo/notes.md) · [文字排版 / Typography](book-prototype/demo/text.md) · [书库 / Library](book-prototype/demo/library.md) · [阅读手感 / Preferences](book-prototype/demo/comfort.md)
 
-PDF adjustments and notes are stored in the app. The magnifier renders from the document with the current page settings. PDF text selection requires Android 15 or newer and a text or OCR layer. EPUB support is a text preview. Full EPUB styling and illustrations and interactive Markdown links are still pending. Screen profiles are estimated from the window dimensions. [Detailed guide](book-prototype/README.md) · [Validation notes](book-prototype/VALIDATION.md)
+<sub>录屏来自 Android 15 模拟器，折叠演示通过切换窗口尺寸录制。Recorded on an Android 15 emulator. The fold is simulated by resizing the reading window. [验证记录 / Test notes](book-prototype/VALIDATION.md)</sub>
 
 ## 源码与来源 / Source and credits
 
