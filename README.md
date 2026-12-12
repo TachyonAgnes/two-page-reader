@@ -1,16 +1,24 @@
-# 双页阅读 | Two-Page Reader
+# 双页阅读 / Two Page Reader
 
-<img src="book-prototype/demo/icon.png" width="84" alt="双页阅读 / Two-Page Reader">
+<img src="book-prototype/demo/icon.png" width="84" alt="双页阅读 / Two Page Reader">
 
-适合手机外屏和展开屏的本地 Android 阅读器。PDF 可以像纸书一样双页翻阅，也可以切到单页。支持 TXT、Markdown 和 EPUB 文字试读。
+双页阅读是一款为折叠屏打造的离线 Android 阅读器。展开时，PDF 左右各显示一页，可以像纸书一样沿中缝翻页。合回外屏，从当前页继续。
 
-A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
+裁边、校正扫描比例和调整滤镜，方便在小屏上读扫描 PDF。悬浮或固定放大区从文档直接重绘。可以划线、批注、跳回原文，并批量导出 Markdown。也支持 TXT、Markdown 和 EPUB 文字试读。
 
-[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.78-prototype/fold-reader-v0.1.78-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.78-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
+Two Page Reader is an offline Android reader for foldables. Turn PDF spreads like paper pages on the unfolded screen, then fold to resume on the cover screen.
 
-仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
+Crop scanned pages, correct scan proportions, apply filters, and magnify from the document itself. Highlight passages, add notes, jump back to the source, and export excerpts as Markdown. Also reads TXT and Markdown and offers an EPUB text preview.
 
-Sign in with a GitHub account that can access the private repository. The app starts in Chinese. Tap **English** in the library to switch, or **中文** to switch back. The same setting is available under **Global settings → Reading → 语言 / Language**.
+**永久免费、开源 / Free forever and open source**
+
+[下载 APK / Download APK](https://github.com/TachyonAgnes/two-page-reader/releases/download/v0.1.79-prototype/fold-reader-v0.1.79-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/two-page-reader/releases/tag/v0.1.79-prototype) · [使用指南 / Guide](book-prototype/README.md)
+
+<img src="book-prototype/demo/fold-resume.gif" width="420" alt="展开双页后合回单页续读 / Resume on the same page after folding">
+
+界面默认使用中文。书库右上角可切换 **English / 中文**，阅读中也可在 **全局设置 → 阅读 → 语言** 切换。
+
+The app starts in Chinese. Switch **English / 中文** in the library or under **Global settings → Reading → Language**.
 
 ## 功能与演示 | Features and demos
 
@@ -45,7 +53,7 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 | 切分页眉页脚，分别调整留白 | Separate PDF headers and footers and tune the margins | [GIF](book-prototype/demo/header-footer.gif) |
 | 预览并调整彩色或灰度滤镜 | Preview and tune color or grayscale filters | [GIF](book-prototype/demo/scan-filter.gif) |
 | 保存全局彩色与灰度滤镜预设 | Set global color and grayscale filter presets | [GIF](book-prototype/demo/filter-presets.gif) |
-| 框选、划线、写批注并查找摘录 | Select text, highlight, add notes and search excerpts | [保存摘录 / Save an excerpt](book-prototype/demo/annotations.gif) · [双栏取景框 / Two-column frame](book-prototype/demo/column-scope.gif) |
+| 框选、划线、写批注并查找摘录 | Select text, highlight, add notes and search excerpts | [保存摘录 / Save an excerpt](book-prototype/demo/annotations.gif) · [双栏取景框 / Two-column frame](book-prototype/demo/column-scope.gif) · [定位原文 / Locate excerpt](book-prototype/demo/excerpt-return.gif) |
 | 筛选、编辑、复制和导出摘录 | Filter, edit, copy and export excerpts | [GIF](book-prototype/demo/excerpts-export.gif) |
 | 打开 TXT 并更改纸色 | Open TXT and change the paper color | [GIF](book-prototype/demo/text-and-progress.gif) |
 | Markdown 排版、字号、行距、字体和颜色 | Read Markdown and adjust text size, spacing, font and colors | [排版 / Typography](book-prototype/demo/markdown.gif) · [颜色 / Color](book-prototype/demo/text-and-progress.gif) |
@@ -55,157 +63,18 @@ PDF 的页面调整与批注保存在应用内。放大区按当前设置从文�
 
 PDF adjustments and notes are stored in the app. The magnifier renders from the document with the current page settings. PDF text selection requires Android 15 or newer and a text or OCR layer. EPUB support is a text preview. Full EPUB styling and illustrations and interactive Markdown links are still pending. Screen profiles are estimated from the window dimensions. [Detailed guide](book-prototype/README.md) · [Validation notes](book-prototype/VALIDATION.md)
 
-## 源码与来源 | Source and credits
+## 源码与来源 / Source and credits
 
-双页阅读是从 MJ PDF v3.1.0 源码和历史发展出的独立 Android 应用，构建脚本位于 `book-prototype`。许可证、提交历史和上游来源见仓库说明。下方保留 MJ PDF 的原始介绍。 [来源与许可](FORK.md) · [构建方法](book-prototype/README.md#构建与测试windows-powershell)
+双页阅读的 Android 代码和构建脚本在 `book-prototype/`。仓库保留上游历史、版权声明和第三方许可。 [构建方法 / Build instructions](book-prototype/README.md#构建与测试windows-powershell) · [来源记录 / Source history](FORK.md)
 
-Two-Page Reader is a standalone Android app developed from the MJ PDF v3.1.0 source and history. Its build scripts are in `book-prototype`. The original MJ PDF project information follows below. [Source and license](FORK.md) · [Build instructions](book-prototype/README.md#构建与测试windows-powershell)
+The Android app and build scripts are in `book-prototype/`. The repository retains upstream history, copyright notices, and third-party licenses.
 
----
+| 项目 / Project | 用途 / Use | 许可 / License |
+| --- | --- | --- |
+| [MJ PDF v3.1.0](https://gitlab.com/mudlej_android/mj_pdf_reader/-/tree/V3.1.0) by Mudlej | 仓库的源码和提交历史起点 / Source and history this repository grew from | [GNU GPL v3](LICENSE) |
+| [android-PageFlip](https://github.com/eschao/android-PageFlip) by eschao | 改编翻页引擎与着色器，使其适配单双页和折叠屏布局 / Adapted page-turn engine and shaders for single pages, spreads, and foldable layouts | [Apache-2.0](book-prototype/third-party/pageflip/LICENSE) · [改动 / Changes](book-prototype/third-party/pageflip/UPSTREAM.md) |
+| [commonmark-java 0.24.0](https://github.com/commonmark/commonmark-java/tree/commonmark-parent-0.24.0) | Markdown 解析和扩展，使用原版依赖 / Unmodified Markdown parser and extensions | [BSD-2-Clause](book-prototype/third-party/commonmark/LICENSE.txt) |
 
-<div align="center">
+双页阅读新增的应用代码采用 GPL-3.0-or-later。MJ PDF 的完整介绍与作者致谢可在原始 README 查阅。 [MJ PDF 原始 README / Original README](https://github.com/TachyonAgnes/two-page-reader/blob/V3.1.0/README.md)
 
-<img src="assets/logo/logo.webp" width="110" alt="MJ PDF logo"/>
-
-**MJ PDF** is a fast, simple, powerful and totally private PDF reader made by [Mudlej](https://mudlej.com).
-
-[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-3.1.0-2ea44f.svg)](change_log.md)
-[![API](https://img.shields.io/badge/API-23%2B-brightgreen.svg)](https://developer.android.com/about/versions/marshmallow)
-[![IzzyOnDroid](https://img.shields.io/endpoint?url=https://apt.izzysoft.de/fdroid/api/v1/shield/com.gitlab.mudlej.MjPdfReader)](https://apt.izzysoft.de/fdroid/index/apk/com.gitlab.mudlej.MjPdfReader)
-
-</div>
-
-<div align="center">
-
-<a href="https://mudlej.com/projects/mj-pdf"><img src="assets/buttons/official_page.png" height="88" alt="The official MJ PDF page on mudlej.com"/></a>
-
-<br/>
-
-<a href="https://apt.izzysoft.de/fdroid/index/apk/com.gitlab.mudlej.MjPdfReader"><img src="assets/buttons/izzy.png" height="60" alt="Get it on IzzyOnDroid"/></a>
-<a href="https://mudlej.com/mj-pdf.apk"><img src="assets/buttons/direct_apk.png" height="60" alt="Direct APK download"/></a>
-<a href="https://gitlab.com/mudlej_android/mj_pdf_reader"><img src="assets/buttons/gitlab.png" height="60" alt="Source code on GitLab"/></a>
-<a href="https://github.com/mudlej/mj_pdf/"><img src="assets/buttons/github.png" height="60" alt="GitHub mirror"/></a>
-
-<sub>F-Droid main repo and Play Store are not available for now, see the <a href="https://mudlej.com/projects/mj-pdf#faq">FAQ</a>.</sub>
-
-</div>
-
-## Screenshots
-| Home | Library | Highlight & Select |
-|:-:|:-:|:-:|
-| <img src="assets/screenshots/home_recent.webp" alt="Home" width="250"/> | <img src="assets/screenshots/home_library.webp" alt="Library" width="250"/> | <img src="assets/screenshots/selection_highlight.webp" alt="Highlight and select text" width="250"/> |
-| **Dark Mode** | **Reader Menu** | **Share Quotes** |
-| <img src="assets/screenshots/reader_dark.webp" alt="Dark mode" width="250"/> | <img src="assets/screenshots/reader_menu.webp" alt="Reader menu" width="250"/> | <img src="assets/screenshots/quote_share.webp" alt="Share quotes as images" width="250"/> |
-
-More screenshots are in the [MJ PDF Gallery](http://mudlej.com/projects/mj-pdf/supplements/gallery/).
-
-## What's new in 3.1
-Version 3.1 is a correctness and stability release: a few new reading options, much safer saving and backups, and a long list of fixes.
-
-- Single Page Mode shows one full page per screen and turns pages like a book, with taps on the screen edges flipping the page.
-- Pick a page fit policy: fit pages by width, by height, or show the whole page.
-- One Reading Mode setting gathers continuous, horizontal, single page, and dual page.
-- Search happens without leaving the document, and results wrap around at both ends.
-- Files shared by other apps ask before a copy is kept, or always keep one, your choice.
-- Saving is far safer: every write is verified, failed saves keep a rescue copy, and saved files no longer grow.
-- Documents are identified more reliably, so two similar files never share reading history.
-- The theme toggle stays visible when the PDF theme follows the system, and lets you pick a theme on the spot.
-- Dozens of fixes across search, gestures, backups, rotation, and right to left reading.
-
-The full list is in the [changelog](change_log.md). Coming from 2.x? See what 3.0 added on the [v3.0 release page](http://mudlej.com/projects/mj-pdf/supplements/v3.0.0-release/).
-
-## MJ PDF Features
-
-**Library**
-- Home screen with three tabs: Recent, Library, and Folders.
-- Continue reading right where you left off, with a detailed reading history.
-- Reading statuses: to-read, reading, on-hold, completed, abandoned.
-- Cover grid or list view, with adjustable grid size and sorting.
-- The Folders tab is a real file manager with breadcrumbs and SD-card support.
-- Search every PDF on your device.
-- Reading progress and statuses survive file moves and renames.
-
-**Reader**
-- Fast, simple, and very lightweight.
-- Dark mode for the app and for the PDF itself.
-- True full screen with configurable buttons, reading progress, time, and page info.
-- Rotate, brightness bar, auto-scroll with adjustable speed, zoom lock, screenshots.
-- Dual page mode that pairs pages like an open book.
-- Single Page Mode and a page fit policy: by width, by height, or whole page.
-- Hide PDF margins to make the page fill your screen.
-- Right-to-left reading with automatic detection.
-- Open password-protected PDFs and online PDFs through links.
-- Share and print PDFs. Open multiple instances at the same time.
-- Mouse wheel and mouse button support, volume-key page turning.
-
-**Highlights, signatures, and forms**
-- Highlight text and save the highlights into the PDF file.
-- Attach notes to highlights, browse them in My Notes and My Highlights pages.
-- Edit highlights that already exist in the document.
-- Draw a handwritten signature once, reuse it anywhere, saved as sharp vector strokes.
-- Fill PDF forms.
-- Select text inline with copy, share, web-search, translate, and dictionary actions.
-- Share quotes as images, with the book's name and a choice of themes.
-
-**Search and navigation**
-- Very fast and powerful search with live streaming results.
-- Next and previous result navigation from inside the reader.
-- A page for the full Table of Contents, with search.
-- A page for all the links embedded in the PDF.
-- User bookmarks with custom names and chapter context.
-- Browser-like back and forward navigation history.
-
-**Text Mode**
-- Read any PDF like an e-book.
-- Text reflow, multiple fonts, themes, and adjustable line length.
-
-**Privacy**
-- Open source with total privacy.
-- No data collection, no ads, no tracking.
-- Incognito mode that saves nothing about what you read.
-- Shared files can be kept as private copies so they reopen reliably: always, or ask each time.
-
-## Permissions and privacy
-This app does not collect any data.
-The following permissions are required to provide specific features in the app:
-* *Internet*: For opening PDFs through links
-* *Storage / all-files access*: For scanning, opening, and managing the PDFs on your device
-
-Exodus privacy reports a tracker in MJ PDF. That is ACRA, the crash reporter, and it does **NOT** send anything unless you explicitly press SEND on the dialog that appears after a crash. Its configuration is [in the code](app/src/main/java/com/gitlab/mudlej/MjPdfReader/App.kt), and there is more detail in the [FAQ](https://mudlej.com/projects/mj-pdf#faq).
-
-## How to build
-```sh
-git clone https://gitlab.com/mudlej_android/mj_pdf_reader.git
-cd mj_pdf_reader
-./gradlew assembleDebug
-```
-
-That is enough for the app itself, since prebuilt native libraries are included.
-
-- To set up a build environment from a fresh Linux install, see [SETUP.md](SETUP.md).
-- To rebuild the native libraries (PDFium, FreeType, libpng, and the JNI bridge), use the scripts in [build_dependencies](build_dependencies/). Since 3.0.0, PDFium is built from source and optimized for speed instead of size, which fixed a years-old rendering slowdown.
-- After editing `mainJNILib.cpp`, go to `PdfiumAndroid/src/main/jni` and run `ndk-build`. Every future build will use the generated libs.
-
-The repository is three modules:
-
-| Module | Role |
-|---|---|
-| `app` | The MJ PDF application |
-| `AndroidPdfViewer` | MJ PDF's viewer library: rendering, gestures, text selection, highlights |
-| `PdfiumAndroid` | MJ PDF's bindings to the PDFium engine |
-
-## Contributing
-- **Bugs and requests**: open an issue on [GitLab](https://gitlab.com/mudlej_android/mj_pdf_reader/-/issues). If you do not have a GitLab account, use the [GitHub mirror](https://github.com/mudlej/mj_pdf/).
-- **Translations**: MJ PDF is available in 15 languages: Arabic, Chinese, Dutch, English, French, German, Hindi, Italian, Persian, Polish, Portuguese (Brazil), Russian, Spanish, Ukrainian and Turkish. To add or improve one, edit `app/src/main/res/values-<lang>/strings.xml` and open a merge request.
-
-## Authors and acknowledgment
-- MJ PDF is made by [Mudlej](https://mudlej.com). The full story is on the [official page](https://mudlej.com/projects/mj-pdf).
-- MJ PDF v1 and v2 were based on PDF Viewer Plus by Gokul Swaminathan ([@JavaCafe01](https://github.com/JavaCafe01)), who discontinued his app and recommended MJ PDF as its replacement. The app in v3.0.0 since been entirely rewritten.
-- [@barteksc](https://github.com/barteksc) wrote the original viewer and PDFium binding libraries that MJ PDF's PDF stack grew from.
-- Credits to [@Derekelkins](https://github.com/Derekelkins) for adding the ability to remember the last opened page to the original app.
-- Big thanks to [Bnyro](https://gitlab.com/Bnyro) (LibreTube's dev) for helping me with the colors and the migration to M3. (MJ PDF v2.1)
-- Community translators brought the app to 15 languages.
-
-## License
-MJ PDF uses the GPLv3 license. The original app (PDF Viewer Plus) was under the MIT license.
+New Two Page Reader application code uses GPL-3.0-or-later. [License](LICENSE)

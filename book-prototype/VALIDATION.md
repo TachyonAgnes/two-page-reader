@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.79 returning to an excerpt with the magnifier open (2026-12-12)
+
+On Android 15 at 1240 × 1320, saved an excerpt from the right-hand page 3 of the sample PDF. In v0.1.78, tapping that excerpt left the docked magnifier on page 2. In the new build, the source marker moved to page 3 and the magnified display showed the saved underline. A jump from pages 4–5 to the same excerpt matched the same marked area. Both runs used the same note after an in-place upgrade. [Emulator comparison](https://github.com/TachyonAgnes/two-page-reader/actions/runs/48932437198) · [Demonstration](demo/excerpt-return.gif)
+
+After switching to 780 × 1460, page 3 and its underline remained visible. The comparison counted 458 colored underline pixels inside the corrected marker and 2,296 in the magnified display. Host checks covered navigation, PDF and text excerpt geometry, gestures and magnifier rendering.
+
 ## v0.1.78 matching added PDF padding to the paper (2026-12-12)
 
 On an Android 15 emulator, compared v0.1.77 with an in-place upgrade on the same raster scan fixture. In the 780 × 1460 window, the older build filled the added space with RGB (255, 255, 255). The new build measured RGB (197, 198, 196) in the added area of the reading view, the crop preview and the floating magnifier, matching the sampled gray paper. Selecting Original page and Automatic crop both kept the padding matched to the page. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48929508273) · [Demonstration](demo/tinted-crop.gif)
