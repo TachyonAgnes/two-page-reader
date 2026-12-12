@@ -11,6 +11,7 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
@@ -112,6 +113,7 @@ public final class MainActivity extends Activity {
     private ReaderMagnifier magnifier;
     private AnnotationStore annotationStore;
     private AnnotationLayer annotationLayer;
+    private AnnotationStore.Mark pendingMagnifierExcerpt;
     private List<AnnotationStore.Mark> annotations = Collections.emptyList();
     private List<AnnotationStore.Mark> pendingExport;
     private String pendingExportTitle;
@@ -922,6 +924,7 @@ public final class MainActivity extends Activity {
                 safeLeft, safeTop, safeRight, safeBottom, bookCutoutTop, bookCutoutBottom);
     }
     private void closeMagnifier() {
+        pendingMagnifierExcerpt = null;
         if (magnifier == null) return;
         annotationLayer.setMarking(false);
         splitRenderPending = false;
@@ -1006,9 +1009,7 @@ public final class MainActivity extends Activity {
     }
     private void showAnnotations() {
         if (state == null) return;
-        new NotesListDialog(this, ui, documentName, new ArrayList<>(annotations), note -> {
-                    jumpToPage(note.page, note.textOffset()); setControlsVisible(false);
-                },
+        new NotesListDialog(this, ui, documentName, new ArrayList<>(annotations), this::openExcerpt,
                 note -> AnnotationDialogs.edit(this, ui, note.text, note.comment, true,
                         comment -> { annotationStore.comment(note.id, comment); refreshAnnotations(); },
                         () -> { annotationStore.delete(note.id); refreshAnnotations(); }, this::showAnnotations))
@@ -1017,6 +1018,22 @@ public final class MainActivity extends Activity {
                     if (magnifier == null) openMagnifier();
                     if (magnifier != null && !annotationLayer.marking()) toggleAnnotationMode();
                 } : null);
+    }
+    private void openExcerpt(AnnotationStore.Mark note) {
+        jumpToPage(note.page, note.textOffset()); setControlsVisible(false);
+        if (magnifier != null) {
+            pendingMagnifierExcerpt = note;
+            aimMagnifierAtExcerpt();
+        }
+    }
+    private void aimMagnifierAtExcerpt() {
+        AnnotationStore.Mark note = pendingMagnifierExcerpt;
+        if (note == null || magnifier == null || state == null || book.isBusy() || !book.isFrameReady()) return;
+        pendingMagnifierExcerpt = null;
+        int page = pageForLocation(note.page, note.textOffset());
+        if (state.focusedPage() != page) return;
+        RectF anchor = annotationLayer.excerptAnchor(note, page);
+        if (anchor != null) magnifier.aimAtExcerpt(page, anchor.centerX(), anchor.centerY());
     }
     private void exportAnnotations(List<AnnotationStore.Mark> chosen) {
         if (chosen.isEmpty()) return;
@@ -1378,6 +1395,7 @@ public final class MainActivity extends Activity {
         }
         updateControls();
         refreshMagnifier();
+        aimMagnifierAtExcerpt();
         updateJumpReturn(); armJumpExpiry();
     }
     private void waitForReadyFrame() {
@@ -1677,6 +1695,7 @@ public final class MainActivity extends Activity {
                 ReflowPages.pageForOffset(reflowOffsets, textOffset) : Math.max(0, Math.min(state.pageCount - 1, page));
     }
     private void navigateToPage(int target, int textOffset) {
+        pendingMagnifierExcerpt = null;
         book.interrupt();
         boolean changed = PageScrub.jump(state, target);
         if (textOffset >= 0 && documentFormat.reflowable() && reflowOffsets != null) {

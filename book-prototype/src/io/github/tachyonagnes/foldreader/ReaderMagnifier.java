@@ -307,12 +307,23 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     void aim(float x, float y) {
         if (closed) return;
         MagnifierTarget previous = source;
-        manuallyAimed = true;
-        turnDirection = 0; selectedSide = 0; atReadingEdge = false; geometry.aim(x, y); layoutLens();
+        manuallyAimed = true; selectedSide = 0;
+        positionAim(x, y);
         if (previous != null && source != null && (previous.left != source.left || previous.top != source.top)) {
             rememberMagnifiedPage();
             feedback.magnifierMoved(this, (float)Math.hypot(source.left - previous.left, source.top - previous.top) * activeZoom);
         }
+    }
+    void aimAtExcerpt(int page, float x, float y) {
+        if (closed || page < 0 || page != snapshot.left && page != snapshot.right) return;
+        splitControls.stopReading();
+        boolean pairedSpread = !snapshot.single && !freeTrackball();
+        selectedSide = pairedSpread ? (page == snapshot.right ? 1 : -1) : 0;
+        manuallyAimed = !pairedSpread;
+        positionAim(x, y);
+    }
+    private void positionAim(float x, float y) {
+        turnDirection = 0; atReadingEdge = false; geometry.aim(x, y); layoutLens();
     }
     /** Apply the turn to the matching snapshot, including its own rendered body bounds. */
     void pageTurned(int direction, int leftPage, int rightPage) {

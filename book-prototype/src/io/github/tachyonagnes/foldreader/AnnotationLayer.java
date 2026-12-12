@@ -47,6 +47,22 @@ final class AnnotationLayer extends View {
         float top = book.getTop() + (book.getHeight() - size[1]) / 2f;
         return new RectF(left, top, left + size[0], top + size[1]);
     }
+    /** Locate the first visible line through the same crop and section transforms as its underline. */
+    RectF excerptAnchor(AnnotationStore.Mark mark, int page) {
+        SpreadState s = state.get();
+        if (s == null || page < 0 || page != s.leftPage() && page != s.rightPage()) return null;
+        RectF leaf = leaf(!s.isSinglePage() && page == s.rightPage());
+        RectF viewport = new RectF(book.getLeft(), book.getTop(), book.getRight(), book.getBottom());
+        ReflowDetail text = reflowDetails.get(page);
+        PdfDetail detail = details.get(page);
+        if (mark.reflow && text != null) {
+            for (RectF rect : text.markRects(mark.ranges, leaf)) if (rect.intersect(viewport)) return rect;
+        } else if (!mark.reflow && mark.page == page && detail != null) {
+            for (RectF line : mark.lines) for (RectF rect : detail.leafRects(line, leaf))
+                if (rect.intersect(viewport)) return rect;
+        }
+        return leaf.intersect(viewport) ? leaf : null;
+    }
     private void drawPage(Canvas canvas, int page, RectF leaf) {
         PdfDetail detail = details.get(page); ReflowDetail text = reflowDetails.get(page);
         if (detail == null && text == null) return;
