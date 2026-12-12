@@ -677,6 +677,13 @@ def await_marker_side(right):
         time.sleep(.6)
     raise AssertionError(f'Expected magnifier on {"right" if right else "left"}, marker {(l,t,r,b)}')
 
+def aim_at_leaf(right):
+    l,t,r,b=bounds(find('固定放大区，显示书页',True))
+    x,y=(l+r)//2,(t+b)//2
+    distance=min(420,(r-l)//3)
+    swipe(x,y,x+(distance if right else -distance),y,700)
+    await_marker_side(right)
+
 def nudge_reading_ball(right):
     l,t,r,b=bounds(find('阅读圆柄',True))
     x,y=(l+r)//2,(t+b)//2
@@ -691,7 +698,7 @@ def fold_resume_check():
     adb('shell','pm','clear',pkg)
     open_demo_from_library('2')
     resize_for_reading(wide,'2–3')
-    fixed_reading_lens();await_marker_side(False)
+    fixed_reading_lens();aim_at_leaf(False)
     nudge_reading_ball(True);await_marker_side(True)
     snap('focus-old-right')
     resize_for_reading(narrow,'2')
@@ -701,7 +708,7 @@ def fold_resume_check():
     open_demo_from_library('2')
     def show_right_resume():
         resize_for_reading(wide,'2–3')
-        fixed_reading_lens();await_marker_side(False)
+        fixed_reading_lens();aim_at_leaf(False)
         nudge_reading_ball(True);await_marker_side(True)
         snap('focus-new-right')
         resize_for_reading(narrow,'3')
@@ -713,7 +720,7 @@ def fold_resume_check():
     time.sleep(1)
     open_demo_from_library('3')
     resize_for_reading(wide,'2–3')
-    fixed_reading_lens();await_marker_side(True)
+    fixed_reading_lens();aim_at_leaf(True)
     nudge_reading_ball(True)
     await_book_pages('4–5');await_marker_side(False)
     nudge_reading_ball(False)
@@ -721,7 +728,7 @@ def fold_resume_check():
     resize_for_reading(narrow,'3')
     print('CANDIDATE: backward turn with right-hand magnifier also folded to page 3',flush=True)
     resize_for_reading(wide,'2–3')
-    await_marker_side(True)
+    aim_at_leaf(True)
     nudge_reading_ball(False);await_marker_side(False)
     resize_for_reading(narrow,'2')
     snap('focus-new-left-folded')
