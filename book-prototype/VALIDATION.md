@@ -1,5 +1,15 @@
 # Validation record
 
+## v0.1.68 reuse of prepared PDF pages (2026-12-12)
+
+The host test uses a six-page render window. Opening the first window renders six pages. Moving the window forward or backward by one spread renders two additional pages and reuses the four unchanged rasters. The test exercises reference ownership, canceled work and invalidation when render options or dimensions change.
+
+Upgraded an existing installation on an Android 15 emulator. Verified that a bookmark saved before the upgrade remained available, then turned forward and backward, applied a grayscale filter, resized from the compact portrait window to the expanded window, used the bookmark and opened the magnifier. The APK retains the existing package ID and signing certificate. [Emulator run](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48907633066)
+
+## v0.1.67 bilingual interface and feature recordings (2026-12-12)
+
+Checked Chinese and English on Android 15 and recorded the reader and library controls with sample documents. The host language and reflow tests cover app strings and preservation of reading positions when language changes. The emulator recordings cover interface behavior. Sound and haptic intensity require a device to judge. [Feature index](../README.md#功能与演示--features-and-demos)
+
 ## v0.1.66 bookmarks, excerpts and grip modes (2026-11-24)
 
 Android 15 emulator, existing app data, update installed over the previous APK.

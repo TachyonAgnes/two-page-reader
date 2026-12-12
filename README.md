@@ -1,46 +1,65 @@
-# Find N5 Reader — 翻书原型
+# 双页阅读 | Two-Page Reader
 
-这是基于 MJ PDF `V3.1.0` 完整源码与提交历史的独立开发仓库。官方完整源码位于 GitLab，因此这里是导入仓库，不具有 GitHub 原生 fork 关系。为满足 GitHub 大文件限制，历史 ZIP 已迁入 Git LFS；原始历史备份、提交编号映射与许可见 [FORK.md](FORK.md)。
+<img src="book-prototype/demo/icon.png" width="84" alt="双页阅读 / Two-Page Reader">
 
-当前新增的 [Android 翻书原型](book-prototype/README.md) 支持本地 PDF、TXT、基础 Markdown 和 EPUB 文字试读，以及左右双页和围绕中缝翻动的纸张，例如 2–3 翻到 4–5。EPUB 插图、复杂样式及固定版式尚未支持。它可以独立安装，尚未接入 MJ PDF 完整阅读器。
+适合手机外屏和展开屏的本地 Android 阅读器。PDF 可以像纸书一样双页翻阅，也可以切到单页。支持 TXT、Markdown 和 EPUB 文字试读。
 
-下载 [v0.1.66 测试版 APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.66-prototype/fold-reader-v0.1.66-prototype.apk)，或查看[版本说明](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.66-prototype)。仓库为私有仓库，下载前请登录有权限的 GitHub 账号。
+A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
 
-回到书签时，轻点屏幕中央 →「书签」→ 在「已存书签」下点「回到第 N 页」。第一次使用可先在同一窗口保存当前页。[书签窗口](book-prototype/evidence/v0.1.66-bookmarks.png)
+[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.68-prototype/fold-reader-v0.1.68-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.68-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
 
-查找划线或批注，点阅读面板或放大镜横条上的「摘录」。绿色三横线可点按切换放大镜位置，拖动可调尺寸。「全局设置 → 控制手柄」按屏型与方向分别设置四种操控方案。[放大镜横条](book-prototype/evidence/v0.1.66-fixed-toolbar.png) · [手柄设置](book-prototype/evidence/v0.1.66-grip-matrix.png)
+仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
 
-v0.1.64 加入逐页书签、按百分比跳转、最近阅读切换及书库格式筛选。本书笔记可以搜索、只看有批注的划线、复制和分享摘录。全局阅读设置可调整音量键方向和阅读窗口亮度。[十项体验改进与参考来源](book-prototype/READER-QOL.md)。
+Sign in with a GitHub account that can access the private repository. The app starts in Chinese. Tap **English** in the library to switch, or **中文** to switch back. The same setting is available under **Global settings → Reading → 语言 / Language**.
 
-v0.1.63 可在全局设置中分别预设彩色和灰度增强的参数；新打开的 PDF 默认显示原图，选择增强模式时再使用对应预设。升级前已阅读且继承旧全局滤镜的书会保留原有显示效果。
+## 功能与演示 | Features and demos
 
-v0.1.62 支持从放大区或书页框选文字、划线并添加批注；阅读工具栏的笔记入口支持按书查看、定位及批量导出 Markdown。PDF 选字限定在放大区实际显示的范围，以减少双栏文字误选。PDF 选字需要 Android 15 及文档自带的文字或 OCR 层；纯图片扫描件需先 OCR。文字书在调整字号后会重新定位划线。笔记保存在本机，原文件不会被修改。
+书库里的「添加」可以打开翻书示例或导入本地书籍。开始读书后，轻点屏幕中央打开阅读工具，右上角是放大镜。以下为 Android 15 模拟器实录，点击 GIF 可查看操作。
 
-v0.1.61 的悬浮镜片可以部分越过屏幕边缘，让中心光标对准靠边的文字。单指拖动镜片，双指捏合调整放大倍数。固定放大区从书页上的虚线框取景，拖动分区时会同步更新取景。按住虚线框可以跨过双页中缝。
+Use **Add** in the library to open the sample book or import a local file. Tap the center of a page for reading tools. The magnifier is at the top right. Each GIF shows an interaction recorded on an Android 15 emulator.
 
-“全局 → 阅读 → 声音与触感”可以分别开启翻页音效和放大镜移动震动，两个开关默认关闭。
+| 功能 | Feature | 演示 / Demo |
+| --- | --- | --- |
+| 中英文切换 | Switch the UI between Chinese and English | [阅读设置 / Reader](book-prototype/demo/language.gif) |
+| 添加文件、格式筛选与收藏 | Import files, filter by format and mark favorites | [GIF](book-prototype/demo/library.gif) |
+| 选择并导入整个文件夹 | Import a folder through the system picker | [操作 / Instructions](book-prototype/README.md#书库) |
+| 书名搜索、排序、阅读状态与移除 | Search titles, sort, set reading status and remove a book | [GIF](book-prototype/demo/library-actions.gif) |
+| 最近阅读与恢复进度 | Recent books and resuming a reading position | [GIF](book-prototype/demo/text-and-progress.gif) |
+| 单页和双页的纸张翻动 | Paper-like page turns in both layouts | [双页 / Spread](book-prototype/demo/turn.gif) · [单页 / Single](book-prototype/demo/single-turn.gif) |
+| 单双页切换和首页位置 | Switch page layouts and choose the first-page side | [GIF](book-prototype/demo/layout.gif) |
+| 跟随系统或锁定横竖屏 | Follow system orientation or lock it | [GIF](book-prototype/demo/orientation.gif) |
+| 拖动进度条、看预览并返回原页 | Scrub with page previews and return to the starting page | [GIF](book-prototype/demo/scrub-return.gif) |
+| 按页码或百分比跳转 | Jump to a page number or percentage | [页码 / Page](book-prototype/demo/exact-jump.gif) · [百分比 / Percent](book-prototype/demo/jump.gif) |
+| 保存书签并回到该页 | Save and return to a bookmark | [GIF](book-prototype/demo/bookmarks.gif) |
+| 音量键翻页和阅读亮度 | Use volume keys to turn pages and set reading brightness | [GIF](book-prototype/demo/comfort.gif) |
+| 翻页灵敏度、音效和震动频率 | Adjust turn sensitivity, sound and haptic frequency | [GIF](book-prototype/demo/reading-settings.gif) |
+| 拖动和调整悬浮放大镜 | Move and resize the floating magnifier | [GIF](book-prototype/demo/floating-lens.gif) |
+| 双指调整放大倍率 | Pinch to change the lens magnification | [GIF](book-prototype/demo/pinch-zoom.gif) |
+| 顶部或底部固定放大区 | Dock and resize the magnifier at the top or bottom | [GIF](book-prototype/demo/fixed-lens.gif) |
+| 长条屏横屏使用左侧放大区 | Dock the magnifier on the left of a wide landscape screen | [GIF](book-prototype/demo/side-dock.gif) |
+| 用圆形手柄移动取景、切换左右页和翻页 | Move the magnifier target, switch sides and turn pages with the controller | [GIF](book-prototype/demo/controller.gif) |
+| 为四种屏幕状态选择手柄模式，调整死区、速度、大小和位置 | Choose controls by screen state and tune controller movement, size and placement | [模式 / Modes](book-prototype/demo/controller-settings.gif) |
+| 原页、自动裁边、手动裁边与奇偶页镜像 | Original page, automatic crop, manual crop and mirrored margins | [GIF](book-prototype/demo/crop.gif) |
+| 自动计算或手动指定书页宽高比 | Fit to the screen or enter a custom page ratio | [GIF](book-prototype/demo/page-ratio.gif) |
+| 修正扫描内容的横向比例 | Correct scan proportions | [GIF](book-prototype/demo/scan-ratio.gif) |
+| 切分页眉页脚，分别调整留白 | Separate PDF headers and footers and tune the margins | [GIF](book-prototype/demo/header-footer.gif) |
+| 预览并调整彩色或灰度滤镜 | Preview and tune color or grayscale filters | [GIF](book-prototype/demo/scan-filter.gif) |
+| 保存全局彩色与灰度滤镜预设 | Set global color and grayscale filter presets | [GIF](book-prototype/demo/filter-presets.gif) |
+| 框选、划线、写批注并查找摘录 | Select text, highlight, add notes and search excerpts | [GIF](book-prototype/demo/annotations.gif) |
+| 筛选、编辑、复制和导出摘录 | Filter, edit, copy and export excerpts | [GIF](book-prototype/demo/excerpts-export.gif) |
+| 打开 TXT 并更改纸色 | Open TXT and change the paper color | [GIF](book-prototype/demo/text-and-progress.gif) |
+| Markdown 排版、字号、行距、字体和颜色 | Read Markdown and adjust text size, spacing, font and colors | [排版 / Typography](book-prototype/demo/markdown.gif) · [颜色 / Color](book-prototype/demo/text-and-progress.gif) |
+| EPUB 文字试读 | Preview EPUB text | [GIF](book-prototype/demo/epub.gif) |
 
-普通长条屏或手机外屏横屏、使用双页和固定放大区时，放大区自动移到左侧，书页在右侧贴边排列。页面尺寸参考当前 PDF 的裁边后比例，取景框位于实际书页中。
+PDF 的页面调整与批注保存在应用内。放大区按当前设置从文档重新渲染。PDF 选字要求 Android 15 或以上以及文字层或 OCR 层。EPUB 提供文字试读。完整的 EPUB 排版、插图和 Markdown 链接交互仍待支持。应用按窗口比例推断屏幕状态。操作与兼容性详见使用指南。 [详细使用指南](book-prototype/README.md) · [验证记录](book-prototype/VALIDATION.md)
 
-阅读工具直接提供本书首页位置和 PDF 设置；详细设置均为全局设置，按阅读、控制手柄、PDF 文档和文字文档分类。裁边、页面比例和页眉页脚按书设置，扫描滤镜可分别设置全局参数预设。
+PDF adjustments and notes are stored in the app. The magnifier renders from the document with the current page settings. PDF text selection requires Android 15 or newer and a text or OCR layer. EPUB support is a text preview. Full EPUB styling and illustrations and interactive Markdown links are still pending. Screen profiles are estimated from the window dimensions. [Detailed guide](book-prototype/README.md) · [Validation notes](book-prototype/VALIDATION.md)
 
-长按右上角放大镜可选择悬浮、顶部固定或底部固定。固定放大区通常以 2 倍显示书页内容。双击圆形手柄，再把它拖到拇指顺手的位置。应用根据窗口形状识别单屏、展开屏和横竖方向，分别记住四种状态下的操控模式、手柄位置及手动设置的放大区高度。
+## 源码与来源 | Source and credits
 
-按住圆形手柄轻推，保持偏移就能持续移动，回中或松手即停。双页操控下，向内拨动后松手切换左右页，在左页向左或右页向右拨动后松手可直接翻页。自由操控下可向四个方向移动，并在放大显示区双指捏合调整倍率。分隔线上的绿色手柄可调高度，长条屏横屏时可调左侧放大区的宽度。旁边的关闭键可收起放大区。
+双页阅读是从 MJ PDF v3.1.0 源码和历史发展出的独立 Android 应用，构建脚本位于 `book-prototype`。许可证、提交历史和上游来源见仓库说明。下方保留 MJ PDF 的原始介绍。 [来源与许可](FORK.md) · [构建方法](book-prototype/README.md#构建与测试windows-powershell)
 
-“全局设置 → 控制手柄”提供死区、移动速度和大小调节，以及调整位置的入口。左右切换根据松手时的方向和死区判断，不依赖拨动速度；拨回死区再松手可取消切换。
-
-阅读工具栏的旋转图标可选择跟随系统、横屏或竖屏。在放大镜取景框内直接滑动可翻页，按住超过 0.1 秒后拖动可移动取景框。
-
-悬浮放大镜的底边手柄可调高度。拖右下角的圆角握柄可调整宽高；缩小越界镜片时，中心会留在屏幕内。双指调整的倍率范围为 1–4 倍，默认 2 倍，松手后记住。三种放大镜均按窗口像素从原文档重新绘制细节，PDF 沿用本页滤镜、纸色和裁边，文字文档沿用当前排版。
-
-双页操控下，前翻后取景框左上角对齐新左页正文开头，后翻则将右下角对齐新右页正文末尾。开启 PDF 页眉页脚分离后，自动定位使用正文边界，手指也可以把框拖到页眉或页脚查看。
-
-固定分区会优先压缩排版生成的留白。进度条拖动时显示目标页预览，连续跳转后可一键回到最早的起点。PDF 裁边与页眉页脚设置在宽屏下提供左侧纵向预览。
-
-当前仍为独立原型，尚未直接接入 MJ PDF 完整书库及其历史数据；新版仍需 Find N5 真机确认，详见 [验证记录](book-prototype/VALIDATION.md)。
-
-以下保留上游 MJ PDF 的介绍，其功能和下载链接属于上游产品。
+Two-Page Reader is a standalone Android app developed from the MJ PDF v3.1.0 source and history. Its build scripts are in `book-prototype`. The original MJ PDF project information follows below. [Source and license](FORK.md) · [Build instructions](book-prototype/README.md#构建与测试windows-powershell)
 
 ---
 
