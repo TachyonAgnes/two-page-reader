@@ -12,14 +12,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: navigation
-            scenes: language turn layout orientation jump bookmarks
-          - name: magnifier
-            scenes: floating-lens pinch-zoom fixed-lens controller controller-settings comfort
-          - name: pdf
-            scenes: crop scan-ratio header-footer scan-filter filter-presets
-          - name: library
-            scenes: annotations library markdown epub
+          - name: crop
+            scenes: crop page-ratio
+          - name: lens
+            scenes: pinch-zoom side-dock
+          - name: settings
+            scenes: single-turn exact-jump reading-settings
+          - name: documents
+            scenes: library-actions text-and-progress folder-import
+          - name: export
+            scenes: excerpts-export
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM

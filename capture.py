@@ -28,7 +28,31 @@ def tap_node(n):
 def tap(value,partial=False): tap_node(find(value,partial))
 def exists(value,partial=False): return matching(tree(),value,partial) is not None
 def swipe(x1,y1,x2,y2,ms=650): adb('shell','input','swipe',x1,y1,x2,y2,ms);time.sleep(.8)
-def center(): adb('shell','input','tap',620,562);time.sleep(.7)
+def screen_size():
+    return tuple(map(int,re.findall(r'(\d+)x(\d+)',adb('shell','wm','size').decode())[-1]))
+def center():
+    w,h=screen_size()
+    adb('shell','input','tap',w//2,h//2);time.sleep(.7)
+def reveal(value,partial=False,taller=True):
+    for _ in range(7):
+        nodes=tree(); target=matching(nodes,value,partial)
+        if target is not None and target.get('enabled')=='true': return target
+        scrolls=[n for n in nodes if n.get('scrollable')=='true' and n.get('class') in ('android.widget.ScrollView','android.widget.ListView')]
+        if not scrolls: break
+        l,t,r,b=bounds(scrolls[-1]); x=r-20
+        y0=t+(b-t)*4//5; y1=t+(b-t)//4
+        if not taller: y0,y1=y1,y0
+        swipe(x,y0,x,y1,420)
+    return find(value,partial)
+def bounds(node): return tuple(map(int,re.findall(r'-?\d+',node.get('bounds',''))))
+def tap_xy(x,y):
+    adb('shell','input','tap',x,y);time.sleep(.45)
+def toggle_field(value,pattern):
+    n=reveal(value,True)
+    l,t,r,b=bounds(n)
+    tap_xy(r-10,(t+b)//2)
+    find(pattern,True)
+
 def back(): adb('shell','input','keyevent','BACK');time.sleep(.6)
 def wait_ready():
     for _ in range(20):
@@ -40,6 +64,8 @@ def wait_ready():
     raise AssertionError('Reader did not finish loading')
 def fresh():
     adb('shell','am','force-stop',pkg)
+    adb('shell','wm','size','1240x1124')
+    adb('shell','wm','density','260')
     adb('shell','pm','clear',pkg)
     adb('shell','am','start','-n',activity,'--ez','open_demo','true')
     time.sleep(4);wait_ready()
@@ -67,7 +93,7 @@ def record(name,prepare,action):
     try:
         prepare()
         remote='/sdcard/'+name+'.mp4'
-        proc=subprocess.Popen(['adb','shell','screenrecord','--size','620x562','--bit-rate','1800000','--time-limit','120',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        proc=subprocess.Popen(['adb','shell','screenrecord','--size','620x562','--bit-rate','1800000','--time-limit','180',remote],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         time.sleep(1)
         action();time.sleep(1.2);ok=True
     except BaseException:
@@ -147,9 +173,34 @@ def comfort_scene():
     swipe(1020,900,1020,400,650)
     if exists('翻页音效'):tap('翻页音效')
 def crop_scene():
-    show_pdf();tap('裁边与页面比例');tap('手动裁边')
-    if exists('奇偶页左右裁边镜像'):tap('奇偶页左右裁边镜像')
-    seek(0,.65);tap('应用');time.sleep(1)
+    show_pdf()
+    for _ in range(3):
+        tap('裁边与页面比例')
+        if exists('手动裁边'):break
+    find('裁边与比例')
+    tap('保留原页')
+    tap('自动裁边')
+    tap('手动裁边')
+    tap('奇偶页左右裁边镜像');tap('奇偶页左右裁边镜像')
+    seek(0,.22)
+    tap('应用');wait_ready()
+def crop_ratio_scene():
+    show_pdf()
+    for _ in range(3):
+        tap('裁边与页面比例')
+        if exists('手动裁边'):break
+    n=reveal('跟随屏幕比例');tap_node(n)
+    n=reveal('自定义 · 宽')
+    for e in tree():
+        if e.get('class')=='android.widget.EditText' and e.get('content-desc')=='自定义 · 宽':
+            n=e
+            break
+    tap_node(n)
+    adb('shell','input','keyevent','KEYCODE_MOVE_END')
+    for _ in range(9): adb('shell','input','keyevent','KEYCODE_DEL')
+    adb('shell','input','text','0.7')
+    back()
+    tap('应用'); wait_ready()
 def scan_scene():
     show_pdf();tap('扫描内容比例修正');seek(0,.28);tap('应用');time.sleep(1)
 def header_scene():
@@ -171,7 +222,7 @@ def global_filters_scene():
 def pinch_scene():
     open_lens()
     adb('push','pinch.jar','/data/local/tmp/foldreader-pinch-tests.jar')
-    result=adb('shell','uiautomator','runtest','/system/framework/android.test.base.jar','/system/framework/android.test.runner.jar','foldreader-pinch-tests.jar','-c','io.github.tachyonagnes.foldreader.test.FloatingLensPinchDevice',timeout=120).decode(errors='replace')
+    result=adb('shell','uiautomator','runtest','/system/framework/android.test.base.jar','/system/framework/android.test.runner.jar','foldreader-pinch-tests.jar','-c','io.github.tachyonagnes.foldreader.test.ReaderPinchCapture',timeout=120).decode(errors='replace')
     print(result,flush=True)
     if 'OK (1 test)' not in result: raise AssertionError('Pinch test did not pass')
 def create_samples():
@@ -183,8 +234,12 @@ def create_samples():
         z.writestr('META-INF/container.xml','<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
         z.writestr('OEBPS/content.opf','<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">sample</dc:identifier><dc:title>Sample Book</dc:title><dc:language>en</dc:language></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>')
         z.writestr('OEBPS/chapter.xhtml','<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Sample Book</h1><p>A short chapter for trying the text reader.</p><p>Reading should feel quiet and comfortable.</p></body></html>')
-    for path in (p,q):
+    t=pathlib.Path('sample-text.txt')
+    t.write_text('The Two-Page Reader — sample notes\\n\\n'+'Read a little every day. Turn the next page to continue.\\n'*240,encoding='utf8')
+    adb("shell", "mkdir -p '/sdcard/Documents/Reader samples'")
+    for path in (p,q,t):
         adb('push',path,'/sdcard/Download/'+path.name)
+        adb('push',path,'/sdcard/Documents/Reader samples/'+path.name)
         adb('shell','am','broadcast','-a','android.intent.action.MEDIA_SCANNER_SCAN_FILE','-d','file:///sdcard/Download/'+path.name)
 def system_import(name):
     menu();tap('书库');tap('添加');tap('选择书籍文件');time.sleep(2)
@@ -206,6 +261,70 @@ def markdown_scene():
 def epub_scene():
     system_import('sample-book.epub');tap('sample-book.epub',True);time.sleep(2)
     swipe(1100,590,260,590,1000);time.sleep(1);menu();tap('全局设置');tap('文字文档')
+def exact_jump_scene():
+    menu();tap('跳页',True);tap('目标页码')
+    adb('shell','input','text','6');tap('前往')
+    find('第 6–7 页',True)
+def single_turn_scene():
+    menu();tap('双页阅读布局');close_menu();wait_ready()
+    swipe(1100,580,300,600,890);time.sleep(2)
+    find('第 3 页',True)
+def extra_comfort_scene():
+    menu();tap('全局设置')
+    tap_node(reveal('提高翻页灵敏度'));tap_node(reveal('翻页音效'))
+    tap_node(reveal('放大镜移动震动'))
+    tap_node(reveal('提高放大镜震动频率',True))
+def side_dock_scene():
+    adb('shell','wm','size','1540x820');adb('shell','wm','density','240');wait_ready()
+    menu()
+    if find('双页阅读布局').get('checked')=='false':tap('双页阅读布局')
+    close_menu();wait_ready()
+    fixed_lens()
+    handle=find('放大镜模式',True);l,t,r,b=bounds(handle);x=(l+r)//2;y=(t+b)//2
+    swipe(x,y,x+120,y,730)
+    find('固定放大区',True)
+def book_actions_scene():
+    system_import('sample-reading.md')
+    tap('书库');tap('搜索书名')
+    adb('shell','input','text','sample');back();tap('按最近')
+    tap_node(find('更多操作',True));tap('阅读状态');tap('想读')
+    tap('全部');tap('想读')
+    tap_node(find('更多操作',True));tap('从书库移除');tap('取消')
+def notes_export_scene():
+    annotation_scene()
+    tap('编辑');find('编辑笔记');tap('保存')
+    if not exists('本书摘录'):tap('查看本书摘录')
+    tap('只看有批注的划线')
+    tap('复制')
+    tap('导出已选',True)
+    for title in ('Save','SAVE','保存'):
+        if exists(title):tap(title);break
+    else:raise AssertionError('Save button not visible')
+    time.sleep(2)
+def extra_reader_scene():
+    system_import('sample-text.txt')
+    tap('sample-text.txt',True);time.sleep(3);wait_ready()
+    swipe(1090,570,260,570,1000);time.sleep(2);wait_ready()
+    menu();tap('书库');tap('最近');tap('sample-text.txt',True);wait_ready()
+    menu();tap('全局设置');tap('文字文档')
+    tap_node(reveal('暖纸'));tap_node(reveal('自定义纸色与字色'))
+    tap('取消')
+def folder_scene():
+    menu();tap('书库');tap('添加');tap('添加书籍文件夹')
+    time.sleep(2)
+    nodes=tree()
+    for desc in ('Show roots','Show navigation drawer'):
+        n=matching(nodes,desc,True)
+        if n is not None:tap_node(n);break
+    nodes=tree()
+    names=[label(n) for n in nodes]
+    for name in ('Pixel 2','sdk_gphone64_x86_64','Internal storage','内部存储设备'):
+        if name in names:
+            tap(name);break
+    if exists('Documents'):tap('Documents')
+    tap('Reader samples');tap('Use this folder',True)
+    tap('Allow',True)
+    find('Reader samples',True)
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','immersive_mode_confirmations','confirmed')
@@ -223,7 +342,12 @@ def run():
       ('crop',fresh,crop_scene),('scan-ratio',fresh,scan_scene),
       ('header-footer',fresh,header_scene),('scan-filter',fresh,filter_scene),
       ('filter-presets',fresh,global_filters_scene),('annotations',fresh,annotation_scene),
-      ('library',fresh,library_scene),('markdown',fresh,markdown_scene),('epub',fresh,epub_scene)]
+      ('library',fresh,library_scene),('markdown',fresh,markdown_scene),('epub',fresh,epub_scene),
+      ('page-ratio',fresh,crop_ratio_scene),('single-turn',fresh,single_turn_scene),
+      ('exact-jump',fresh,exact_jump_scene),('reading-settings',fresh,extra_comfort_scene),
+      ('side-dock',fresh,side_dock_scene),('library-actions',fresh,book_actions_scene),
+      ('excerpts-export',fresh,notes_export_scene),('text-and-progress',fresh,extra_reader_scene),
+      ('folder-import',fresh,folder_scene)]
     selected=set(sys.argv[1:])
     results={}
     for name,prepare,action in scenes:
