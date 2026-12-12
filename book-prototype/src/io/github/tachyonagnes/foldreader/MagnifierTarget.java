@@ -27,12 +27,16 @@ final class MagnifierTarget {
     float minimumZoom(float desired, float displayWidth, float displayHeight) {
         return Math.max(desired, Math.max(displayWidth / width, displayHeight / height));
     }
-    MagnifierTarget insideReadingArea(float x, float y, float w, float h, boolean sideBySide, boolean free) {
-        if (sideBySide && !free) {
-            float slot = w / 2f;
-            return inside(x + (centerX() >= x + slot ? slot : 0), y, slot, h);
-        }
-        return inside(x, y, w, h);
+    MagnifierTarget insideReadingArea(float x, float y, float w, float h, int spreadSide) {
+        if (spreadSide == 0) return inside(x, y, w, h);
+        float slot = w / 2f;
+        return inside(x + (spreadSide > 0 ? slot : 0), y, slot, h);
+    }
+    static int spreadSide(int leftPage, int rightPage, int preferred, float targetX, float spine) {
+        if (rightPage < 0) return -1;
+        if (leftPage < 0) return 1;
+        if (preferred != 0) return preferred;
+        return targetX < spine ? -1 : 1;
     }
     /** A finger can cross the spine and reach either end of the paper, including separated headers and footers. */
     MagnifierTarget insidePages(float x, float y, float w, float h, float leafW, float leafH, boolean single,
