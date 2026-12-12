@@ -20,11 +20,11 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 
 | 功能 | Feature | 演示 / Demo |
 | --- | --- | --- |
-| 中英文切换 | Switch the UI between Chinese and English | [阅读设置 / Reader](book-prototype/demo/language.gif) |
+| 中英文切换 | Switch the UI between Chinese and English | [阅读设置 / Reader](book-prototype/demo/language.gif) · [书库 / Library](book-prototype/demo/shelf-language.gif) |
 | 添加文件、格式筛选与收藏 | Import files, filter by format and mark favorites | [GIF](book-prototype/demo/library.gif) |
-| 选择并导入整个文件夹 | Import a folder through the system picker | [操作 / Instructions](book-prototype/README.md#书库) |
+| 选择并导入整个文件夹 | Import a folder through the system picker | [GIF](book-prototype/demo/folder-import.gif) |
 | 书名搜索、排序、阅读状态与移除 | Search titles, sort, set reading status and remove a book | [GIF](book-prototype/demo/library-actions.gif) |
-| 最近阅读与恢复进度 | Recent books and resuming a reading position | [GIF](book-prototype/demo/text-and-progress.gif) |
+| 最近阅读、换书和恢复进度 | Recent books, switching books and resuming a reading position | [续读 / Resume](book-prototype/demo/text-and-progress.gif) · [换书 / Switch books](book-prototype/demo/switch-book.gif) |
 | 单页和双页的纸张翻动 | Paper-like page turns in both layouts | [双页 / Spread](book-prototype/demo/turn.gif) · [单页 / Single](book-prototype/demo/single-turn.gif) |
 | 单双页切换和首页位置 | Switch page layouts and choose the first-page side | [GIF](book-prototype/demo/layout.gif) |
 | 跟随系统或锁定横竖屏 | Follow system orientation or lock it | [GIF](book-prototype/demo/orientation.gif) |
@@ -38,7 +38,7 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 | 顶部或底部固定放大区 | Dock and resize the magnifier at the top or bottom | [GIF](book-prototype/demo/fixed-lens.gif) |
 | 长条屏横屏使用左侧放大区 | Dock the magnifier on the left of a wide landscape screen | [GIF](book-prototype/demo/side-dock.gif) |
 | 用圆形手柄移动取景、切换左右页和翻页 | Move the magnifier target, switch sides and turn pages with the controller | [GIF](book-prototype/demo/controller.gif) |
-| 为四种屏幕状态选择手柄模式，调整死区、速度、大小和位置 | Choose controls by screen state and tune controller movement, size and placement | [模式 / Modes](book-prototype/demo/controller-settings.gif) |
+| 为四种屏幕状态选择手柄模式，调整死区、速度、大小和位置 | Choose controls by screen state and tune controller movement, size and placement | [模式 / Modes](book-prototype/demo/controller-settings.gif) · [调节 / Tuning](book-prototype/demo/grip-tuning.gif) |
 | 原页、自动裁边、手动裁边与奇偶页镜像 | Original page, automatic crop, manual crop and mirrored margins | [GIF](book-prototype/demo/crop.gif) |
 | 自动计算或手动指定书页宽高比 | Fit to the screen or enter a custom page ratio | [GIF](book-prototype/demo/page-ratio.gif) |
 | 修正扫描内容的横向比例 | Correct scan proportions | [GIF](book-prototype/demo/scan-ratio.gif) |
