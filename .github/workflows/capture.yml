@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: library
-            scenes: folder-import shelf-language
-          - name: reader
-            scenes: grip-tuning switch-book
+          - name: texture-upgrade
+            scenes: upgrade-smoke
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
