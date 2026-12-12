@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.75 opening the fixed magnifier on the current page (2026-12-12)
+
+On an Android 15 emulator at 1240 × 1320, opened the sample PDF on pages 2–3 and switched from the untouched floating magnifier to the bottom dock. In v0.1.74 the marker spanned x=310–930 across the spine at x=620. After upgrading in place, it opened on page 2 at x=0–620 from both the saved mode and the floating magnifier. Resizing kept the source on page 2. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48923334742) · [Demonstration](demo/fixed-lens.gif)
+
+Used the reading controller to move to page 3, reopened the magnifier, and switched to the top dock. Each action kept the source on the appropriate page. A held drag moved the marker across the spine. Reopening the magnifier on the 1540 × 820 window put the display on the left and kept the source on page 3. The compact-window regression also passed, including direct drag, controller movement and changing the dock. Host checks covered centered floating glass, a blank facing page, gestures, rendering, PDF filters and reflow.
+
 ## v0.1.74 keeping the fixed magnifier on the page (2026-12-12)
 
 On the Android 15 emulator, opened the sample PDF at page 2, expanded the window to 1240 × 1320, aimed the fixed magnifier at page 3, and narrowed it to 780 × 1460. In the previous version's compact capture, the green illustration occupied 381 of the display's 780 pixels on its widest row. With the fix, it occupied 762, and the marker stayed within the visible paper. [Previous version](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48919654300) · [Emulator check](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48922066337) · [Demonstration](demo/fold-resume.gif)

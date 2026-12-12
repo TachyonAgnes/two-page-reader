@@ -6,7 +6,7 @@
 
 A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
 
-[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.74-prototype/fold-reader-v0.1.74-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.74-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
+[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.75-prototype/fold-reader-v0.1.75-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.75-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
 
 仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
 
@@ -35,7 +35,7 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 | 翻页灵敏度、音效和震动频率 | Adjust turn sensitivity, sound and haptic frequency | [GIF](book-prototype/demo/reading-settings.gif) |
 | 拖动和调整悬浮放大镜 | Move and resize the floating magnifier | [GIF](book-prototype/demo/floating-lens.gif) |
 | 双指调整放大倍率 | Pinch to change the lens magnification | [GIF](book-prototype/demo/pinch-zoom.gif) |
-| 顶部或底部固定放大区 | Dock and resize the magnifier at the top or bottom | [GIF](book-prototype/demo/fixed-lens.gif) |
+| 固定放大区的停靠、尺寸和跨页取景 | Dock, resize and drag the magnifier target across the spread | [GIF](book-prototype/demo/fixed-lens.gif) |
 | 长条屏横屏使用左侧放大区 | Dock the magnifier on the left of a wide landscape screen | [GIF](book-prototype/demo/side-dock.gif) |
 | 用圆形手柄移动取景、切换左右页和翻页 | Move the magnifier target, switch sides and turn pages with the controller | [GIF](book-prototype/demo/controller.gif) |
 | 为四种屏幕状态选择手柄模式，调整死区、速度、大小和位置 | Choose controls by screen state and tune controller movement, size and placement | [模式 / Modes](book-prototype/demo/controller-settings.gif) · [调节 / Tuning](book-prototype/demo/grip-tuning.gif) |
