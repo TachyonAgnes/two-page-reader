@@ -1,6 +1,5 @@
 import time
 import traceback
-from pathlib import Path
 
 from capture import (activity, adb, await_book_pages, back, bounds, center, create_samples,
                      find, label, matching, out, pick_file, pkg, record, screen_size,
@@ -79,7 +78,29 @@ def pick_in_files(filename):
 
 
 def open_in_files(filename, file=None):
-    tap_node(file if file is not None else pick_in_files(filename))
+    if file is None:
+        file = pick_in_files(filename)
+    assert 'documentsui' in file.get('package', ''), f'Wrong file manager: {file.attrib}'
+    l, t, r, b = bounds(file)
+    x, y = (l+r)//2, (t+b)//2
+    swipe(x,y,x,y,900)
+    nodes = tree()
+    open_with = matching(nodes, 'Open with')
+    more = matching(nodes, 'More options')
+    opened_menu = open_with is None and more is not None
+    if opened_menu:
+        tap_node(more)
+        nodes = tree()
+        open_with = matching(nodes, 'Open with')
+    if open_with is not None:
+        snap('open-with-'+('pdf' if filename.endswith('.pdf') else 'epub'))
+        tap_node(open_with)
+    else:
+        if opened_menu:
+            back()
+        back()
+        tap_node(await_item(filename, True))
+
     for _ in range(12):
         nodes = tree()
         if matching(nodes, filename+'，第 ', True) is not None:
@@ -133,7 +154,8 @@ def run():
     print('Baseline has no external PDF handler. Saving page 2 using the in-app picker.', flush=True)
     show_shelf()
     pick_file(DISPLAY_PDF)
-    tap(DISPLAY_PDF)
+    snap('baseline-import-result')
+    tap_node(await_item('打开', attempts=5))
     assert_book(DISPLAY_PDF, '1')
     first_turn()
     assert_book(DISPLAY_PDF, '2')
@@ -188,10 +210,10 @@ def run():
     find(DISPLAY_EPUB+'，第 ', True)
     snap('epub-reopen-from-shelf')
     assert digest_before == adb('shell', 'sha256sum', '/sdcard/Download/'+DISPLAY_PDF), 'Source PDF changed'
-    result = ('PASS all supported VIEW MIME types; unrelated types and file: URLs excluded.\\n'
-              'PASS Android Files opened the PDF at page 2 after upgrading, then page 3 after force stop. No duplicates.\\n'
-              'PASS Android Files opened an EPUB in the expanded window. The shelf reopened it after force stop.\\n'
-              'PASS source PDF digest remained unchanged.\\n')
+    result = ('PASS all supported VIEW MIME types; unrelated types and file: URLs excluded.\n'
+              'PASS Android Files opened the PDF at page 2 after upgrading, then page 3 after force stop. No duplicates.\n'
+              'PASS Android Files opened an EPUB in the expanded window. The shelf reopened it after force stop.\n'
+              'PASS source PDF digest remained unchanged.\n')
     (out/'external-open-check.txt').write_text(result, encoding='utf8')
     print(result, flush=True)
 
