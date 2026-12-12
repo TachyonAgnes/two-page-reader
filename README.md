@@ -6,7 +6,7 @@
 
 A local Android reader for phone and unfolded screens. Read PDFs as a two-page spread or one page at a time. Also opens TXT, Markdown and EPUB text previews.
 
-[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.72-prototype/fold-reader-v0.1.72-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.72-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
+[下载测试版 APK / Download APK](https://github.com/TachyonAgnes/find-n5-reader/releases/download/v0.1.73-prototype/fold-reader-v0.1.73-prototype.apk) · [版本说明 / Release notes](https://github.com/TachyonAgnes/find-n5-reader/releases/tag/v0.1.73-prototype) · [详细使用指南 / Detailed guide](book-prototype/README.md)
 
 仓库目前为私有，下载时请登录有权限的 GitHub 账号。界面默认使用中文。书库右上角点 **English** 切到英文，点 **中文** 切回来。阅读中也可在 **全局设置 → 阅读 → 语言 / Language** 切换。
 
@@ -24,7 +24,7 @@ Use **Add** in the library to open the sample book or import a local file. Tap t
 | 添加和打开文件、格式筛选与收藏 | Import and open files, filter by format and mark favorites | [书库 / Library](book-prototype/demo/library.gif) · [直接打开 / Open after import](book-prototype/demo/import-open.gif) |
 | 选择并导入整个文件夹 | Import a folder through the system picker | [GIF](book-prototype/demo/folder-import.gif) |
 | 书名搜索、排序、阅读状态与移除 | Search titles, sort, set reading status and remove a book | [GIF](book-prototype/demo/library-actions.gif) |
-| 最近阅读、换书和恢复进度 | Recent books, switching books and resuming a reading position | [续读 / Resume](book-prototype/demo/text-and-progress.gif) · [换书 / Switch books](book-prototype/demo/switch-book.gif) |
+| 最近阅读、换书和恢复进度 | Recent books, switching books and resuming a reading position | [续读 / Resume](book-prototype/demo/text-and-progress.gif) · [换书 / Switch books](book-prototype/demo/switch-book.gif) · [折叠续读 / Fold and resume](book-prototype/demo/fold-resume.gif) |
 | 单页和双页的纸张翻动 | Paper-like page turns in both layouts | [双页 / Spread](book-prototype/demo/turn.gif) · [单页 / Single](book-prototype/demo/single-turn.gif) |
 | 单双页切换和首页位置 | Switch page layouts and choose the first-page side | [GIF](book-prototype/demo/layout.gif) |
 | 跟随系统或锁定横竖屏 | Follow system orientation or lock it | [GIF](book-prototype/demo/orientation.gif) |

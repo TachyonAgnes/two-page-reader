@@ -1,5 +1,13 @@
 # Validation record
 
+## v0.1.73 resuming the magnified page across viewport changes (2026-12-12)
+
+An Android 15 emulator switched between 780 × 1460 and 1240 × 1320 windows. On the sample PDF, opened page 2, expanded to pages 2–3 and used the reading control to aim the fixed magnifier at page 3. After narrowing the window, v0.1.72 displayed page 2. After an in-place upgrade, repeating the sequence displayed page 3.
+
+Reopened the sample and verified page 3 was restored. Expanded again, turned to pages 4–5 and back, and verified that the magnifier's automatic right-side target resumed on page 3. Selecting the left side before narrowing resumed on page 2. The recorded compact view also shows a separate issue where the fixed magnifier samples side padding after the viewport changes. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48919654300) · [Demonstration](demo/fold-resume.gif)
+
+Host checks covered focus changes within the visible spread, blank-page rejection, the turn in progress, subsequent single-page selection, and the reader gesture, magnifier and reflow suites.
+
 ## v0.1.72 word spacing in PDF excerpts (2026-12-12)
 
 On the same Android 15 emulator and two-column fixture, the saved excerpt changed from `RIGHTRIGHTR` to `RIGHT RIGHT R` for the same stroke. The left column could still be selected independently. The book screenshots had the same 674 new underline pixels at the same positions in both builds. [Emulator check](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48917583676) · [Updated demonstration](demo/column-scope.gif)
