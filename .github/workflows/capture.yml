@@ -12,12 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: profiles
-            scenes: readme.py profiles
-          - name: extra
-            scenes: readme.py extra
-          - name: notes
-            scenes: readme.py notes
+          - name: paper
+            scenes: readme.py paper
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
