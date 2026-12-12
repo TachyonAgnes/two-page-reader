@@ -4,6 +4,7 @@ package io.github.tachyonagnes.foldreader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Imports selected documents, making app-owned copies only when access cannot be persisted. */
@@ -21,7 +22,15 @@ public final class LibraryImport {
     }
     public static final class Result {
         public final int added, failed, copied;
-        Result(int added, int failed, int copied) { this.added = added; this.failed = failed; this.copied = copied; }
+        public final List<String> uris;
+        Result(List<LibraryStore.Import> imports, int failed, int copied) {
+            List<String> accepted = new ArrayList<>(imports.size());
+            for (LibraryStore.Import item : imports) accepted.add(item.uri);
+            this.uris = Collections.unmodifiableList(accepted);
+            this.added = accepted.size();
+            this.failed = failed;
+            this.copied = copied;
+        }
     }
     public static Result files(List<Selection> selections, Source source, LibraryFiles owned, LibraryStore catalog) {
         List<LibraryStore.Import> imports = new ArrayList<>(); int failed = 0, copied = 0;
@@ -43,6 +52,6 @@ public final class LibraryImport {
             } catch (IOException | RuntimeException | OutOfMemoryError error) { failed++; }
         }
         for (String replaced : catalog.addAll(imports)) owned.remove(replaced);
-        return new Result(imports.size(), failed, copied);
+        return new Result(imports, failed, copied);
     }
 }

@@ -135,6 +135,9 @@ final class Language {
         translations.put("书库还是空的。\n点击右上角添加书籍文件或文件夹。", "Your library is empty.\nTap Add to choose files or folders.");
         translations.put("该文件夹无法保留访问权限，请尝试选择文件。", "Access to this folder could not be retained. Try selecting files.");
         translations.put("正在添加文件…", "Adding files…");
+        translations.put("打开", "Open");
+        translations.put("查看书籍", "View books");
+        translations.put("本次添加", "Books added");
         translations.put("本地书籍", "Local books");
         translations.put("已添加 ", "Added ");
         translations.put(" 本未能添加（格式不支持或无法读取）", " books could not be added (unsupported or unreadable)");

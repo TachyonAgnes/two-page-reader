@@ -78,12 +78,14 @@ public final class LibraryActivity extends Activity {
     private LibraryFiles files;
     private EditText search;
     private TextView empty, count, importStatus;
+    private LinearLayout importRow;
+    private Button importAction;
     private Button filterButton, formatButton, sortButton, folderBack;
     private DocumentFormat formatFilter;
     private ReaderUi.Choices tabs;
     private ListView list;
     private BookAdapter adapter;
-    private int tab;
+    private int tab, importRequest;
     private boolean byName, screenEnglish;
     private LibraryCatalog.Filter filter = LibraryCatalog.Filter.ALL;
     private String folderKey, folderTitle;
@@ -136,7 +138,16 @@ public final class LibraryActivity extends Activity {
         folderBack = ui.button(Language.text("返回文件夹"), false); folderBack.setOnClickListener(view -> { folderKey = null; folderTitle = null; refresh(); }); tools.addView(folderBack);
         count = ui.text("", 13, false); count.setGravity(Gravity.END | Gravity.CENTER_VERTICAL); tools.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
         count.setSingleLine(true); count.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        importStatus = ui.text("", 13, false); importStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); importStatus.setVisibility(View.GONE); root.addView(importStatus);
+        importRow = row();
+        importStatus = ui.text("", 13, false);
+        importStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        importRow.addView(importStatus, new LinearLayout.LayoutParams(0, -2, 1));
+        importAction = ui.button("", false);
+        LinearLayout.LayoutParams importActionParams = new LinearLayout.LayoutParams(-2, -2);
+        importActionParams.leftMargin = dp(8);
+        importRow.addView(importAction, importActionParams);
+        importRow.setVisibility(View.GONE);
+        root.addView(importRow);
         FrameLayout listArea = new FrameLayout(this); root.addView(listArea, new LinearLayout.LayoutParams(-1, 0, 1));
         list = new ListView(this); list.setDivider(null); list.setVerticalScrollBarEnabled(true); list.setClipToPadding(false); list.setPadding(0, dp(4), 0, dp(8));
         adapter = new BookAdapter(); list.setAdapter(adapter); listArea.addView(list, new FrameLayout.LayoutParams(-1, -1));
@@ -277,9 +288,16 @@ public final class LibraryActivity extends Activity {
         catch (SecurityException | IllegalArgumentException unavailable) { return false; }
     }
     private static final class Selected { final Uri uri; final boolean persisted; Selected(Uri uri, boolean persisted) { this.uri = uri; this.persisted = persisted; } }
+    private int beginImport(String message) {
+        importStatus.setText(message);
+        importAction.setVisibility(View.GONE);
+        importAction.setOnClickListener(null);
+        importRow.setVisibility(View.VISIBLE);
+        return ++importRequest;
+    }
     private void importFiles(List<Selected> chosen) {
         filter = LibraryCatalog.Filter.ALL; filterButton.setText(Language.text("全部")); tabs.select(1);
-        importStatus.setText(Language.text("正在添加文件…")); importStatus.setVisibility(View.VISIBLE);
+        int request = beginImport(Language.text("正在添加文件…"));
         WeakReference<LibraryActivity> view = new WeakReference<>(this); Context context = getApplicationContext(); LibraryStore catalog = store; LibraryFiles owned = files;
         IMPORTS.execute(() -> {
             List<LibraryImport.Selection> selections = new ArrayList<>();
@@ -289,12 +307,12 @@ public final class LibraryActivity extends Activity {
                 @Override public String mime(String uri) { try { return context.getContentResolver().getType(Uri.parse(uri)); } catch (RuntimeException ignored) { return ""; } }
                 @Override public InputStream open(String uri) throws IOException { return context.getContentResolver().openInputStream(Uri.parse(uri)); }
             }, owned, catalog);
-            postResult(view, Language.text("已添加 ") + result.added + Language.text(" 本") + (result.failed > 0 ? "，" + result.failed + Language.text(" 本未能添加（格式不支持或无法读取）") : "") + (result.copied > 0 ? Language.text("；部分文件已保存在应用中") : ""));
+            postResult(view, request, Language.text("已添加 ") + result.added + Language.text(" 本") + (result.failed > 0 ? "，" + result.failed + Language.text(" 本未能添加（格式不支持或无法读取）") : "") + (result.copied > 0 ? Language.text("；部分文件已保存在应用中") : ""), result.uris);
         });
     }
     private void importFolder(Uri tree) {
         folderKey = null; folderTitle = null; tabs.select(2); refresh();
-        importStatus.setText(Language.text("正在扫描所选文件夹…")); importStatus.setVisibility(View.VISIBLE);
+        int request = beginImport(Language.text("正在扫描所选文件夹…"));
         WeakReference<LibraryActivity> view = new WeakReference<>(this); Context context = getApplicationContext(); LibraryStore catalog = store;
         IMPORTS.execute(() -> {
             try {
@@ -303,16 +321,46 @@ public final class LibraryActivity extends Activity {
                 String label = displayName(context, root, Language.text("所选文件夹"));
                 LibraryScan.Result result = LibraryScan.walk(tree.toString(), rootId, label, folder -> children(context, tree, folder));
                 catalog.addAll(result.books);
-                postResult(view, Language.text("已添加 ") + result.books.size() + Language.text(" 本") + (result.failures > 0 ? Language.text("；部分文件夹无法读取") : ""));
-            } catch (RuntimeException error) { postResult(view, Language.text("文件夹暂时无法读取，请重新选择。")); }
+                List<String> imported = new ArrayList<>(result.books.size());
+                for (LibraryStore.Import item : result.books) imported.add(item.uri);
+                postResult(view, request, Language.text("已添加 ") + imported.size() + Language.text(" 本") + (result.failures > 0 ? Language.text("；部分文件夹无法读取") : ""), imported);
+            } catch (RuntimeException error) {
+                postResult(view, request, Language.text("文件夹暂时无法读取，请重新选择。"), Collections.emptyList());
+            }
         });
     }
-    private static void postResult(WeakReference<LibraryActivity> reference, String message) {
+    private static void postResult(WeakReference<LibraryActivity> reference, int request, String message, List<String> imported) {
         LibraryActivity activity = reference.get(); if (activity == null) return;
         activity.runOnUiThread(() -> {
-            if (activity.isFinishing() || activity.isDestroyed()) return;
-            activity.importStatus.setText(message); activity.importStatus.setVisibility(View.VISIBLE); activity.refresh();
+            if (activity.isFinishing() || activity.isDestroyed() || activity.importRequest != request) return;
+            activity.importStatus.setText(message);
+            if (!imported.isEmpty()) {
+                activity.importAction.setText(Language.text(imported.size() == 1 ? "打开" : "查看书籍"));
+                activity.importAction.setVisibility(View.VISIBLE);
+                activity.importAction.setOnClickListener(view -> activity.showImportedBooks(imported));
+            }
+            activity.refresh();
         });
+    }
+    private void showImportedBooks(List<String> imported) {
+        List<LibraryStore.Book> books = new ArrayList<>(imported.size());
+        for (String uri : imported) {
+            LibraryStore.Book book = store.find(uri);
+            if (book != null) books.add(book);
+        }
+        if (books.isEmpty()) {
+            importAction.setVisibility(View.GONE);
+        } else if (books.size() == 1) {
+            open(books.get(0).uri, false);
+        } else {
+            String[] titles = new String[books.size()];
+            for (int i = 0; i < books.size(); i++) titles[i] = books.get(i).title;
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle(Language.text("本次添加"))
+                    .setItems(titles, (window, which) -> open(books.get(which).uri, false))
+                    .setNegativeButton(Language.text("取消"), null).create();
+            dialog.setOnShowListener(window -> ui.styleDialog(dialog, 460));
+            dialog.show();
+        }
     }
     private static String displayName(Context context, Uri uri, String fallback) {
         try (Cursor cursor = context.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {

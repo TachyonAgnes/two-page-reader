@@ -333,6 +333,7 @@ public final class LibraryTests {
             LibraryImport.Result importedResult = LibraryImport.files(Arrays.asList(new LibraryImport.Selection("permanent", true),
                     new LibraryImport.Selection("temporary", false), new LibraryImport.Selection("bad", false)), input, owned, imported);
             yes(importedResult.added == 2 && importedResult.failed == 1 && importedResult.copied == 1);
+            yes(importedResult.uris.equals(Arrays.asList("permanent", "temporary")));
             yes(imported.find("permanent").copyName == null);
             String copyName = imported.find("temporary").copyName; java.io.File copy = owned.resolve(copyName);
             yes(copy != null && copyName.endsWith(".bin") && Arrays.equals(java.nio.file.Files.readAllBytes(copy.toPath()), new byte[] {7, 8, 9}));
@@ -360,6 +361,7 @@ public final class LibraryTests {
             };
             LibraryImport.Result detected = LibraryImport.files(Collections.singletonList(new LibraryImport.Selection("unknown-epub", true)), unknownEpub, owned, imported);
             yes(detected.added == 1 && imported.format("unknown-epub") == DocumentFormat.EPUB && sniffCloseCount[0] == 1);
+            yes(detected.uris.equals(Collections.singletonList("unknown-epub")));
             new java.io.File(importRoot, "library-files").delete();
         } finally { importRoot.delete(); }
         System.out.println("PASS " + checks + " library persistence, migration, filtering and concurrent import checks");
