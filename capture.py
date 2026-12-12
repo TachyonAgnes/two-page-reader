@@ -634,6 +634,100 @@ def column_check():
     (out/'column-check.txt').write_text('PASS saved word spacing, frame clipping, and direct book selection',encoding='utf-8')
     print('PASS scoped column annotation',flush=True)
 
+def await_book_pages(pages):
+    label=f'第 {pages} 页。双击'
+    for _ in range(8):
+        nodes=tree()
+        loading=any('正在准备书页' in node.get('text','') or '正在打开书籍' in node.get('text','') for node in nodes)
+        if not loading and matching(nodes,label,True):
+            return
+        time.sleep(.7)
+    find(label,True)
+    wait_ready()
+
+def open_demo_from_library(pages):
+    adb('shell','am','start','-S','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-n',activity)
+    stop_emulator_home()
+    for _ in range(5):
+        if exists('添加'):break
+        stop_emulator_home()
+        time.sleep(.7)
+    tap('添加');tap('打开翻书示例')
+    await_book_pages(pages)
+
+def resize_for_reading(size,pages):
+    adb('shell','wm','size',size)
+    time.sleep(1.4)
+    await_book_pages(pages)
+
+def fixed_reading_lens():
+    if not exists('固定放大区',True):
+        tap('拖出放大镜',True)
+        if not exists('固定放大区',True):
+            tap('放大镜模式',True);tap('底部固定')
+        wait_ready()
+    find('固定放大区',True)
+
+def await_marker_side(right):
+    width=screen_size()[0]
+    for _ in range(5):
+        l,t,r,b=bounds(find('放大区域，按住',True))
+        if abs((l+r)/2-width/2)>20 and ((l+r)/2>width/2)==right:
+            return
+        time.sleep(.6)
+    raise AssertionError(f'Expected magnifier on {"right" if right else "left"}, marker {(l,t,r,b)}')
+
+def nudge_reading_ball(right):
+    l,t,r,b=bounds(find('阅读圆柄',True))
+    x,y=(l+r)//2,(t+b)//2
+    end=max(4,min(screen_size()[0]-4,x+(95 if right else -95)))
+    if abs(end-x)<24:
+        raise AssertionError('Grip too close to the edge for this test')
+    swipe(x,y,end,y,500)
+
+def fold_resume_check():
+    narrow,wide='780x1460','1240x1320'
+    adb('shell','wm','size',narrow)
+    adb('shell','pm','clear',pkg)
+    open_demo_from_library('2')
+    resize_for_reading(wide,'2–3')
+    fixed_reading_lens();await_marker_side(False)
+    nudge_reading_ball(True);await_marker_side(True)
+    snap('focus-old-right')
+    resize_for_reading(narrow,'2')
+    snap('focus-old-folded')
+    print('BASELINE: right magnified leaf folded to page 2',flush=True)
+    adb('install','-r','candidate.apk')
+    open_demo_from_library('2')
+    def show_right_resume():
+        resize_for_reading(wide,'2–3')
+        fixed_reading_lens();await_marker_side(False)
+        nudge_reading_ball(True);await_marker_side(True)
+        snap('focus-new-right')
+        resize_for_reading(narrow,'3')
+        snap('focus-new-folded')
+    if not record('fold-resume',lambda:None,show_right_resume):
+        raise AssertionError('Fold-resume comparison failed or recording was interrupted')
+    print('CANDIDATE: right magnified leaf folded to page 3',flush=True)
+    adb('shell','input','keyevent','HOME')
+    time.sleep(1)
+    open_demo_from_library('3')
+    resize_for_reading(wide,'2–3')
+    fixed_reading_lens();await_marker_side(True)
+    nudge_reading_ball(True)
+    await_book_pages('4–5');await_marker_side(False)
+    nudge_reading_ball(False)
+    await_book_pages('2–3');await_marker_side(True)
+    resize_for_reading(narrow,'3')
+    print('CANDIDATE: backward turn with right-hand magnifier also folded to page 3',flush=True)
+    resize_for_reading(wide,'2–3')
+    await_marker_side(True)
+    nudge_reading_ball(False);await_marker_side(False)
+    resize_for_reading(narrow,'2')
+    snap('focus-new-left-folded')
+    (out/'fold-resume.txt').write_text('PASS old right-to-page-2 regression, upgrade and right-to-page-3, persisted reopening, backward turn focus, and left-to-page-2',encoding='utf-8')
+    print('PASS folding and reopening the focused page',flush=True)
+
 def run():
     print(adb('install','-r','reader.apk').decode(),flush=True)
     adb('shell','settings','put','secure','anr_show_background','0')
@@ -641,6 +735,13 @@ def run():
     adb('shell','settings','put','system','font_scale','1.0')
     adb('shell','settings','put','system','show_touches','1')
     adb('shell','wm','size','1240x1124');adb('shell','wm','density','260')
+    if sys.argv[1:]==['fold-resume-check']:
+        try:fold_resume_check()
+        except BaseException:
+            (out/'fold-resume-failure.txt').write_text(traceback.format_exc(),encoding='utf-8')
+            snap('fold-resume-failure')
+            raise
+        return
     if sys.argv[1:]==['column-check']:
         try:column_check()
         except BaseException:

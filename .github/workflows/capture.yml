@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: excerpt-spacing
-            scenes: column-check
+          - name: fold-resume
+            scenes: fold-resume-check
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
