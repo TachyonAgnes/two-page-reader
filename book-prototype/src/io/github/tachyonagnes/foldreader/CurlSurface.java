@@ -19,6 +19,7 @@ import android.util.Log;
 import android.view.TextureView;
 import com.eschao.android.widget.pageflip.Page;
 import com.eschao.android.widget.pageflip.PageFlip;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -159,6 +160,7 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
         private final Map<Integer, Integer> textures = new HashMap<>();
         private final int[] surfaceSize = new int[2];
         private SharedResource<Map<Integer, Bitmap>> uploadedImages;
+        private Map<Integer, Bitmap> uploadedPages = Collections.emptyMap();
         private int blankTexture, bookWidth, bookHeight, projectionWidth, projectionHeight;
         private boolean singlePage;
 
@@ -245,7 +247,8 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
                 if (blankTexture != 0) GLES20.glDeleteTextures(1, new int[] {blankTexture}, 0);
                 if (curl != null) curl.release();
             }
-            textures.clear(); blankTexture = 0; uploadedImages = null; curl = null; bookWidth = bookHeight = projectionWidth = projectionHeight = 0;
+            textures.clear(); uploadedPages = Collections.emptyMap(); uploadedImages = null;
+            blankTexture = 0; curl = null; bookWidth = bookHeight = projectionWidth = projectionHeight = 0;
             if (display != EGL14.EGL_NO_DISPLAY) {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
                 if (window != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, window);
@@ -277,14 +280,24 @@ final class CurlSurface extends TextureView implements TextureView.SurfaceTextur
         private void uploadImages(SharedResource<Map<Integer, Bitmap>> batch) {
             Trace.beginSection("FoldReader.upload"); readyImages = null;
             try {
-                for (int id : textures.values()) GLES20.glDeleteTextures(1, new int[] {id}, 0);
-                textures.clear();
+                Map<Integer, Bitmap> pages = batch.value();
+                // Previous bitmaps may have been recycled. Only compare their identity.
+                textures.entrySet().removeIf(texture -> {
+                    int page = texture.getKey();
+                    if (pages.get(page) == uploadedPages.get(page)) return false;
+                    GLES20.glDeleteTextures(1, new int[] {texture.getValue()}, 0);
+                    return true;
+                });
                 if (blankTexture == 0) {
                     Bitmap blank = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888); blank.eraseColor(Color.WHITE);
                     try { blankTexture = upload(blank); } finally { blank.recycle(); }
                 }
-                for (Map.Entry<Integer, Bitmap> image : batch.value().entrySet()) textures.put(image.getKey(), upload(image.getValue()));
-                checkGl("texture upload"); uploadedImages = batch;
+                for (Map.Entry<Integer, Bitmap> page : pages.entrySet()) {
+                    textures.computeIfAbsent(page.getKey(), unused -> upload(page.getValue()));
+                }
+                checkGl("texture upload");
+                uploadedPages = pages;
+                uploadedImages = batch;
             } finally { Trace.endSection(); }
         }
         private int upload(Bitmap image) {
