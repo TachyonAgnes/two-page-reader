@@ -565,7 +565,26 @@ def cross_marker(marker):
 def column_check():
     two_column_sample()
     fresh()
-    system_import('two-columns.pdf')
+    menu();tap('书库');tap('添加');tap('选择书籍文件')
+    time.sleep(2)
+    for _ in range(8):
+        nodes=tree()
+        drawer=matching(nodes,'Open from')
+        sample=matching(nodes,'two-columns.pdf',True)
+        folder=matching(nodes,'Download')
+        if drawer is not None:
+            volume=next((n for label in ('sdk_gphone64_x86_64','Pixel 2','Internal storage') if (n:=matching(nodes,label)) is not None),None)
+            if volume is None: raise AssertionError('Internal storage is missing from the system picker')
+            tap_node(volume)
+        elif sample is not None:
+            tap_node(sample)
+            break
+        elif folder is not None:
+            tap_node(folder)
+        else:
+            tap_node(find('Show roots'))
+    else: raise AssertionError('Could not open the test PDF in the system picker')
+    time.sleep(2)
     tap('two-columns.pdf',True);wait_ready()
     baseline=paired_single_selection()
     tap('标记文字');time.sleep(2)
