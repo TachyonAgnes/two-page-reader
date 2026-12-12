@@ -1227,39 +1227,83 @@ def excerpt_target_check():
                 return
         raise AssertionError('Reader library did not become ready')
 
-    def amber_pixels(points):
-        raw=adb('exec-out','screencap')
+    def read_frame(raw):
         width,height,format=unpack_from('<III',raw)
         start=len(raw)-width*height*4
         if format not in (1,2) or start not in (12,16):
             raise AssertionError(f'Unexpected screenshot format {width}x{height}, {format}, {start}')
+        return width,height,[raw[start+y*width*4:start+(y+1)*width*4] for y in range(height)]
+
+    def amber_pixels(frame, points):
+        width,height,rows=frame
         counts={}
         for key,(left,top,right,bottom) in points.items():
             left=max(0,left);top=max(0,top);right=min(width,right);bottom=min(height,bottom)
-            counts[key]=sum(raw[start+(y*width+left)*4:start+(y*width+right)*4].count(amber) for y in range(top,bottom))
+            counts[key]=sum(rows[y][left*4:right*4].count(amber) for y in range(top,bottom))
         return counts
+
+    def divider(frame):
+        width,height,rows=frame
+        seam=bytes((174,182,175))
+        at=[y for y,row in enumerate(rows) if row[400:403]==row[(width-90)*4:(width-90)*4+3]==seam]
+        if width!=1240 or height!=1320 or not at:
+            raise AssertionError(f'Bottom fixed magnifier divider unavailable on {width}x{height}')
+        return at[0],at[-1]+1
+
+    def measure(frame, right):
+        width,height,rows=frame
+        book_bottom,display_top=divider(frame)
+        accent=bytes((51,94,73))
+        def edge(xs):
+            hits={x:[y for y in range(book_bottom-7) if rows[y][x*4:x*4+3]==accent] for x in xs}
+            x=max(hits,key=lambda i:len(hits[i]))
+            ys=hits[x]
+            if len(ys)<20 or ys[-1]-ys[0]<65:
+                raise AssertionError(f'Marker side missing near x={x}: y={ys}')
+            return x,ys[0],ys[-1]
+        half=width//2
+        x0,x1=(half,width) if right else (0,half)
+        outside=range(width-14,width-1) if right else range(1,14)
+        inside=range(half+1,half+14) if right else range(half-14,half-1)
+        ox,ot,ob=edge(outside)
+        ix,it,ib=edge(inside)
+        # The book's page numbers can add a few pixels near the inner edge.
+        marker=(min(ox,ix),ot,max(ox,ix),ob)
+        if abs(it-ot)>5 or ib<ob-5:
+            raise AssertionError(f'Marker corners disagree: outer={(ox,ot,ob)}, inner={(ix,it,ib)}')
+        counts=amber_pixels(frame,{'right page':(half,0,width,book_bottom),
+              'marker':(x0,max(0,ot-5),x1,ob+6),
+              'magnified excerpt':(0,display_top,width,height)})
+        return marker,display_top,counts
 
     def verify(label, right, excerpt_in_lens):
         for attempt in range(6):
-            nodes=tree()
-            marker_node=matching(nodes,'放大区域，按住',True)
-            display_node=matching(nodes,'固定放大区，显示书页',True)
-            if not marker_node or not display_node:
-                time.sleep(.5);continue
-            marker=bounds(marker_node);display=bounds(display_node)
-            ml,mt,mr,mb=marker
-            counts=amber_pixels({'right page':(620,0,1240,display[1]),'marker':marker,'magnified excerpt':display})
-            side_ok=ml>=618 if right else mr<=622
-            if side_ok and counts['right page']>=20 and (counts['marker']>=20 and counts['magnified excerpt']>=50 if excerpt_in_lens else counts['magnified excerpt']<5):
-                evidence.append(f'{label}: marker={marker} display={display} amber={counts}')
+            try:
+                marker,display_top,counts=measure(read_frame(adb('exec-out','screencap')),right)
+                if counts['right page']<20:
+                    raise AssertionError(f'The right page has no underline: {counts}')
+                if excerpt_in_lens:
+                    if counts['marker']<20 or counts['magnified excerpt']<50:
+                        raise AssertionError(f'The excerpt did not reach the source marker and display: {counts}')
+                elif counts['magnified excerpt']>=5:
+                    raise AssertionError(f'Unexpected excerpt in old view position: {counts}')
+                evidence.append(f'{label}: marker={marker} display_y={display_top} amber={counts}')
                 print(evidence[-1],flush=True)
                 snap(label)
-                return
-            time.sleep(.6)
-        raise AssertionError(f'{label}: marker={marker if marker_node else None}, amber={counts if marker_node and display_node else None}')
+                return display_top
+            except AssertionError:
+                if attempt==5:
+                    snap(label)
+                    raise
+                time.sleep(.75)
 
     def recall():
-        tap('查看本书摘录',True)
+        entry=matching(tree(),'查看本书摘录',True)
+        if entry is not None:
+            tap_node(entry)
+        else:
+            book_bottom,_=divider(read_frame(adb('exec-out','screencap')))
+            tap_xy(542,book_bottom+2)
         find('本书摘录')
         tap('定位到第 3 页',True)
         await_book_pages('2–3')
@@ -1280,14 +1324,16 @@ def excerpt_target_check():
     enter_demo('2–3')
     def show_note_target():
         fixed_reading_lens()
-        aim_at_leaf(False);aim_at_leaf(False)
+        _,display_top=divider(read_frame(adb('exec-out','screencap')))
+        swipe(925,display_top+155,160,display_top+265,1000)
         verify('excerpt-new-before-recall',False,False)
         recall();verify('excerpt-new-same-spread',True,True)
-        nudge_reading_ball(True)
-        await_book_pages('4–5');await_marker_side(False)
+        adb('shell','input','keyevent','KEYCODE_VOLUME_DOWN')
+        await_book_pages('4–5')
         recall();verify('excerpt-new-across-spreads',True,True)
         resize_for_reading(compact,'3')
-        counts=amber_pixels({'folded page':(0,0,780,440)})
+        frame=read_frame(adb('exec-out','screencap'))
+        counts=amber_pixels(frame,{'folded page':(0,0,780,440)})
         if counts['folded page']<20:
             raise AssertionError(f'Excerpt underline not visible on folded page 3: {counts}')
         evidence.append(f'folded page 3: amber={counts}')
