@@ -12,6 +12,7 @@ NAMES = ['Sample scan.pdf', 'Sample book.epub', 'Sample text.txt', 'Sample markd
 def launch(fixture=None):
     args = ['shell', 'am', 'start', '-S', '-W', '-n', COMPONENT]
     if fixture is not None:
+        adb('shell','am','force-stop',pkg)
         args.extend(['--ei', 'fixture', str(fixture)])
     print(adb(*args).decode(), flush=True)
 
@@ -114,6 +115,7 @@ if __name__=='__main__':
         run()
     except BaseException:
         (out/'external-probe-failure.txt').write_text(traceback.format_exc(),encoding='utf8')
+        (out/'launch-events.txt').write_bytes(adb('shell','logcat','-d','-s','ActivityTaskManager','AndroidRuntime'))
         try:
             snap('external-probe-failure')
             (out/'probe-window.txt').write_text(str([n.attrib for n in tree()]),encoding='utf8')

@@ -47,7 +47,7 @@ def show_shelf():
 
 def launch_files():
     result = adb('shell', 'am', 'start', '-W', '-a', VIEW, '-t', 'vnd.android.document/root',
-                 '-d', 'content://com.android.providers.downloads.documents/root/downloads').decode()
+                 '-d', 'content://com.android.externalstorage.documents/root/primary').decode()
     if 'Error:' in result or 'unable to resolve' in result:
         result = adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW_DOWNLOADS').decode()
     if 'Error:' in result or 'unable to resolve' in result:
@@ -75,7 +75,10 @@ def pick_in_files(filename):
         file = matching(nodes, filename, True)
         if file is not None:
             return file
-        # Recent files and Downloads can both appear in Files. Use Downloads for stable source URIs.
+        folder = matching(nodes, 'Download')
+        if folder is not None:
+            tap_node(folder)
+            continue
         drawer = next((n for value in ('Show roots', 'Show navigation drawer', 'Open navigation drawer')
                        if (n := matching(nodes, value, True)) is not None), None)
         downloads = matching(nodes, 'Downloads')
@@ -110,6 +113,7 @@ def open_in_files(filename, file=None):
     if open_with is not None:
         snap('open-with-'+('pdf' if filename.endswith('.pdf') else 'epub'))
         tap_node(open_with)
+        snap('picker-after-menu-'+filename)
     else:
         if opened_menu:
             back()
@@ -271,6 +275,7 @@ if __name__ == '__main__':
         try:
             snap('external-open-check-failure')
             (out/'window-on-failure.txt').write_text(str([n.attrib for n in tree()]), encoding='utf8')
+            (out/'launch-events.txt').write_bytes(adb('shell','logcat','-d','-s','ActivityTaskManager','DocumentsUI','AndroidRuntime'))
         except Exception:
             pass
         raise
