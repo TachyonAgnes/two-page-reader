@@ -1,5 +1,11 @@
 # Validation record
 
+## v0.1.77 automatic crop on gray and tinted paper (2026-12-12)
+
+On an Android 15 emulator, imported a synthetic three-page raster PDF with even gray paper, even warm paper, uneven shading and a numbered mark near the edge of each page. Upgraded in place from v0.1.76. In a 780 × 1460 window the blue body stripe on the gray page grew from 472 to 614 pixels. In a 1240 × 1320 spread, the warm page's stripe grew from 376 to 489 pixels and the uneven page's stripe measured 376 pixels in both builds. The edge page numbers remained visible. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48927324560) · [Demonstration](demo/tinted-crop.gif)
+
+Compared the editor's retained area with the reading view. Selecting Original page restored the gray page stripe to 472 pixels. Selecting Automatic crop again restored its 614-pixel width. Host checks covered blank pages, uniform tinted paper, lighter and darker isolated marks, a faint mark on a white corner, uneven corners, the section painter, PDF filters and the preview layout.
+
 ## v0.1.76 resuming at the source text after a bookmark or excerpt (2026-12-12)
 
 On an Android 15 emulator, imported a plain-text fixture with numbered lines, saved a bookmark and an excerpt from page 4 in a 780 × 1460 window, and followed each target in a 1240 × 1320 window. Both targets mapped to page 4 in the expanded spread. Returning to the compact window on v0.1.75 resumed page 3 at line 061 for both targets. The in-place upgrade resumed page 4 at line 091. [Emulator comparison](https://github.com/TachyonAgnes/find-n5-reader/actions/runs/48925382224) · [Demonstration](demo/reflow-bookmark.gif)
