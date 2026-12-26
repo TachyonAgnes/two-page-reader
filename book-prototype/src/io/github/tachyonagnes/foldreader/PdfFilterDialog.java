@@ -4,7 +4,6 @@ package io.github.tachyonagnes.foldreader;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -218,9 +217,7 @@ public final class PdfFilterDialog {
             current = ui.text("", 14, false); current.setFontFeatureSettings("tnum"); heading.addView(current); addView(heading);
             LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
             decrease = ui.icon("minus", label + Language.text("减少 1")); row.addView(decrease);
-            seek = new SeekBar(context); seek.setMax(max - min); seek.setProgress(value - min); seek.setKeyProgressIncrement(1);
-            seek.setProgressTintList(ColorStateList.valueOf(ui.primary)); seek.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-            seek.setThumbTintList(ColorStateList.valueOf(ui.primary)); seek.setSplitTrack(false);
+            seek = new ReaderSeekBar(ui, false); seek.setMax(max - min); seek.setProgress(value - min); seek.setKeyProgressIncrement(1);
             LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0); row.addView(seek, track);
             increase = ui.icon("plus", label + Language.text("增加 1")); row.addView(increase); addView(row);
             decrease.setOnClickListener(view -> seek.setProgress(seek.getProgress() - 1));

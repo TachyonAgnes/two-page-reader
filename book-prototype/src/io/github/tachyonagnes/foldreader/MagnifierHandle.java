@@ -22,7 +22,7 @@ final class MagnifierHandle extends View {
     private final Path cornerStroke = new Path();
     private float cornerX, cornerY;
     private final LensResizeGesture gesture;
-    private boolean side;
+    private boolean side, docked;
 
     MagnifierHandle(ReaderUi ui, ReaderMagnifier reader, boolean corner) {
         super(ui.context);
@@ -37,6 +37,7 @@ final class MagnifierHandle extends View {
             public void click() { if (!corner) performClick(); }
         });
     }
+    void setDocked() { docked = true; }
     void setSide(boolean value) {
         side = value;
         setContentDescription(corner ? Language.text("拖动右下角调整放大镜宽高") :
@@ -70,16 +71,20 @@ final class MagnifierHandle extends View {
         }
 
         float h = HEIGHT_DP / 2f, w = 14;
-        if (side) { w = HEIGHT_DP / 2f; h = 14; }
+        if (docked) { w = 17; h = 11; }
+        if (side) { float tmp = w; w = h; h = tmp; }
+        float radius = docked ? 11 : 3;
         if (isPressed() || isFocused()) {
             paint.setColor((ui.primary & 0x00ffffff) | 0x40000000);
-            canvas.drawRoundRect(-w - 3, -h - 3, w + 3, h + 3, 5, 5, paint);
+            canvas.drawRoundRect(-w - 3, -h - 3, w + 3, h + 3, radius + 2, radius + 2, paint);
         }
         paint.setColor(ui.primary);
-        canvas.drawRoundRect(-w, -h, w, h, 3, 3, paint);
+        canvas.drawRoundRect(-w, -h, w, h, radius, radius, paint);
         paint.setColor(ui.onPrimary); paint.setStrokeWidth(1.5f); paint.setStrokeCap(Paint.Cap.ROUND);
-        float line = side ? 4.5f : 7;
-        for (int y = -3; y <= 3; y += 3) canvas.drawLine(-line, y, line, y, paint);
+        float line = docked ? 6.5f : side ? 4.5f : 7;
+        if (docked && side) canvas.rotate(90);
+        float gap = docked ? 4 : 3;
+        for (int i = -1; i <= 1; i++) canvas.drawLine(-line, i * gap, line, i * gap, paint);
         canvas.restore();
     }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {

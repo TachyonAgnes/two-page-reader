@@ -152,9 +152,7 @@ public final class CropDialog {
             value = ui.text("", 14, false); value.setFontFeatureSettings("tnum"); heading.addView(value); addView(heading);
             LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
             decrease = ui.icon("minus", label + Language.text("裁边减少 0.1%")); row.addView(decrease);
-            seek = new SeekBar(context); seek.setMax(400); seek.setProgress(Math.round(initial * 1000)); seek.setKeyProgressIncrement(1);
-            seek.setProgressTintList(ColorStateList.valueOf(ui.primary)); seek.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-            seek.setThumbTintList(ColorStateList.valueOf(ui.primary)); seek.setSplitTrack(false);
+            seek = new ReaderSeekBar(ui, false); seek.setMax(400); seek.setProgress(Math.round(initial * 1000)); seek.setKeyProgressIncrement(1);
             LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0);
             row.addView(seek, track);
             increase = ui.icon("plus", label + Language.text("裁边增加 0.1%")); row.addView(increase); addView(row);

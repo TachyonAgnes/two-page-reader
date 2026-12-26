@@ -45,7 +45,9 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     private MagnifierTarget fixedSinglePaper;
     private int turnDirection, turnLeft, turnRight;
     private int selectedSide; // -1 left, +1 right, 0 to use the current position.
-    private boolean atReadingEdge, manuallyAimed;
+    private enum ReadingEdge { NONE, START, END }
+    private ReadingEdge readingEdge = ReadingEdge.NONE;
+    private boolean manuallyAimed;
     private float readingStart, readingEnd;
     private final MagnifierTiles<Bitmap> tiles;
     private int leftPaper, rightPaper;
@@ -110,19 +112,19 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
             addView(control, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         excerpts = ui.lensExcerpts(openExcerpts);
         addView(excerpts, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
-        splitControls = new FixedSplitControls(ui, this, preferences, onClose, openExcerpts);
+        OnClickListener toggleMark = view -> { toggleMarking.run(); markingChanged(); };
+        splitControls = new FixedSplitControls(ui, this, preferences, onClose, openExcerpts, toggleMark);
         addView(splitControls, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         markButton = ui.lensIcon("mark", Language.text("标记文字"), MagnifierHandle.HEIGHT_DP, 16);
-        markButton.setOnClickListener(view -> { toggleMarking.run(); markingChanged(); });
+        markButton.setOnClickListener(toggleMark);
+        markingChanged();
         addView(markButton, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.LEFT));
         updatePaper();
     }
     void markingChanged() {
         boolean active = annotations.marking();
-        markButton.setContentDescription(active ? Language.text("完成文字标记") : Language.text("标记文字"));
-        markButton.setImageTintList(android.content.res.ColorStateList.valueOf(active ? ui.onPrimary : ui.primary));
-        markButton.setBackground(new android.graphics.drawable.InsetDrawable(
-                ui.shape(active ? ui.primary : ui.tonal, 12), ui.dp((48 - MagnifierHandle.HEIGHT_DP) / 2f)));
+        ui.styleMark(markButton, active, MagnifierHandle.HEIGHT_DP);
+        splitControls.setMarking(active);
         invalidateImage();
     }
     void showModeMenu(View anchor) {
@@ -147,6 +149,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         LensSizePreferences.saveMode(preferences, mode);
         onSplitChanged.run();
     }
+    /** A tap opens at the first line of the focused leaf. Pulling the lens targets the finger instead. */
+    void startAtBodyTop() {
+        if (!usesScreenWidth() || freeTrackball()) return;
+        if (snapshot.single) selectedSide = -1;
+        readingEdge = ReadingEdge.START;
+        layoutLens();
+    }
     void selectSourceSide(boolean right) {
         if (source == null || closed) return;
         if (!snapshot.single && (snapshot.left < 0 || snapshot.right < 0)) right = snapshot.right >= 0;
@@ -154,7 +163,8 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float sideLeft = content == null ? bookLeft : content[0], sideWidth = content == null ? bookWidth : content[2] - content[0];
         if (!source.atSide(right, sideLeft, sideWidth)) {
             MagnifierTarget previous = source;
-            manuallyAimed = false; turnDirection = 0; selectedSide = right ? 1 : -1; atReadingEdge = true;
+            manuallyAimed = false; turnDirection = 0; selectedSide = right ? 1 : -1;
+            readingEdge = right ? ReadingEdge.START : ReadingEdge.END;
             layoutLens();
             feedback.magnifierMoved(this, (float)Math.hypot(source.left - previous.left, source.top - previous.top) * activeZoom);
         }
@@ -185,7 +195,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     void turnFromTrackball(int direction) { if (!closed) book.turn(direction); }
     void trackballModeChanged() {
-        splitControls.stopReading(); selectedSide = 0; atReadingEdge = false; turnDirection = 0;
+        splitControls.stopReading(); selectedSide = 0; readingEdge = ReadingEdge.NONE; turnDirection = 0;
         layoutLens();
     }
     void trackballSizeChanged() { splitControls.resizeGrip(); }
@@ -200,7 +210,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         MagnifierTarget previous = source;
         float x = source.left + focusX / activeZoom;
         float y = source.top + focusY / activeZoom;
-        freeZoom = nextZoom; selectedSide = 0; atReadingEdge = false; turnDirection = 0;
+        freeZoom = nextZoom; selectedSide = 0; readingEdge = ReadingEdge.NONE; turnDirection = 0;
         geometry.aim(x - focusX / nextZoom + display.getWidth() / (2 * nextZoom),
                 y - focusY / nextZoom + display.getHeight() / (2 * nextZoom));
         layoutLens();
@@ -218,7 +228,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         } else next = next.inside(bookLeft, bookTop, bookWidth, bookHeight);
         if (next.left == source.left && next.top == source.top) return false;
         float distance = (float)Math.hypot(next.left - source.left, next.top - source.top) * activeZoom;
-        source = next; turnDirection = 0; selectedSide = 0; atReadingEdge = false;
+        source = next; turnDirection = 0; selectedSide = 0; readingEdge = ReadingEdge.NONE;
         geometry.aim(source.centerX(), source.centerY());
         targetArea.setTranslationX(source.left - (targetArea.getLayoutParams().width - source.width) / 2f);
         targetArea.setTranslationY(source.top - (targetArea.getLayoutParams().height - source.height) / 2f);
@@ -236,7 +246,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float sideLeft = content == null ? bookLeft : content[0], sideWidth = content == null ? bookWidth : content[2] - content[0];
         if (source.atSide(false, sideLeft, sideWidth)) selectedSide = -1;
         else if (source.atSide(true, sideLeft, sideWidth)) selectedSide = 1;
-        turnDirection = 0; atReadingEdge = false;
+        turnDirection = 0; readingEdge = ReadingEdge.NONE;
         float distance = Math.abs(top - source.top) * activeZoom;
         source = new MagnifierTarget(source.left, top, source.width, source.height);
         geometry.aim(source.centerX(), source.centerY());
@@ -268,7 +278,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 preferredHeight = h;
             } else preferredHeight = savedHeight;
             if (!sizeChanged && w == resizeAnchor.width && h == resizeAnchor.height) return;
-            sizeChanged = true; turnDirection = 0; atReadingEdge = false;
+            sizeChanged = true; turnDirection = 0; readingEdge = ReadingEdge.NONE;
             resizeAnchor.apply(geometry, w, h);
         } else if (sideLayout(getWidth(), getHeight())) {
             float next = SplitViewport.sideFraction(startSideLeft + dx, sideAutoLeft, sideMaxLeft);
@@ -323,11 +333,11 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         positionAim(x, y);
     }
     private void positionAim(float x, float y) {
-        turnDirection = 0; atReadingEdge = false; geometry.aim(x, y); layoutLens();
+        turnDirection = 0; readingEdge = ReadingEdge.NONE; geometry.aim(x, y); layoutLens();
     }
     /** Apply the turn to the matching snapshot, including its own rendered body bounds. */
     void pageTurned(int direction, int leftPage, int rightPage) {
-        splitControls.stopReading(); atReadingEdge = false;
+        splitControls.stopReading(); readingEdge = ReadingEdge.NONE;
         selectedSide = 0; turnDirection = freeTrackball() ? 0 : direction; turnLeft = leftPage; turnRight = rightPage;
         if (turnDirection != 0) manuallyAimed = false;
     }
@@ -401,7 +411,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         if (LensSizePreferences.hasProfileHeight(preferences, profile)) return LensSizePreferences.profileHeight(preferences, profile) * density();
         float fallback = LensSizePreferences.DEFAULT_HEIGHT_DP * density();
         if (SplitViewport.sideBySide(width, height, snapshot.single, positionMode)) return fallback;
-        return SplitViewport.initialPanelHeight(width, height, top, bottom, ui.dp(FixedSplitControls.DIVIDER_DP),
+        return SplitViewport.initialPanelHeight(width, height, top, bottom, ui.dp(FixedSplitControls.DOCK_DP),
                 snapshot.single, (float)contentRatio.getAsDouble(), ui.dp(160), fallback);
     }
     private float[] available() { return LensGeometry.available(getWidth(), getHeight(), safeLeft, safeTop, safeRight, safeBottom, ui.dp(8)); }
@@ -409,7 +419,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         return maxFixedHeight(getWidth(), getHeight());
     }
     private float maxFixedHeight(int width, int height) {
-        int divider = ui.dp(FixedSplitControls.DIVIDER_DP);
+        int divider = ui.dp(FixedSplitControls.DOCK_DP);
         return SplitViewport.maxFilledPanelHeight(height, safeTop, safeBottom, divider, ui.dp(160), ZOOM);
     }
     boolean canShowFixed(int width, int height, int mode) {
@@ -423,7 +433,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
     }
     int[] bookMargins(int rootWidth, int rootHeight, int baseTop, int baseBottom) {
         if (closed || rootHeight <= 0 || positionMode == LensGeometry.FLOATING) return new int[] {baseTop, baseBottom};
-        int divider = ui.dp(FixedSplitControls.DIVIDER_DP);
+        int divider = ui.dp(FixedSplitControls.DOCK_DP);
         float height = Math.min(preferredHeight, maxFixedHeight(rootWidth, rootHeight));
         return SplitViewport.bookMargins(rootHeight, baseTop, baseBottom, positionMode, height, divider);
     }
@@ -442,13 +452,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         float width = LensGeometry.floatingWidth(bookWidth, followPageWidth, preferredWidth);
         if (sideLayout(rootWidth, rootHeight)) {
             int left = safeLeft;
-            int right = Math.max(left + 1, bookLeft - ui.dp(FixedSplitControls.DIVIDER_DP));
+            int right = Math.max(left + 1, bookLeft - ui.dp(FixedSplitControls.DOCK_DP));
             return new float[] {left, 0, right - left, rootHeight};
         }
         return positionMode == LensGeometry.FLOATING ?
                 geometry.layout(rootWidth, rootHeight, safeLeft, safeTop, safeRight, safeBottom, width, preferredHeight, ui.dp(8)) :
                 SplitViewport.filledPanel(rootWidth, rootHeight, safeTop, safeBottom,
-                        Math.min(preferredHeight, maxFixedHeight(rootWidth, rootHeight)), ui.dp(FixedSplitControls.DIVIDER_DP), ui.dp(160), positionMode);
+                        Math.min(preferredHeight, maxFixedHeight(rootWidth, rootHeight)), ui.dp(FixedSplitControls.DOCK_DP), ui.dp(160), positionMode);
     }
     private float boundedSize(float value, float maximum) {
         maximum = Math.min(maximum, ui.dp(LensSizePreferences.MAX_DP));
@@ -532,7 +542,7 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         } else {
             float x = geometry.targetX();
             int slot = fixed && !snapshot.single && !free ? spreadSide(selectedSide, x) : 0;
-            if (slot != 0 && atReadingEdge) {
+            if (slot != 0 && readingEdge != ReadingEdge.NONE) {
                 x = bookLeft + (slot > 0 ? bookWidth - sourceWidth / 2f : sourceWidth / 2f);
             } else if (fixed && slot == 0 && selectedSide != 0) {
                 boolean right = selectedSide > 0;
@@ -554,7 +564,10 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
                 readingStart = Math.max(minTop, Math.min(readingStart, maxTop));
                 readingEnd = Math.max(minTop, Math.min(readingEnd, maxTop));
             }
-            if (atReadingEdge) source = new MagnifierTarget(source.left, selectedSide > 0 ? readingStart : readingEnd, sourceWidth, sourceHeight);
+            if (!free && readingEdge != ReadingEdge.NONE) {
+                float top = readingEdge == ReadingEdge.START ? readingStart : readingEnd;
+                source = new MagnifierTarget(source.left, top, sourceWidth, sourceHeight);
+            }
             if (fixedSinglePaper != null) source = source.inside(fixedSinglePaper);
         }
         if (!fixed) {
@@ -574,14 +587,13 @@ final class ReaderMagnifier extends FrameLayout implements AutoCloseable {
         output.setTranslationX(area[0]); output.setTranslationY(area[1]);
         float maxX = Math.max(safeLeft, rootWidth - safeRight - ui.dp(48));
         float maxY = Math.max(safeTop, rootHeight - safeBottom - ui.dp(48));
-        markButton.setX(Math.max(safeLeft, Math.min(maxX, area[0] + ui.dp(2))));
-        markButton.setY(Math.max(safeTop, Math.min(maxY, area[1] + ui.dp(2))));
+        markButton.setVisibility(fixed ? GONE : VISIBLE);
         splitControls.setVisibility(fixed ? VISIBLE : GONE);
         floatingHandle.setVisibility(fixed ? GONE : VISIBLE); dismiss.setVisibility(fixed ? GONE : VISIBLE);
         cornerHandle.setVisibility(fixed ? GONE : VISIBLE);
         excerpts.setVisibility(fixed ? GONE : VISIBLE);
         if (fixed) {
-            int divider = ui.dp(FixedSplitControls.DIVIDER_DP);
+            int divider = ui.dp(FixedSplitControls.DOCK_DP);
             if (side) splitControls.setSideDivider(bookLeft - divider, safeLeft, safeTop, safeRight, safeBottom);
             else {
                 float edge = SplitViewport.dividerTop(area, positionMode, divider);

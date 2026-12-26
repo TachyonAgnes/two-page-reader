@@ -1,3 +1,14 @@
 <resources>
     <color name="launcher_background">#244C40</color>
+    <!-- Reader chrome. Document paper and scan filters are independent. -->
+    <color name="reader_ground">#FFFFFF</color>
+    <color name="reader_surface">#FFFFFF</color>
+    <color name="reader_tonal">#F3F4F5</color>
+    <color name="reader_ink">#131518</color>
+    <color name="reader_secondary">#50545A</color>
+    <color name="reader_primary">#191C20</color>
+    <color name="reader_on_primary">#FFFFFF</color>
+    <color name="reader_outline">#83878C</color>
+    <color name="reader_rule">#DADCE0</color>
+    <color name="reader_error">#A62D25</color>
 </resources>

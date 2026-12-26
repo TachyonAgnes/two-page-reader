@@ -42,7 +42,8 @@ public final class PdfSectionsDialog {
         LinearLayout previewPanel = new LinearLayout(activity); previewPanel.setOrientation(LinearLayout.VERTICAL);
         previewPanel.setPadding(ui.dp(24), 0, ui.dp(24), ui.dp(8));
         previewLabel = text(activity, previewPanel, Language.text("正在加载第 ") + page + Language.text(" 页预览…"), 14);
-        preview = new PreviewView(activity, viewportRatio, cropSettings.ratio, cropSettings.scanWidth, ui.primary);
+        // These guides are drawn on the PDF itself and the legend names their colors.
+        preview = new PreviewView(activity, viewportRatio, cropSettings.ratio, cropSettings.scanWidth, 0xff335e49);
         preview.setBackground(ui.shape(ui.tonal, 12)); preview.setClipToOutline(true);
         previewPanel.addView(preview, new LinearLayout.LayoutParams(-1, ui.dp(180)));
         LinearLayout body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
@@ -130,9 +131,7 @@ public final class PdfSectionsDialog {
             value = ui.text("", 14, false); value.setFontFeatureSettings("tnum"); heading.addView(value); addView(heading);
             LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
             decrease = ui.icon("minus", label + Language.text("减少 0.1%")); row.addView(decrease);
-            seek = new SeekBar(context); seek.setMax(maximum); seek.setProgress(Math.round(initial * 1000)); seek.setKeyProgressIncrement(1);
-            seek.setProgressTintList(ColorStateList.valueOf(ui.primary)); seek.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-            seek.setThumbTintList(ColorStateList.valueOf(ui.primary)); seek.setSplitTrack(false);
+            seek = new ReaderSeekBar(ui, false); seek.setMax(maximum); seek.setProgress(Math.round(initial * 1000)); seek.setKeyProgressIncrement(1);
             LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, ui.dp(48), 1); track.setMargins(ui.dp(8), 0, ui.dp(8), 0); row.addView(seek, track);
             increase = ui.icon("plus", label + Language.text("增加 0.1%")); row.addView(increase); addView(row);
             decrease.setOnClickListener(view -> seek.setProgress(seek.getProgress() - 1));

@@ -3,7 +3,6 @@ package io.github.tachyonagnes.foldreader;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.text.Html;
 import android.text.Editable;
@@ -66,9 +65,8 @@ final class TextSettingsView extends LinearLayout {
     private SeekBar slider(int maximum, String description, boolean size) {
         LinearLayout row = new LinearLayout(activity); row.setGravity(Gravity.CENTER_VERTICAL); addView(row);
         ImageButton less = ui.icon("minus", Language.text("减小") + description); row.addView(less);
-        SeekBar bar = new SeekBar(activity); bar.setMax(maximum); bar.setKeyProgressIncrement(1);
-        bar.setProgressTintList(ColorStateList.valueOf(ui.primary)); bar.setProgressBackgroundTintList(ColorStateList.valueOf(ui.tonal));
-        bar.setThumbTintList(ColorStateList.valueOf(ui.primary)); bar.setSplitTrack(false); bar.setContentDescription(description);
+        SeekBar bar = new ReaderSeekBar(ui, false); bar.setMax(maximum); bar.setKeyProgressIncrement(1);
+        bar.setContentDescription(description);
         LayoutParams params = new LayoutParams(0, ui.dp(48), 1); params.setMargins(ui.dp(8), 0, ui.dp(8), 0); row.addView(bar, params);
         ImageButton more = ui.icon("plus", Language.text("增大") + description); row.addView(more);
         less.setEnabled(false);

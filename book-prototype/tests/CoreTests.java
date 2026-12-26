@@ -151,15 +151,25 @@ public final class CoreTests {
         yes("portrait".equals(SplitViewport.orientationKey(900, 1200, 0, 0, 0, 0)));
         yes("landscape".equals(PageLayout.orientationKey(900, 800))); // The split book is shorter than the physical portrait viewport.
         yes("landscape".equals(SplitViewport.orientationKey(1200, 900, 0, 0, 0, 0)));
+        // Reserve the control strip between the document and the magnified image at every density.
+        eq(594, SplitViewport.sideBookLeft(1350, 590, 180, 48, .641f));
+        eq(228, SplitViewport.sideBookLeft(1350, 590, 180, 48, 1f));
         for (int rootH : new int[] {400, 700, 1400}) for (int safeT : new int[] {0, 30}) for (int safeB : new int[] {0, 24})
-            for (int desired : new int[] {96, 180, 1000}) for (int placement : new int[] {LensGeometry.TOP, LensGeometry.BOTTOM}) {
-                float[] frame = SplitViewport.filledPanel(1000, rootH, safeT, safeB, desired, 1, 160, placement);
-                int[] vertical = SplitViewport.bookMargins(rootH, safeT, safeB, placement, frame[3], 1);
+            for (int desired : new int[] {96, 180, 1000})
+            for (int gap : new int[] {1, 32, 48, 64}) for (int placement : new int[] {LensGeometry.TOP, LensGeometry.BOTTOM}) {
+                float[] frame = SplitViewport.filledPanel(1000, rootH, safeT, safeB, desired, gap, 160, placement);
+                int[] vertical = SplitViewport.bookMargins(rootH, safeT, safeB, placement, frame[3], gap);
                 yes(rootH - vertical[0] - vertical[1] > 0);
                 float bookH = rootH - vertical[0] - vertical[1];
                 yes(Math.round(frame[3]) / SplitViewport.minimumZoom(frame[3], bookH, 2) <= bookH + .001f);
-                if (placement == LensGeometry.TOP) yes(vertical[0] >= frame[1] + frame[3] + 1);
-                else yes(rootH - vertical[1] <= frame[1] - 1);
+                float divider = SplitViewport.dividerTop(frame, placement, gap);
+                if (placement == LensGeometry.TOP) {
+                    near(frame[1] + frame[3], divider);
+                    yes(vertical[0] >= divider + gap);
+                } else {
+                    near(frame[1], divider + gap);
+                    yes(rootH - vertical[1] <= divider);
+                }
             }
         for (int rootH = 200; rootH < 800; rootH++) {
             float[] frame = SplitViewport.filledPanel(1000, rootH, 17, 23, 2000, 1, 160, LensGeometry.BOTTOM);

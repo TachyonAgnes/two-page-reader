@@ -46,6 +46,9 @@ def main():
     def sample(tree):
         return bounds(find(tree, "放大区域，按住后拖动"))
 
+    density = int(re.findall(rb"\d+", adb("shell", "wm", "density"))[-1]) / 160
+    seam = max(1, int(32 * density + .5))
+
     def verify(tree, edge, body):
         book = bounds(find(tree, "原创示例"))
         output = bounds(find(tree, "固定放大区"))
@@ -59,7 +62,9 @@ def main():
         assert screen_width >= screen_height * 1.6
         assert (top, right, bottom) == (0, screen_width, screen_height), book
         assert (ox, oy, oy2) == (0, 0, screen_height), output
-        assert 1 <= left - ox2 <= 5, (book, output)
+        assert left - ox2 == seam, (book, output)
+        for control in ("标记文字", "查看本书摘录", "放大镜模式，点按选择", "关闭放大区"):
+            assert abs(center(find(tree, control))[0] - (left + ox2) // 2) <= 1, control
         assert left <= sx < sx2 <= right and top <= sy < sy2 <= bottom
         assert (sx == left and sx2 <= midpoint) if edge == "left" else (sx2 == right and sx >= midpoint)
         assert (sy == top) if body == "top" else (sy2 == bottom)
@@ -76,8 +81,6 @@ def main():
 
     tree = nodes()
     if args.mixed:
-        density = int(re.findall(rb"\d+", adb("shell", "wm", "density"))[-1]) / 160
-        seam = max(1, int(2.5 * density + .5))
         assert "第 1 页" in find(tree, "side-mixed.pdf").get("content-desc", "")
         tap(find(tree, "拖出放大镜"))
         try:

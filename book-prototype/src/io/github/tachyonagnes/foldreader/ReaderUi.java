@@ -4,7 +4,6 @@ package io.github.tachyonagnes.foldreader;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -15,6 +14,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.text.SpannableString;
@@ -29,42 +29,51 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.Switch;
 import android.widget.TextView;
+import io.github.tachyonagnes.foldreader.prototype.R;
 
 /** Shared native control styles. System CJK font fallback; all content text scales in sp. */
 public final class ReaderUi {
     public final Context context;
-    public final int ground, surface, tonal, ink, secondary, primary, onPrimary, outline, error;
+    public final int ground, surface, tonal, ink, secondary, primary, onPrimary, outline, rule, error;
     private final boolean compact;
     public ReaderUi(Context context) { this(context, false); }
     public ReaderUi(Context context, boolean compact) {
         this.context = context; this.compact = compact;
-        boolean dark = (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        ground = Color.parseColor(dark ? "#171D1A" : "#EAE7DF");
-        surface = Color.parseColor(dark ? "#252D28" : "#FAF9F5");
-        tonal = Color.parseColor(dark ? "#35443B" : "#E4EBE2");
-        ink = Color.parseColor(dark ? "#E7EEE6" : "#202B25");
-        secondary = Color.parseColor(dark ? "#BAC8BD" : "#58675D");
-        primary = Color.parseColor(dark ? "#B2D4BD" : "#335E49");
-        onPrimary = Color.parseColor(dark ? "#173826" : "#FFFFFF");
-        outline = Color.parseColor(dark ? "#77877B" : "#78867A");
-        error = Color.parseColor(dark ? "#FFB4AB" : "#A62D25");
+        ground = context.getColor(R.color.reader_ground);
+        surface = context.getColor(R.color.reader_surface);
+        tonal = context.getColor(R.color.reader_tonal);
+        ink = context.getColor(R.color.reader_ink);
+        secondary = context.getColor(R.color.reader_secondary);
+        primary = context.getColor(R.color.reader_primary);
+        onPrimary = context.getColor(R.color.reader_on_primary);
+        outline = context.getColor(R.color.reader_outline);
+        rule = context.getColor(R.color.reader_rule);
+        error = context.getColor(R.color.reader_error);
+    }
+    /** Show the suffix once, as metadata. Never change the stored title or the export name. */
+    static String displayTitle(String fileName, DocumentFormat format) {
+        int dot = fileName.lastIndexOf('.');
+        if (dot <= 0 || format == DocumentFormat.UNKNOWN) return fileName;
+        return DocumentFormat.identify(fileName, null) == format ? fileName.substring(0, dot) : fileName;
     }
     public int dp(float value) { return Math.round(value * context.getResources().getDisplayMetrics().density); }
     public GradientDrawable shape(int color, int radius) {
         GradientDrawable shape = new GradientDrawable(); shape.setColor(color); shape.setCornerRadius(dp(radius)); return shape;
     }
-    private Drawable interactive(int color, int radius) {
+    Drawable interactive(int color, int radius) {
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[] {-android.R.attr.state_enabled}, shape(tonal, radius));
-        GradientDrawable focused = shape(color, radius); focused.setStroke(dp(2), primary);
+        GradientDrawable focused = shape(color, radius); focused.setStroke(dp(2), color == primary ? onPrimary : primary);
         states.addState(new int[] {android.R.attr.state_focused}, focused);
         states.addState(new int[] {}, shape(color, radius));
-        return new RippleDrawable(ColorStateList.valueOf((primary & 0x00ffffff) | 0x26000000), states, shape(Color.WHITE, radius));
+        int ripple = color == primary ? onPrimary : primary;
+        return new RippleDrawable(ColorStateList.valueOf((ripple & 0x00ffffff) | 0x26000000), states, shape(Color.WHITE, radius));
     }
     public TextView text(String text, int size, boolean heading) {
         TextView view = new TextView(context); view.setText(text); view.setTextSize(compact && size >= 13 ? size - 1 : size); view.setTextColor(heading ? ink : secondary);
-        view.setTypeface(Typeface.create(heading ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        view.setTypeface(Typeface.create("sans-serif", heading ? Typeface.BOLD : Typeface.NORMAL));
         view.setLetterSpacing(0); view.setLineSpacing(dp(2), heading ? 1.12f : compact ? 1.3f : 1.4f); return view;
     }
     public Button button(String label, boolean filled) {
@@ -76,21 +85,29 @@ public final class ReaderUi {
         view.setPadding(dp(16), dp(10), dp(16), dp(10)); view.setGravity(Gravity.CENTER); view.setStateListAnimator(null);
         view.setTextColor(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}},
                 new int[] {secondary, filled ? onPrimary : primary}));
-        view.setBackgroundTintList(null); view.setBackground(interactive(filled ? primary : tonal, 12));
+        view.setBackgroundTintList(null); view.setBackground(interactive(filled ? primary : tonal, 3));
     }
     public ImageButton icon(String symbol, String description) {
         ImageButton view = new ImageButton(context); view.setImageDrawable(new LineIcon(symbol, primary));
         view.setImageTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
         int inset = dp(compact ? 14 : 12);
         view.setContentDescription(description); view.setTooltipText(description); view.setPadding(inset, inset, inset, inset);
-        view.setBackgroundTintList(null); view.setBackground(interactive(Color.TRANSPARENT, 12)); view.setMinimumWidth(dp(48)); view.setMinimumHeight(dp(48));
+        view.setBackgroundTintList(null); view.setBackground(interactive(Color.TRANSPARENT, 3)); view.setMinimumWidth(dp(48)); view.setMinimumHeight(dp(48));
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48))); return view;
     }
     ImageButton lensIcon(String symbol, String description, int surfaceDp, int glyphDp) {
         ImageButton button = icon(symbol, description);
-        button.setBackground(new InsetDrawable(toggleBackground(true), dp((48 - surfaceDp) / 2f)));
+        button.setBackground(new InsetDrawable(interactive(tonal, surfaceDp / 2), dp((48 - surfaceDp) / 2f)));
         int pad = dp((48 - glyphDp) / 2f);
         button.setPadding(pad, pad, pad, pad); return button;
+    }
+    void styleMark(ImageButton button, boolean active, int sizeDp) {
+        button.setContentDescription(active ? Language.text("完成文字标记") : Language.text("标记文字"));
+        button.setImageTintList(ColorStateList.valueOf(active ? onPrimary : primary));
+        button.setBackground(new InsetDrawable(interactive(active ? primary : tonal, sizeDp / 2), dp((48 - sizeDp) / 2f)));
+        // A new InsetDrawable supplies its own padding. Keep the glyph size independent of its backing.
+        int pad = dp((48 - (sizeDp == MagnifierHandle.HEIGHT_DP ? 16 : 18)) / 2f);
+        button.setPadding(pad, pad, pad, pad);
     }
     Button lensExcerpts(Runnable open) {
         Button button = button(Language.text("摘录"), false);
@@ -113,30 +130,83 @@ public final class ReaderUi {
     public void field(EditText view) {
         view.setTextSize(16); view.setTextColor(ink); view.setHintTextColor(secondary); view.setSingleLine(true);
         view.setMinHeight(dp(52)); view.setPadding(dp(12), dp(10), dp(12), dp(10));
-        view.setBackgroundTintList(null); view.setBackground(interactive(tonal, 10)); view.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        view.setBackgroundTintList(null); view.setBackground(interactive(tonal, 3)); view.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         view.setSelectAllOnFocus(true);
     }
-    public Drawable toggleBackground(boolean selected) { return interactive(selected ? tonal : Color.TRANSPARENT, 12); }
+    public Drawable toggleBackground(boolean selected) { return interactive(selected ? tonal : Color.TRANSPARENT, 3); }
+    /** A divider with an intrinsic size for LinearLayout, even on fractional densities. */
+    GradientDrawable rule(int color, float widthDp) {
+        GradientDrawable line = shape(color, 0);
+        int thickness = Math.max(1, dp(widthDp));
+        line.setSize(thickness, thickness);
+        return line;
+    }
+    private Drawable underline(int color, float thickness) {
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{rule(color, thickness)});
+        layers.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        return layers;
+    }
+    Drawable quietButton() { return interactive(Color.TRANSPARENT, 1); }
+    void styleSwitch(Switch toggle) {
+        toggle.setShowText(false); toggle.setSplitTrack(false);
+        toggle.setSwitchMinWidth(dp(37)); toggle.setSwitchPadding(dp(5));
+        toggle.setThumbTintList(null); toggle.setTrackTintList(null);
+        StateListDrawable knobs = new StateListDrawable(), tracks = new StateListDrawable();
+        for (boolean checked : new boolean[]{true, false}) {
+            int[] state = checked ? new int[]{android.R.attr.state_checked} : new int[]{};
+            GradientDrawable knob = shape(checked ? primary : outline, 2);
+            knob.setSize(dp(16), dp(16));
+            LayerDrawable inset = new LayerDrawable(new Drawable[]{knob});
+            inset.setLayerGravity(0, Gravity.CENTER);
+            knobs.addState(state, inset);
+            GradientDrawable track = shape(surface, 4);
+            track.setSize(dp(37), dp(22)); track.setStroke(Math.max(1, dp(.9f)), checked ? primary : outline);
+            tracks.addState(state, new InsetDrawable(track, 0) {
+                @Override public boolean getPadding(android.graphics.Rect out) {
+                    out.set(dp(3), 0, dp(3), 0); return true;
+                }
+            });
+        }
+        toggle.setTrackDrawable(tracks); toggle.setThumbDrawable(knobs);
+    }
+    Button textAction(String label) {
+        Button button = button(label, false);
+        button.setPadding(dp(6), dp(5), dp(6), dp(5));
+        button.setBackground(quietButton());
+        return button;
+    }
+    void toolIcon(Button button, String symbol) {
+        Drawable icon = new LineIcon(symbol, primary);
+        icon.setBounds(0, 0, dp(21), dp(21));
+        button.setCompoundDrawablesRelative(null, icon, null, null);
+        button.setCompoundDrawablePadding(dp(6));
+        button.setTextSize(13); button.setIncludeFontPadding(false);
+        button.setPadding(dp(3), dp(9), dp(3), dp(9));
+        button.setMinHeight(dp(72));
+    }
+    void setEndIcon(TextView button, String symbol, int color, int sizeDp) {
+        Drawable arrow = new LineIcon(symbol, color);
+        arrow.setBounds(0, 0, dp(sizeDp), dp(sizeDp));
+        button.setCompoundDrawablesRelative(button.getCompoundDrawablesRelative()[0], null, arrow, null);
+        button.setCompoundDrawablePadding(dp(4));
+    }
     public void setButtonIcon(TextView button, String symbol) {
         Drawable icon = new LineIcon(symbol, primary); icon.setBounds(0, 0, dp(15), dp(15));
         button.setCompoundDrawablesRelative(icon, null, null, null); button.setCompoundDrawablePadding(dp(4));
         button.setCompoundDrawableTintList(new ColorStateList(new int[][] {new int[] {-android.R.attr.state_enabled}, new int[] {}}, new int[] {outline, primary}));
     }
     void setMenuIndicator(Button button) {
-        Drawable arrow = new LineIcon("dropDown", primary);
-        arrow.setBounds(0, 0, dp(13), dp(13));
-        button.setCompoundDrawablesRelative(null, null, arrow, null);
-        button.setCompoundDrawablePadding(dp(2));
+        setEndIcon(button, "dropDown", primary, 14);
     }
     void setInlineIcon(TextView button, String symbol, int sizeDp) {
-        Drawable icon = new LineIcon(symbol, primary);
+        Drawable icon = new LineIcon(symbol, button.getCurrentTextColor());
         icon.setBounds(0, 0, dp(sizeDp), dp(sizeDp));
-        SpannableString label = new SpannableString("\ufffc\u2002" + button.getText());
+        SpannableString label = new SpannableString(button.length() == 0 ? "\ufffc" : "\ufffc\u2002" + button.getText());
         label.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         button.setText(label);
     }
     public void section(LinearLayout parent, String label) {
-        TextView title = text(label, 14, true); title.setPadding(0, dp(compact ? 16 : 20), 0, dp(compact ? 6 : 8)); parent.addView(title);
+        TextView title = text(label, 16, true); title.setPadding(0, dp(compact ? 16 : 20), 0, dp(compact ? 6 : 8)); parent.addView(title);
     }
     LinearLayout settingsGroup(LinearLayout parent, String label) {
         section(parent, label);
@@ -190,10 +260,10 @@ public final class ReaderUi {
             option.setText(labels[i]); option.setTextSize(compact ? 13 : 14); option.setGravity(Gravity.CENTER); option.setMinHeight(dp(48));
             option.setPadding(dp(4), dp(10), dp(4), dp(10)); option.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             StateListDrawable states = new StateListDrawable();
-            GradientDrawable checked = shape(tonal, 10); checked.setStroke(dp(1.5f), primary);
-            GradientDrawable focused = shape(tonal, 10); focused.setStroke(dp(3), primary);
+            GradientDrawable checked = shape(tonal, 3); checked.setStroke(dp(1.5f), primary);
+            GradientDrawable focused = shape(tonal, 3); focused.setStroke(dp(3), primary);
             states.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_focused}, focused);
-            states.addState(new int[] {android.R.attr.state_checked}, checked); states.addState(new int[] {}, interactive(surface, 10));
+            states.addState(new int[] {android.R.attr.state_checked}, checked); states.addState(new int[] {}, interactive(surface, 3));
             option.setBackground(states); option.setTextColor(primary);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(vertical ? -1 : 0, -2, vertical ? 0 : 1);
             if (i > 0) { if (vertical) params.topMargin = dp(compact ? 6 : 8); else params.leftMargin = dp(compact ? 4 : 8); }
@@ -205,18 +275,22 @@ public final class ReaderUi {
     /** Tab-like category navigation, visually distinct from options inside a category. */
     public Choices categoryChoices(String[] labels, int selected) {
         Choices group = choices(labels, selected);
-        group.setPadding(dp(4), dp(4), dp(4), dp(4)); group.setBackground(shape(ground, 12));
+        group.setBackground(underline(rule, 1));
         for (int i = 0; i < group.getChildCount(); i++) {
             RadioButton option = (RadioButton)group.getChildAt(i);
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams)option.getLayoutParams();
+            p.leftMargin = p.topMargin = 0;
+            option.setPadding(dp(3), dp(8), dp(3), dp(8));
+            option.setTextColor(new ColorStateList(new int[][] {new int[]{android.R.attr.state_checked}, new int[]{}},
+                    new int[]{ink, secondary}));
             StateListDrawable states = new StateListDrawable();
-            GradientDrawable focused = shape(surface, 8); focused.setStroke(dp(2), primary);
-            states.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_focused}, focused);
-            states.addState(new int[] {android.R.attr.state_checked}, shape(surface, 8));
-            states.addState(new int[] {android.R.attr.state_focused}, focused);
-            states.addState(new int[] {}, interactive(Color.TRANSPARENT, 8));
+            GradientDrawable focused = shape(tonal, 1); focused.setStroke(dp(2), primary);
+            states.addState(new int[]{android.R.attr.state_focused}, focused);
+            states.addState(new int[]{android.R.attr.state_checked}, underline(primary, 2.5f));
+            states.addState(new int[]{}, quietButton());
             option.setBackground(states);
         }
-        group.fitTabRow(dp(compact ? 4 : 8));
+        group.fitTabRow(0);
         return group;
     }
     /** A distinct, labeled switch for the scope controlling the settings below it. */
@@ -225,14 +299,14 @@ public final class ReaderUi {
         String[] symbols = {"global", "book"};
         Choices group = choices(labels, selected);
         group.setPadding(dp(4), dp(4), dp(4), dp(4));
-        group.setBackground(shape(ground, 14));
+        group.setBackground(shape(ground, 3));
         for (int i = 0; i < labels.length; i++) {
             RadioButton option = (RadioButton) group.getChildAt(i);
             setInlineIcon(option, symbols[i], compact ? 16 : 18); option.setContentDescription(labels[i]);
             StateListDrawable states = new StateListDrawable();
-            GradientDrawable focused = shape(tonal, 10); focused.setStroke(dp(2), primary);
+            GradientDrawable focused = shape(tonal, 3); focused.setStroke(dp(2), primary);
             states.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_focused}, focused);
-            states.addState(new int[] {android.R.attr.state_checked}, shape(tonal, 10));
+            states.addState(new int[] {android.R.attr.state_checked}, shape(tonal, 3));
             states.addState(new int[] {}, interactive(Color.TRANSPARENT, 10));
             option.setBackground(states);
         }
@@ -249,14 +323,14 @@ public final class ReaderUi {
     }
     public void styleDialog(AlertDialog dialog, int maxWidthDp) {
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(shape(surface, 20));
+            dialog.getWindow().setBackgroundDrawable(shape(surface, 6));
             int width = context.getResources().getDisplayMetrics().widthPixels;
             dialog.getWindow().setLayout(Math.min(dp(maxWidthDp), width - dp(32)), -2);
         }
         for (int which : new int[] {AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE}) {
             Button button = dialog.getButton(which); if (button != null) {
                 styleButton(button, which == AlertDialog.BUTTON_POSITIVE);
-                if (which != AlertDialog.BUTTON_POSITIVE) button.setBackground(interactive(Color.TRANSPARENT, 12));
+                if (which != AlertDialog.BUTTON_POSITIVE) button.setBackground(interactive(Color.TRANSPARENT, 3));
             }
         }
     }
@@ -279,11 +353,23 @@ public final class ReaderUi {
                 path.moveTo(6, 9); path.lineTo(12, 15); path.lineTo(18, 9);
             } else if (symbol.equals("more")) {
                 paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12, 5, 1.4f, paint); canvas.drawCircle(12, 12, 1.4f, paint); canvas.drawCircle(12, 19, 1.4f, paint); paint.setStyle(Paint.Style.STROKE);
+            } else if (symbol.equals("move")) {
+                path.moveTo(3, 12); path.lineTo(21, 12); path.moveTo(12, 3); path.lineTo(12, 21);
+                for (int i = 0; i < 4; i++) {
+                    canvas.drawLine(9, 6, 12, 3, paint); canvas.drawLine(12, 3, 15, 6, paint);
+                    canvas.rotate(90, 12, 12);
+                }
+            } else if (symbol.equals("library")) {
+                path.moveTo(4, 4); path.lineTo(4, 20); path.moveTo(9, 4); path.lineTo(9, 20);
+                path.moveTo(14, 5); path.lineTo(17, 4); path.lineTo(21, 19); path.lineTo(18, 20); path.close();
+            } else if (symbol.equals("sort")) {
+                path.moveTo(5, 4); path.lineTo(5, 20); path.moveTo(2, 17); path.lineTo(5, 20); path.lineTo(8, 17);
+                for (int n = 0; n < 3; n++) { path.moveTo(10, 6 + 5*n); path.lineTo(21 - 3*n, 6 + 5*n); }
             } else if (symbol.equals("magnify")) {
                 canvas.drawCircle(10.5f, 10.5f, 6.5f, paint); path.moveTo(15.5f, 15.5f); path.lineTo(21, 21);
             } else if (symbol.equals("mark")) {
-                path.moveTo(4, 17); path.lineTo(15, 6); path.lineTo(19, 10); path.lineTo(8, 21); path.lineTo(4, 21); path.close();
-                path.moveTo(13, 8); path.lineTo(17, 12); path.moveTo(3, 23); path.lineTo(21, 23);
+                path.moveTo(4, 14); path.lineTo(15, 3); path.lineTo(19, 7); path.lineTo(8, 18); path.lineTo(4, 18); path.close();
+                path.moveTo(13, 5); path.lineTo(17, 9); path.moveTo(3, 21); path.lineTo(21, 21);
             } else if (symbol.equals("bookmark")) {
                 path.moveTo(6, 3.5f); path.lineTo(18, 3.5f); path.lineTo(18, 21);
                 path.lineTo(12, 17); path.lineTo(6, 21); path.close();

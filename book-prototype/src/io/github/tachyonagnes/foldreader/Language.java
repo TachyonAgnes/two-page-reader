@@ -215,6 +215,7 @@ final class Language {
         translations.put("清除本书 PDF 设置", "Clear this book's PDF settings");
         translations.put("清除本书当前方向的裁边、页眉页脚设置，以及横竖屏共用的扫描比例和滤镜。滤镜将恢复原图，增强参数使用全局预设。", "Clear crop and header/footer for this orientation, plus scan ratio and filter for both orientations. The filter returns to the original, with global enhancement presets.");
         translations.put("文字排版", "Text layout");
+        translations.put("操控模式", "Control mode");
         translations.put("各屏幕的操控模式", "Control mode by screen");
         translations.put("手柄中心死区", "Controller dead zone");
         translations.put("越大越能过滤手指抖动，但需要推得更远；默认 10", "Higher filters out more jitter but needs more movement; default 10");
@@ -242,8 +243,10 @@ final class Language {
         translations.put("跟随系统亮度", "Follow system brightness");
         translations.put("阅读亮度", "Reading brightness");
         translations.put("亮度 ", "Brightness ");
-        translations.put("下次轻点屏幕中央即可打开阅读工具", "Next time, tap the center to open reading tools");
+        translations.put("轻点屏幕中央打开阅读工具", "Tap the center for reading tools");
         translations.put("本书 PDF 设置", "This book's PDF settings");
+        translations.put("双页阅读模式", "Two-page view");
+        translations.put("首页在右", "First page on right");
         translations.put("双页阅读布局", "Two-page reading");
         translations.put("阅读布局，当前单页，切换为双页，全局生效", "Reading layout: single page. Tap for two pages. Applies globally.");
         translations.put("阅读布局，当前双页，切换为单页，全局生效", "Reading layout: two pages. Tap for a single page. Applies globally.");
@@ -253,7 +256,7 @@ final class Language {
         translations.put("首页放在右侧", "First page on right");
         translations.put("本书首页在右，点击切换到左页", "This book starts on the right. Tap for left.");
         translations.put("本书首页在左，点击切换到右页", "This book starts on the left. Tap for right.");
-        translations.put("；长按跟随全局默认", "; hold to follow the global default");
+        translations.put("；长按跟随全局默认", " Hold to use the global setting.");
         translations.put("点击切换本书首页位置，长按跟随全局默认", "Tap to change this book's first-page position; hold for the global default");
         translations.put("书页准备完成后可放大", "Magnifier available when pages are ready");
         translations.put("空间不足以保持书页宽度，请先裁边或选择悬浮放大镜", "Not enough space to keep page width. Crop the page or choose a floating lens.");
@@ -300,7 +303,7 @@ final class Language {
         translations.put("跳至 ", "Jump to ");
         translations.put("目标第 ", "Target page ");
         translations.put(" 页，松开后跳转", ". Release to jump.");
-        translations.put("拖动选择页码，松开后跳转。", "Drag to choose a page; release to jump.");
+        translations.put("拖动选择页码，松开后跳转。", "Drag to select a page and release to jump. ");
         translations.put(" 页 · 预览中", " · Loading preview");
         translations.put(" · 无预览", " · Preview unavailable");
         translations.put(" · 原页", " · Original");

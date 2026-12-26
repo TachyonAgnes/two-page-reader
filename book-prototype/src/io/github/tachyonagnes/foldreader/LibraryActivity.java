@@ -11,6 +11,9 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.Matrix;
 import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
@@ -40,6 +43,7 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
@@ -107,8 +111,8 @@ public final class LibraryActivity extends Activity {
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(ui.ground);
         root.setFocusableInTouchMode(true);
         LinearLayout heading = row();
-        TextView title = ui.text(Language.text("书库"), 23, true); heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button language = ui.button(screenEnglish ? "中文" : "English", false);
+        TextView title = ui.text(Language.text("书库"), 27, true); heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Button language = ui.textAction(screenEnglish ? "中文" : "English");
         language.setContentDescription(screenEnglish ? "切换到中文" : "Switch to English");
         language.setOnClickListener(view -> {
             getSharedPreferences("reader", MODE_PRIVATE).edit().putBoolean("ui.english", !screenEnglish).apply();
@@ -116,29 +120,32 @@ public final class LibraryActivity extends Activity {
         });
         heading.addView(language);
         Button add = ui.button(Language.text("添加"), true);
+        ui.setInlineIcon(add, "plus", 17);
         add.setOnClickListener(this::addMenu);
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-2, -2);
         addParams.leftMargin = dp(8);
         heading.addView(add, addParams); root.addView(heading);
         LinearLayout searchRow = row(); LinearLayout.LayoutParams searchRowParams = new LinearLayout.LayoutParams(-1, -2); searchRowParams.topMargin = dp(10); root.addView(searchRow, searchRowParams);
         search = new EditText(this); ui.field(search); search.setHint(Language.text("搜索书名")); search.setContentDescription(Language.text("搜索书库")); search.setSingleLine(true);
+        ui.setButtonIcon(search, "magnify"); search.setCompoundDrawablePadding(dp(8));
+        search.setTextSize(15);
         searchRow.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-        sortButton = ui.button("", false); LinearLayout.LayoutParams sortParams = new LinearLayout.LayoutParams(-2, -2); sortParams.leftMargin = dp(8); searchRow.addView(sortButton, sortParams);
+        sortButton = ui.textAction(""); ui.setButtonIcon(sortButton, "sort"); LinearLayout.LayoutParams sortParams = new LinearLayout.LayoutParams(-2, -2); sortParams.leftMargin = dp(8); searchRow.addView(sortButton, sortParams);
         sortButton.setOnClickListener(view -> { byName = !byName; getSharedPreferences("library-ui", MODE_PRIVATE).edit().putBoolean("sortName", byName).apply(); refresh(); });
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { refresh(); }
             @Override public void afterTextChanged(Editable text) { }
         });
-        tabs = ui.choices(new String[] {Language.text("最近"), Language.text("书库"), Language.text("文件夹")}, 0); LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2); tabParams.topMargin = dp(12); root.addView(tabs, tabParams);
+        tabs = ui.categoryChoices(new String[] {Language.text("最近"), Language.text("书库"), Language.text("文件夹")}, 0); LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2); tabParams.topMargin = dp(12); root.addView(tabs, tabParams);
         tabs.setOnCheckedChangeListener((group, id) -> { tab = tabs.selected(); folderKey = null; folderTitle = null; refresh(); });
         LinearLayout tools = row(); LinearLayout.LayoutParams toolParams = new LinearLayout.LayoutParams(-1, -2); toolParams.topMargin = dp(6); root.addView(tools, toolParams);
-        filterButton = ui.button(Language.text("全部"), false); filterButton.setOnClickListener(this::filterMenu); tools.addView(filterButton);
-        formatButton = ui.button(Language.text("文档格式"), false);
+        filterButton = ui.textAction(Language.text("全部")); ui.setMenuIndicator(filterButton); filterButton.setOnClickListener(this::filterMenu); tools.addView(filterButton);
+        formatButton = ui.textAction(Language.text("文档格式")); ui.setMenuIndicator(formatButton);
         formatButton.setOnClickListener(this::formatMenu);
         LinearLayout.LayoutParams formatParams = new LinearLayout.LayoutParams(-2, -2);
         formatParams.leftMargin = dp(6); tools.addView(formatButton, formatParams);
-        folderBack = ui.button(Language.text("返回文件夹"), false); folderBack.setOnClickListener(view -> { folderKey = null; folderTitle = null; refresh(); }); tools.addView(folderBack);
+        folderBack = ui.textAction(Language.text("返回文件夹")); folderBack.setOnClickListener(view -> { folderKey = null; folderTitle = null; refresh(); }); tools.addView(folderBack);
         count = ui.text("", 13, false); count.setGravity(Gravity.END | Gravity.CENTER_VERTICAL); tools.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
         count.setSingleLine(true); count.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         importRow = row();
@@ -152,7 +159,8 @@ public final class LibraryActivity extends Activity {
         importRow.setVisibility(View.GONE);
         root.addView(importRow);
         FrameLayout listArea = new FrameLayout(this); root.addView(listArea, new LinearLayout.LayoutParams(-1, 0, 1));
-        list = new ListView(this); list.setDivider(null); list.setVerticalScrollBarEnabled(true); list.setClipToPadding(false); list.setPadding(0, dp(4), 0, dp(8));
+        list = new ListView(this);
+        list.setDivider(new ColorDrawable(ui.rule)); list.setDividerHeight(Math.max(1, dp(.7f))); list.setVerticalScrollBarEnabled(true); list.setClipToPadding(false); list.setPadding(0, dp(4), 0, dp(8));
         adapter = new BookAdapter(); list.setAdapter(adapter); listArea.addView(list, new FrameLayout.LayoutParams(-1, -1));
         empty = ui.text("", 15, false); empty.setGravity(Gravity.CENTER); empty.setPadding(dp(20), dp(20), dp(20), dp(20));
         listArea.addView(empty, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
@@ -488,25 +496,88 @@ public final class LibraryActivity extends Activity {
             }
             Holder holder;
             if (recycled == null || !(recycled.getTag() instanceof Holder)) {
-                holder = new Holder(); holder.row = row(); holder.row.setPadding(dp(8), dp(8), dp(8), dp(8)); holder.row.setBackground(ui.shape(ui.surface, 12));
-                FrameLayout cover = new FrameLayout(LibraryActivity.this); cover.setBackground(ui.shape(ui.tonal, 8)); cover.setClipToOutline(true);
-                holder.format = ui.text("PDF", 13, true); holder.format.setGravity(Gravity.CENTER); cover.addView(holder.format, new FrameLayout.LayoutParams(-1, -1));
-                holder.cover = new ImageView(LibraryActivity.this); holder.cover.setScaleType(ImageView.ScaleType.FIT_CENTER); holder.cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                cover.addView(holder.cover, new FrameLayout.LayoutParams(-1, -1)); holder.row.addView(cover, new LinearLayout.LayoutParams(dp(56), dp(76)));
-                LinearLayout text = new LinearLayout(LibraryActivity.this); text.setOrientation(LinearLayout.VERTICAL); LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1); textParams.leftMargin = dp(14); holder.row.addView(text, textParams);
-                holder.title = ui.text("", 15, true); holder.title.setMaxLines(2); holder.title.setEllipsize(TextUtils.TruncateAt.END); text.addView(holder.title);
-                holder.detail = ui.text("", 13, false); holder.detail.setPadding(0, dp(4), 0, 0); text.addView(holder.detail);
+                holder = new Holder();
+                holder.row = row();
+                holder.row.setPadding(dp(2), dp(14), 0, dp(14));
+                FrameLayout cover = new FrameLayout(LibraryActivity.this);
+                holder.spine = cover;
+                cover.setClipToOutline(true);
+                holder.format = ui.text("", 13, true);
+                holder.format.setGravity(Gravity.CENTER);
+                holder.format.setIncludeFontPadding(false);
+                holder.format.setLineSpacing(0, 1);
+                holder.format.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                cover.addView(holder.format, new FrameLayout.LayoutParams(-1, -1));
+                holder.cover = new ImageView(LibraryActivity.this);
+                holder.cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                holder.cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                cover.addView(holder.cover, new FrameLayout.LayoutParams(-1, -1));
+                View binding = new View(LibraryActivity.this);
+                binding.setBackgroundColor(0x20000000);
+                cover.addView(binding, new FrameLayout.LayoutParams(dp(4), -1, Gravity.START));
+                holder.row.addView(cover, new LinearLayout.LayoutParams(dp(40), dp(82)));
+                LinearLayout text = new LinearLayout(LibraryActivity.this);
+                text.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, -2, 1);
+                textParams.leftMargin = dp(15); textParams.rightMargin = dp(8);
+                holder.row.addView(text, textParams);
+                holder.title = ui.text("", 17, true);
+                holder.title.setMaxLines(2); holder.title.setEllipsize(TextUtils.TruncateAt.END); text.addView(holder.title);
+                holder.detail = ui.text("", 13, false);
+                holder.detail.setPadding(0, dp(4), 0, 0); text.addView(holder.detail);
+                holder.progress = new ProgressBar(LibraryActivity.this, null, android.R.attr.progressBarStyleHorizontal);
+                LayerDrawable line = new LayerDrawable(new android.graphics.drawable.Drawable[]{
+                        new ColorDrawable(ui.rule),
+                        new ClipDrawable(new ColorDrawable(ui.primary), Gravity.START, ClipDrawable.HORIZONTAL)});
+                line.setId(0, android.R.id.background); line.setId(1, android.R.id.progress);
+                holder.progress.setProgressDrawable(line); holder.progress.setMax(1000);
+                holder.progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams progress = new LinearLayout.LayoutParams(-1, dp(2));
+                progress.topMargin = dp(10); text.addView(holder.progress, progress);
+                holder.percent = ui.text("", 13, false);
+                holder.percent.setFontFeatureSettings("tnum"); holder.row.addView(holder.percent);
                 holder.more = ui.icon("more", Language.text("更多操作")); holder.more.setFocusable(false); holder.row.addView(holder.more);
                 holder.row.setTag(holder);
             } else holder = (Holder)recycled.getTag();
-            LibraryStore.Book book = item.book; holder.title.setText(book.title); holder.format.setText(store.format(book.uri).label());
-            String detail = book.pages > 0 ? Language.text("第 ") + (book.page + 1) + " / " + book.pages + Language.text(" 页 · ") + Math.min(100, (int)(((long)book.page + 1) * 100 / book.pages)) + "%" : book.lastOpened > 0 ? Language.text("上次第 ") + (book.page + 1) + Language.text(" 页") : Language.text("未开始");
+            LibraryStore.Book book = item.book;
+            DocumentFormat kind = store.format(book.uri);
+            holder.title.setText(ReaderUi.displayTitle(book.title, kind));
+            String format = kind.label();
+            holder.spine.setBackground(ui.shape(SPINES[Math.floorMod(book.uri.hashCode(), SPINES.length)], 2));
+            holder.format.setTextColor(Color.WHITE);
+            holder.format.setText(spineLabel(book.title, format));
+            boolean started = book.pages > 0;
+            holder.progress.setVisibility(started ? View.VISIBLE : View.GONE);
+            holder.percent.setVisibility(started ? View.VISIBLE : View.GONE);
+            if (started) {
+                int done = (int)((book.page + 1L) * 1000 / book.pages);
+                holder.progress.setProgress(done);
+                holder.percent.setText((done / 10) + "%");
+            }
+            String detail = format + "  ·  " + (started ? (book.page + 1) + " / " + book.pages + Language.text(" 页")
+                    : book.lastOpened > 0 ? Language.text("上次第 ") + (book.page + 1) + Language.text(" 页") : Language.text("未开始"));
             if (book.status != LibraryCatalog.Status.UNSET) detail += " · " + Language.text(book.status.label); if (book.favorite) detail += Language.text(" · 已收藏");
             holder.detail.setText(detail); holder.more.setContentDescription(book.title + Language.text("，更多操作")); holder.more.setOnClickListener(view -> bookMenu(view, book));
             bindCover(holder.cover, book); return holder.row;
         }
     }
-    private static final class Holder { LinearLayout row; ImageView cover; TextView title, detail, format; ImageButton more; }
+    private static final int[] SPINES = {0xff20464b, 0xff6c4134, 0xff43563c, 0xff354962, 0xff513b52};
+    private static String spineLabel(String title, String format) {
+        StringBuilder label = new StringBuilder();
+        for (int i = 0, n = 0; i < title.length() && n < 4; n++) {
+            int cp = title.codePointAt(i);
+            if (Character.UnicodeScript.of(cp) != Character.UnicodeScript.HAN) break;
+            if (n > 0) label.append('\n');
+            label.appendCodePoint(cp);
+            i += Character.charCount(cp);
+        }
+        return label.length() > 0 ? label.toString() : format;
+    }
+    private static final class Holder {
+        LinearLayout row; FrameLayout spine; ImageView cover;
+        TextView title, detail, format, percent;
+        ProgressBar progress; ImageButton more;
+    }
     private void bindCover(ImageView target, LibraryStore.Book book) {
         if (store.format(book.uri) != DocumentFormat.PDF) { target.setImageBitmap(null); target.setVisibility(View.INVISIBLE); return; }
         String key = book.uri + "\n" + (book.copyName == null ? "" : book.copyName); target.setTag(key);

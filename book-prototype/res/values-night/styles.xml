@@ -1,12 +1,12 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#B2D4BD</item>
-        <item name="android:textColorPrimary">#E7EEE6</item>
-        <item name="android:textColorSecondary">#BAC8BD</item>
-        <item name="android:colorButtonNormal">#35443B</item>
+        <item name="android:colorAccent">@color/reader_primary</item>
+        <item name="android:textColorPrimary">@color/reader_ink</item>
+        <item name="android:textColorSecondary">@color/reader_secondary</item>
+        <item name="android:colorButtonNormal">@color/reader_tonal</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">#171D1A</item>
+        <item name="android:windowBackground">@color/reader_ground</item>
     </style>
 </resources>

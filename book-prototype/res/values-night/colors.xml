@@ -1,0 +1,13 @@
+<resources>
+    <!-- Reader chrome. Document paper and scan filters are independent. -->
+    <color name="reader_ground">#111215</color>
+    <color name="reader_surface">#1B1D21</color>
+    <color name="reader_tonal">#2D3035</color>
+    <color name="reader_ink">#F5F6F7</color>
+    <color name="reader_secondary">#C0C3C9</color>
+    <color name="reader_primary">#ECEEF1</color>
+    <color name="reader_on_primary">#16181C</color>
+    <color name="reader_outline">#8C9099</color>
+    <color name="reader_rule">#41444A</color>
+    <color name="reader_error">#FFB4AB</color>
+</resources>

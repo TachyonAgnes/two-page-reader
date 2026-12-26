@@ -54,7 +54,7 @@ def main():
         tap(find(tree, "关闭放大区"))
 
     density = int(re.findall(rb"\d+", adb("shell", "wm", "density"))[-1]) / 160
-    seam = max(1, int(2.5 * density + .5))
+    seam = max(1, int(32 * density + .5))  # Paper band, excluding the touch slop.
 
     def move_ball_to(tree, destination):
         ball = find(tree, "阅读圆柄")
@@ -93,6 +93,9 @@ def main():
             assert (bx, br, dx, dr) == (0, width, 0, width)
             assert (dy == 0 and db < by) if args.placement == "top" else (db == height and dy > bb)
             assert (by - db if args.placement == "top" else dy - bb) == seam
+            band_middle = (by + db) // 2 if args.placement == "top" else (dy + bb) // 2
+            for control in ("标记文字", "查看本书摘录", "放大镜模式，点按选择", "关闭放大区"):
+                assert abs(center(find(tree, control))[1] - band_middle) <= 1, control
             assert abs(2 * (right - x) - width) <= 2 and abs(2 * (bottom - y) - (db - dy)) <= 2
             assert bx <= x < right <= br and by <= y < bottom <= bb
             assert (x == bx) if forward else (right == br)
@@ -141,11 +144,13 @@ def main():
         assert find(returned, "原创示例").attrib["content-desc"] == initial
         move_reading_grip(-step, 3)
         again = move_reading_grip(step, 3)
+        # Release direction and dead zone decide the change, independently of speed.
         slow = nodes()
         drag(find(slow, "阅读圆柄"), -step, 0, 900)
-        assert bounds(find(nodes(), "放大区域，按住后拖动")) == again
+        assert bounds(find(nodes(), "放大区域，按住后拖动")) == left
+        assert move_reading_grip(step, 3) == again
         diagonal = nodes()
-        drag(find(diagonal, "阅读圆柄"), -step, round(step * .75), 100)
+        drag(find(diagonal, "阅读圆柄"), -step, round(step * .95), 100)
         assert bounds(find(nodes(), "放大区域，按住后拖动"))[0] == again[0]
 
         def right_marker_y():
@@ -153,7 +158,7 @@ def main():
             # without opening the UI inspector while the same finger remains on the control.
             shot = Image.open(io.BytesIO(adb("exec-out", "screencap", "-p"))).convert("RGB")
             pixels = shot.load()
-            colors = {(51, 94, 73), (178, 212, 189)}
+            colors = {(25, 28, 32), (236, 238, 241)}
             for row in range(by, bb):
                 run = range(br - round(11 * density), br - round(2 * density))
                 if sum(pixels[col, row] in colors for col in run) >= 3:

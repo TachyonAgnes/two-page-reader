@@ -310,7 +310,8 @@ def main():
         initial = rect(locate(nodes, panel))
         if args.side:
             book_left = rect(locate(nodes, "原创示例"))[0]
-            assert size(initial)[0] > hit[0] and 0 < book_left - initial[2] <= 8, (initial, book_left)
+            density = int(re.findall(rb"\d+", adb("shell", "wm", "density"))[-1]) / 160
+            assert size(initial)[0] > hit[0] and book_left - initial[2] == int(32 * density + .5), (initial, book_left)
         menu(nodes); adb("shell", "input", "keyevent", "KEYCODE_BACK"); nodes = tree()
         assert rect(locate(nodes, panel)) == initial
         dx, dy = (32, 0) if args.side else (0, 32 if mode == "顶部固定" else -32)
