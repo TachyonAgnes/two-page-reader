@@ -1,8 +1,8 @@
 # 放大镜 / Magnifier
 
-固定放大区适合连续读，悬浮镜片适合看一个词或图上的细节。绿色三横线可以点，也可以拖。
+固定放大区适合连续读，悬浮镜片适合看一个词或图上的细节。三横线按钮可以点，也可以拖。
 
-Dock the magnifier for continuous reading or float it over a word or diagram. Tap the green grip to change modes or drag it to resize.
+Dock the magnifier for continuous reading or float it over a word or diagram. Tap the three-line grip to change modes or drag it to resize.
 
 ### 在三横线菜单里把放大区放到上方 / Move the magnifier above the book
 
@@ -12,9 +12,9 @@ Dock the magnifier for continuous reading or float it over a word or diagram. Ta
 
 <img src="open-bottom.gif" width="476" alt="把放大区放到下方 / Dock it below the book">
 
-### 上下拖动绿色三横线，调整放大区高度 / Drag the green grip to change the panel height
+### 上下拖动三横线按钮，调整放大区高度 / Drag the three-line grip to change the panel height
 
-<img src="dock-resize.gif" width="476" alt="上下拖动绿色三横线，调整放大区高度 / Drag the green grip to change the panel height">
+<img src="dock-resize.gif" width="476" alt="上下拖动三横线按钮，调整放大区高度 / Drag the three-line grip to change the panel height">
 
 ### 按住书页上的四角框再拖，可以越过中缝 / Hold the marker briefly, then drag it across the spine
 

@@ -44,9 +44,9 @@ Tap the center of the screen for reading tools. Use the temporary return button 
 
 <img src="jump-return.gif" width="476" alt="跳完页，点「回到第 N 页」返回最初的位置 / Tap the return button to go back to where you started">
 
-### 点「跳页」，输入页码 / Jump to a page number
+### 点进度条上方的页码，输入目标页码 / Tap the page number above the slider to jump
 
-<img src="exact-jump.gif" width="476" alt="点「跳页」，输入页码 / Jump to a page number">
+<img src="exact-jump.gif" width="476" alt="点进度条上方的页码，输入目标页码 / Tap the page number above the slider to jump">
 
 ### 按百分比跳转 / Jump to a percentage
 

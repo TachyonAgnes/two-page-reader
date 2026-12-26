@@ -6,7 +6,7 @@
 
 An offline Android reader for foldables. Keep both pages in view and read the small print with one thumb.
 
-[下载 APK / Download APK](https://github.com/TachyonAgnes/two-page-reader/releases/download/v0.1.80-prototype/fold-reader-v0.1.80-prototype.apk) · [使用指南 / Guide](book-prototype/README.md) · [版本说明 / Release notes](https://github.com/TachyonAgnes/two-page-reader/releases/tag/v0.1.80-prototype)
+[下载 APK / Download APK](https://github.com/TachyonAgnes/two-page-reader/releases/download/v0.1.82-prototype/fold-reader-v0.1.82-prototype.apk) · [使用指南 / Guide](book-prototype/README.md) · [版本说明 / Release notes](https://github.com/TachyonAgnes/two-page-reader/releases/tag/v0.1.82-prototype)
 
 永久免费、开源。书和笔记都留在手机上。<br>
 Free forever and open source. Your books and notes stay on your device.

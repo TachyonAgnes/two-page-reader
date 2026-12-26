@@ -1,6 +1,6 @@
 # 用拇指读双页 / Reading with your thumb
 
-展开手机，打开双页阅读布局。长按右上角的放大镜，选「顶部固定」或「底部固定」。右下角会出现圆形手柄。
+展开手机，打开「双页阅读模式」。长按右上角的放大镜，选「顶部固定」或「底部固定」。右下角会出现圆形手柄。
 
 Open a spread, press and hold the magnifier at the top right, then dock it at the top or bottom. The round control appears at the lower right.
 
