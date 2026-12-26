@@ -226,23 +226,13 @@ final class FixedSplitControls extends FrameLayout {
                 paint.setColor((ui.primary & 0x00ffffff) | 0x35000000);
                 canvas.drawCircle(x, y, radius + ui.dp(4), paint);
             }
-            paint.setColor((ui.tonal & 0xffffff) | 0xa0000000); canvas.drawCircle(x, y, radius, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1, ui.dp(1)));
-            paint.setColor((ui.primary & 0xffffff) | 0x99000000);
-            canvas.drawCircle(x, y, radius, paint);
-            for (int i = 0; i < 4; i++) {
-                canvas.drawLine(x, y - radius * .9f, x, y - radius * .72f, paint);
-                canvas.rotate(90, x, y);
-            }
-            paint.setColor((ui.primary & 0xffffff) | 0x55000000);
-            canvas.drawCircle(x, y, radius * .58f, paint);
-            paint.setStyle(Paint.Style.FILL);
+            paint.setColor((ui.primary & 0x00ffffff) | 0xb0000000); canvas.drawCircle(x, y, radius, paint);
+            paint.setColor((ui.surface & 0x00ffffff) | 0x99000000); canvas.drawCircle(x, y, radius - ui.dp(1.5f), paint);
             paint.setColor(ui.primary);
             if (trackball.isPlacing()) {
                 float arm = ui.dp(6); paint.setStrokeWidth(ui.dp(2));
                 canvas.drawLine(x - arm, y, x + arm, y, paint); canvas.drawLine(x, y - arm, x, y + arm, paint);
-            } else canvas.drawCircle(x + trackball.knobX(), y + trackball.knobY(), ui.dp(3.7f), paint);
+            } else canvas.drawCircle(x + trackball.knobX(), y + trackball.knobY(), ui.dp(3), paint);
         }
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
